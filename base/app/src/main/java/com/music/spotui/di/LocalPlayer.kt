@@ -67,6 +67,11 @@ object LocalPlayer {
     /** Each player's automation stage, set as its renderers are built (see [AudioRenderers]). */
     private val segueStages = java.util.WeakHashMap<ExoPlayer, com.music.spotui.automix.SegueProcessor>()
     private var lastSegueStage: com.music.spotui.automix.SegueProcessor? = null
+    /** Each player's loudness stage, likewise: it follows the song that player has (see [followLoudness]). */
+    private val loudnessStages = java.util.WeakHashMap<ExoPlayer, LoudnessProcessor>()
+    private var lastLoudnessStage: LoudnessProcessor? = null
+    /** The song whose analysis this player last asked for itself (an extension's or a phone file, AutoMix off). */
+    private var loudnessAsked = ""
 
     private fun build(main: Boolean, deck: Boolean = false): ExoPlayer = ExoPlayer.Builder(Graph.app, if (deck) DeckRenderers else Renderers)
         // The fading-out copy of a crossfade owns neither the audio focus nor the noisy-audio pause:
@@ -80,7 +85,7 @@ object LocalPlayer {
         .build()
         // The speed and the silence skipping of the settings (the fading-out copy too: both are heard).
         .also(::tune)
-        .also { p -> lastSegueStage?.let { segueStages[p] = it } }
+        .also { p -> lastSegueStage?.let { segueStages[p] = it }; lastLoudnessStage?.let { loudnessStages[p] = it } }
 
     /**
      * The default renderers, with the equalizer and the spatial stage after it in the audio chain
@@ -88,6 +93,8 @@ object LocalPlayer {
      * skipping and the speed the sink adds after them. The spatial stage is last of the two: its
      * limiter is what keeps a widened peak under full scale. The segue stage comes first: it passes
      * the audio as it came unless a plan is armed, and it must see the buffers whole to know their place.
+     * The loudness stage comes right after it, ahead of the equalizer, whose curve then acts on the
+     * leveled song (see LoudnessProcessor).
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private open class AudioRenderers : androidx.media3.exoplayer.DefaultRenderersFactory(Graph.app) {
@@ -97,7 +104,9 @@ object LocalPlayer {
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             val stage = com.music.spotui.automix.SegueProcessor()
             lastSegueStage = stage
-            return com.music.spotui.automix.SegueSink(builder.setAudioProcessors(arrayOf(stage, EqualizerProcessor(), SpatialProcessor())).build(), stage)
+            val loudness = LoudnessProcessor()
+            lastLoudnessStage = loudness
+            return com.music.spotui.automix.SegueSink(builder.setAudioProcessors(arrayOf(stage, loudness, EqualizerProcessor(), SpatialProcessor())).build(), stage)
         }
     }
     private object Renderers : AudioRenderers()
@@ -128,6 +137,35 @@ object LocalPlayer {
 
     /** The speed the local player plays at (the settings', 1 by default). */
     fun rate(): Float = com.music.spotui.data.preferences.EqualizerPref.speed
+
+    /** The loudness setting changed in the settings: what is playing takes it now (see [followLoudness]). */
+    fun applyLoudness() {
+        exo?.let { followLoudness(it, it.currentMediaItem?.localConfiguration?.uri) }
+        outgoing?.let { followLoudness(it, it.currentMediaItem?.localConfiguration?.uri) }
+    }
+
+    /**
+     * Tells [p]'s loudness stage what the song at [uri] measured (see LoudnessProcessor): null
+     * until an analysis exists, and a song nobody has analysed yet plays as it came.
+     *
+     * AutoMix analyses the songs it is about to mix; with it off nothing else would, so this asks
+     * for the one playing — once per song, on AutoMix's worker and cache — and the level follows
+     * when the analysis lands.
+     */
+    private fun followLoudness(p: ExoPlayer, uri: android.net.Uri?) {
+        val stage = loudnessStages[p] ?: return
+        if (!com.music.spotui.data.preferences.EqualizerPref.loudness || uri == null) { stage.follow(null); return }
+        val lufs = com.music.spotui.automix.AutoMix.analysis(uri)?.lufs?.takeUnless { it.isNaN() }?.toFloat()
+        stage.follow(lufs)
+        if (lufs != null || com.music.spotui.automix.AutoMix.on || CastPlayback.active) return
+        // A station is a live stream with no length and no master: nothing to measure, nothing to level.
+        if (current()?.isRadio == true) return
+        if (loudnessAsked == uri.toString()) return
+        loudnessAsked = uri.toString()
+        com.music.spotui.automix.AutoMix.request(listOf(uri)) {
+            handler.post { if (exo === p && p.currentMediaItem?.localConfiguration?.uri == uri) followLoudness(p, uri) }
+        }
+    }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun player(): ExoPlayer = exo ?: build(true).also { p ->
@@ -204,6 +242,7 @@ object LocalPlayer {
             // A song to play again that the player went past by itself: put back, never followed.
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && wentPastRepeat(p, p.previousMediaItemIndex)) return
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) startsAtZero(p)
+            followLoudness(p, p.currentMediaItem?.localConfiguration?.uri)
             if (skipHidden(p, reason)) return
             prefetchNext(p); continueIfLast(p)
         }
@@ -699,6 +738,8 @@ object LocalPlayer {
         }
         val ra = com.music.spotui.automix.AutoMix.analysis(a.uri)
         val rb = com.music.spotui.automix.AutoMix.analysis(b.uri)
+        // An analysis that has just landed: the level of what is playing follows it.
+        followLoudness(p, a.uri)
         val old = planned?.takeIf { it.fromIndex == cur && it.toId == nextId }
         val enoughLead = old != null && old.plan.exitA * 1000 > p.currentPosition + MixPreparation.MIN_LEAD_MS
         val upgraded = preparationFailures < 2 && old != null && MixPreparation.mayReplacePlan(mix?.state?.let { it >= MixState.PREROLL } == true, old.provisional, ra != null && rb != null)
@@ -938,6 +979,7 @@ object LocalPlayer {
             }
         })
         deck.setMediaItem(item(t), start)
+        followLoudness(deck, t.uri)
         deck.prepare()
         com.music.spotui.automix.AutoMix.journal("deck preparing ${t.title} from $start ms")
     }
@@ -1370,8 +1412,10 @@ object LocalPlayer {
         preparingFade = true
         val out = build(false)
         out.volume = 1f
-        // The copy starts a little ahead of the main player: it is heard once it is ready.
+        // The copy starts a little ahead of the main player: it is heard once it is ready. It plays
+        // the same song as the main player, so it takes the same level.
         out.setMediaItem(item, p.currentPosition + 300)
+        followLoudness(out, item.localConfiguration?.uri)
         out.addListener(object : Player.Listener {
             private var aligned = false
             override fun onPlaybackStateChanged(state: Int) {
@@ -1887,9 +1931,15 @@ object LocalPlayer {
     private const val RADIO_STEADY_MS = 30_000L
     private val radioSteady = Runnable { radioRetries = 0 }
 
-    /** Only a network failure is worth a reconnect: a stream the player cannot read stays as it is the next time. */
+    /**
+     * Only a network failure is worth a reconnect (a stream the player cannot read stays as it is
+     * the next time), and a stream the station's server no longer has at all (404, 410) is worth a
+     * new address (see [relocateRadio]).
+     */
     private fun radioError(p: ExoPlayer, t: LocalTrack, error: androidx.media3.common.PlaybackException) {
         val status = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+        // Retrying the same address would only get the same answer: a station's address moves.
+        if (status == 404 || status == 410) return relocateRadio(p, t)
         val network = when (error.errorCode) {
             androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
@@ -1902,6 +1952,41 @@ object LocalPlayer {
         if (network) return reconnectRadio(p, t)
         radioRetries = 0
         log("${t.title}: not reconnected, the stream itself failed (${error.errorCodeName})")
+        radioUnavailable(t)
+    }
+
+    /**
+     * The station's server no longer has the stream at the address it had (404, 410): stations move
+     * their stream constantly, so the directory's current address is asked for and the stream starts
+     * over from it, once per station per session (RadioPlayer.claimRelocation). Only a station the
+     * directory has no other address for stops with the usual message.
+     */
+    private fun relocateRadio(p: ExoPlayer, t: LocalTrack) {
+        radioRetries = 0
+        if (!com.music.spotui.radio.RadioPlayer.claimRelocation(t.id)) return radioUnavailable(t)
+        log("${t.title}: the stream is gone, asking the radio directory for its current address")
+        prefetch.launch {
+            val moved = runCatching { com.music.spotui.radio.RadioPlayer.relocate(t.id) }.getOrNull()
+            handler.post {
+                // Another song (or nothing) since: never brought back over it.
+                if (exo !== p || current()?.id != t.id) return@post
+                if (moved == null) {
+                    log("${t.title}: the directory has no other address for the station")
+                    return@post radioUnavailable(t)
+                }
+                val i = p.currentMediaItemIndex
+                val live = (current() ?: t).copy(uri = android.net.Uri.parse(moved.streamUrl))
+                // The station keeps its place in the player (its id and its one-item queue): only the address changes.
+                p.replaceMediaItem(i, item(live))
+                tracks[i] = live
+                log("${t.title}: moved to the address the directory has now, starting over")
+                p.prepare()
+            }
+        }
+    }
+
+    /** A station that cannot play and has no other address: the message every unavailable song gets, once. */
+    private fun radioUnavailable(t: LocalTrack) {
         android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), android.widget.Toast.LENGTH_LONG).show()
     }
 
@@ -1918,8 +2003,34 @@ object LocalPlayer {
         handler.postDelayed({
             // Paused meanwhile: it reconnects when the user plays it again, not by itself. Loaded
             // again where it is: songs queued after it stay in the player as in [tracks].
-            if (exo === p && current() === t && p.playWhenReady) { p.seekTo(p.currentMediaItemIndex, 0L); p.prepare(); p.play() }
+            if (exo === p && current()?.id == t.id && p.playWhenReady) { p.seekTo(p.currentMediaItemIndex, 0L); p.prepare(); p.play() }
         }, delayMs)
+    }
+
+    /**
+     * The station's own metadata says what it plays now (see RadioPlayer's ICY watch): the song
+     * replaces the station's name on the player card, the notification and the lock screen. The
+     * player's item and stream are left exactly as they are, so nothing heard is interrupted.
+     */
+    internal fun radioNowPlaying(title: String, artist: String) {
+        // Read off the player's thread (the metadata loop runs on IO): the player is only touched on the main one.
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            handler.post { radioNowPlaying(title, artist) }
+            return
+        }
+        if (!active.value || CastPlayback.active) return
+        val p = exo ?: return
+        val i = p.currentMediaItemIndex
+        val t = tracks.getOrNull(i) ?: return
+        if (!t.isRadio || (t.title == title && t.artist == artist)) return
+        val live = t.copy(title = title, artist = artist)
+        tracks[i] = live
+        // The places that hold the song by identity hold it still (see swap).
+        if (queued.remove(t)) queued += live
+        if (radioSongs.remove(t)) radioSongs += live
+        if (playingQueued === t) playingQueued = live
+        unshuffled = unshuffled?.map { if (it === t) live else it }
+        publish()
     }
 
     fun isPlaying() = if (CastPlayback.active) CastPlayback.isPlaying() else exo?.isPlaying == true

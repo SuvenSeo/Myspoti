@@ -1053,6 +1053,11 @@ class Api constructor(
         MediaKind.ALBUM -> LibraryEntry(item.uri.substringAfterLast(':'), item.name,
             context.getString(R.string.album_type_album) + (item.subtitle?.let { " • $it" } ?: ""), cover(item.images), isPlaylist = false, artists = item.subtitle.orEmpty(),
             uri = item.uri, pinned = item.pinned, addedAt = item.addedAt.orEmpty())
+        // A followed show: its library id carries the prefix the show page opens from, and its uri
+        // gives the row the same ⋯ menu as a playlist or an album (leaving a show out of the library).
+        MediaKind.SHOW -> LibraryEntry(SHOW_PREFIX + item.uri.substringAfterLast(':'), item.name,
+            context.getString(R.string.album_type_podcast) + (item.subtitle?.let { " • $it" } ?: ""), cover(item.images), isPlaylist = false,
+            uri = item.uri, pinned = item.pinned, addedAt = item.addedAt.orEmpty())
         MediaKind.COLLECTION -> if (item.uri == "spotify:collection:tracks") null
             else LibraryEntry(EPISODES_ID, item.name, "Podcast", cover(item.images), isPlaylist = true)
         else -> null

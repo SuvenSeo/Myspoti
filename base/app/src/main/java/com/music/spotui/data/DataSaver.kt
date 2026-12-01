@@ -14,13 +14,20 @@ import androidx.compose.runtime.setValue
  * refused ([check], [interceptor], the WebView and Glide guards), the hidden Spotify
  * player is shut down, and only downloaded songs and Local Files play. Back on Wi-Fi,
  * the player is rebuilt.
+ *
+ * Offline mode ([offline], Settings > Downloads) applies the same refusal on every
+ * network: it is the user's own "downloaded songs only", where the saver is about cost.
  */
 object DataSaver {
     private const val PREFS = "myspoti_prefs"
     private const val KEY = "DataSaver"
+    private const val KEY_OFFLINE_MODE = "OfflineMode"
 
     /** The user's switch. */
     var enabled by mutableStateOf(false)
+        private set
+    /** "Offline mode": nothing but downloaded songs, on any network. */
+    var offline by mutableStateOf(false)
         private set
     /** The current network costs data (mobile data, a hotspot). */
     var metered by mutableStateOf(false)
@@ -29,11 +36,11 @@ object DataSaver {
     private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
     @Volatile private var wasActive = false
 
-    /** The saver is on and applies right now. */
-    val active: Boolean get() = enabled && metered
+    /** The app may use no data right now: offline mode, or the saver on a metered network. */
+    val active: Boolean get() = offline || (enabled && metered)
 
     /** A connection refused by the data saver. */
-    class Blocked : java.io.IOException("Data saver: no mobile data")
+    class Blocked : java.io.IOException("No data right now (data saver or offline mode)")
 
     /** Throws [Blocked] while the saver applies: call before opening any connection. */
     fun check() {
@@ -59,6 +66,7 @@ object DataSaver {
         val app = c.applicationContext
         context = app
         enabled = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+        offline = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_OFFLINE_MODE, false)
         val cm = app.getSystemService(ConnectivityManager::class.java) ?: return
         metered = cm.isActiveNetworkMetered
         wasActive = active
@@ -86,5 +94,12 @@ object DataSaver {
         enabled = on
         changed()
         context?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putBoolean(KEY, on)?.apply()
+    }
+
+    /** "Offline mode" on or off: the same refusal as the saver, whatever the network. */
+    fun setOfflineMode(on: Boolean) {
+        offline = on
+        changed()
+        context?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putBoolean(KEY_OFFLINE_MODE, on)?.apply()
     }
 }

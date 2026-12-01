@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Your year, actually": the deck, its entry card in the recap, and what the screen says when
+     the year is too young to be called one (EN; the other values-* files are untouched). -->
+<resources>
+    <string name="year_deck_title">Your year, actually</string>
+    <string name="year_deck_partial_title">Your listening so far</string>
+    <!-- A year too young to call a year: the listens there are, and the number that makes one. -->
+    <string name="year_deck_partial">%1$d listens so far; a full year of it takes %2$d.</string>
+    <string name="year_deck_year_label">%1$d in listening</string>
+    <string name="year_deck_entry_detail">%1$d in listening, printed as a deck of cards</string>
+    <string name="year_deck_close">Close the deck</string>
+    <string name="year_deck_share">Share this card</string>
+    <!-- The share sheet's title (YearCards.share reads it). -->
+    <string name="year_deck_share_chooser">Share this card from your year</string>
+    <string name="year_deck_share_failed">The card could not be shared.</string>
+    <string name="year_deck_counter">%1$d of %2$d</string>
+    <string name="year_deck_card">Card %1$d of %2$d</string>
+    <string name="year_deck_printing">Printing the card…</string>
+    <string name="year_deck_failed">The deck could not be built from the listens on this phone.</string>
+    <string name="year_deck_empty_title">Nothing to print yet</string>
+    <string name="year_deck_empty">This deck is printed from the listens kept on this phone, and there aren\'t any yet. Listen to something for a minute or so, then come back.</string>
+</resources>

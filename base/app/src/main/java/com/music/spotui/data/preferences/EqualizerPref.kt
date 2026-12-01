@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.music.spotui.di.EqBands
 import com.music.spotui.di.EqTuning
 import com.music.spotui.di.Equalizer
+import com.music.spotui.di.Loudness
 import com.music.spotui.di.Spatial
 
 /** The equalizer's ready-made curves: ten band gains and the preamp that keeps them under full scale, in dB. */
@@ -40,6 +41,10 @@ enum class EqPreset(val gains: FloatArray, val preamp: Float) {
  *
  * Spatial audio: the stereo widened by mid/side processing (see SpatialProcessor), off by default,
  * on its own switch (the equalizer may be off).
+ *
+ * Loudness: every song brought to one level (see LoudnessProcessor), Spotify's own three (about
+ * -11, -14 and -18 LUFS), on by default at Normal and on its own switch: a shuffle of recordings
+ * mastered at different levels no longer jumps from one to the next.
  */
 object EqualizerPref {
     private const val PREF = "equalizer_prefs"
@@ -61,6 +66,11 @@ object EqualizerPref {
     var spatial by mutableStateOf(p.getBoolean("spatial", false))
         private set
     var spatialWidth by mutableStateOf(p.getFloat("spatial_width", Spatial.DEFAULT_WIDTH).coerceIn(Spatial.MIN_WIDTH, Spatial.MAX_WIDTH))
+        private set
+    var loudness by mutableStateOf(p.getBoolean("loudness", true))
+        private set
+    var loudnessLevel by mutableStateOf(runCatching { Loudness.Level.valueOf(p.getString("loudness_level", null) ?: "NORMAL") }
+        .getOrDefault(Loudness.Level.NORMAL))
         private set
 
     /** The gains shown and heard: the preset's, or the user's own. */
@@ -129,6 +139,20 @@ object EqualizerPref {
         push()
     }
 
+    fun setLoudness(c: Context, on: Boolean) {
+        loudness = on
+        prefs(c).edit().putBoolean("loudness", on).apply()
+        push()
+        // The song playing takes it now: its analysis is asked for if none was made yet.
+        com.music.spotui.di.LocalPlayer.applyLoudness()
+    }
+
+    fun setLoudnessLevel(c: Context, value: Loudness.Level) {
+        loudnessLevel = value
+        prefs(c).edit().putString("loudness_level", value.name).apply()
+        push()
+    }
+
     /** Heard at once, gliding; kept when [save] (a slider saves once, at the end of its drag). */
     fun setSpatialWidth(c: Context, value: Float, save: Boolean = true) {
         spatialWidth = value.coerceIn(Spatial.MIN_WIDTH, Spatial.MAX_WIDTH)
@@ -136,9 +160,10 @@ object EqualizerPref {
         if (save) prefs(c).edit().putFloat("spatial_width", spatialWidth).apply()
     }
 
-    /** Hands the curve and the width to the players' audio stages (read on their audio threads). */
+    /** Hands the curve, the width and the level to the players' audio stages (read on their audio threads). */
     private fun push() {
         Equalizer.current = if (enabled) EqTuning(gains, preamp) else null
         Spatial.current = if (spatial) spatialWidth else null
+        Loudness.level = if (loudness) loudnessLevel else null
     }
 }

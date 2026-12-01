@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Offline listening: offline mode, the room a download needs, and the downloads' notification. -->
+<resources>
+
+    <!-- Settings > Downloads: only the downloaded songs, on any network. -->
+    <string name="offline_mode_title">Offline mode</string>
+    <string name="offline_mode_summary">Only downloaded songs play: nothing is streamed or fetched.</string>
+
+    <!-- A download the phone has no room for (Downloads: its row). -->
+    <string name="download_needs_space">Not enough room: %1$s needed</string>
+
+    <!-- Downloads: "Remove all", and the space it frees. -->
+    <string name="downloads_remove_all">Remove all downloads</string>
+    <string name="downloads_remove_all_detail">Frees %1$s</string>
+    <string name="downloads_remove_all_confirm">Remove all %1$d downloaded songs from this phone?</string>
+    <string name="settings_storage_free">%1$s free</string>
+
+    <!-- The downloads' notification: one, updated in place. -->
+    <string name="download_notice_channel">Downloads</string>
+    <string name="download_notice_title">Downloading %1$d of %2$d</string>
+    <string name="download_notice_waiting">Waiting for the download source</string>
+    <string name="download_notice_complete_title">Downloads complete</string>
+    <plurals name="download_notice_done">
+        <item quantity="one">%1$d song downloaded</item>
+        <item quantity="other">%1$d songs downloaded</item>
+    </plurals>
+    <plurals name="download_notice_failed">
+        <item quantity="one">%1$d download failed</item>
+        <item quantity="other">%1$d downloads failed</item>
+    </plurals>
+
+</resources>

@@ -1,0 +1,35 @@
+# On a vX.Y.Z tag: checks the tag against the manifest's version, builds extension.zip and
+# attaches it to a release. The app reads that release: the store finds this repository by its
+# topic `myspoti-extension`, and installed copies update from here once a day.
+#
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# Before tagging, raise "version" and "versionCode" in manifest.json: "version" is the tag,
+# "versionCode" is what decides which version is newer.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: The tag is the manifest's version
+        run: |
+          version="$(python -c "import json; print(json.load(open('manifest.json', encoding='utf-8'))['version'])")"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} but manifest.json says version ${version}: tag v${version}"
+            exit 1
+          fi
+      - name: Build extension.zip
+        run: python scripts/pack.py extension.zip | tee build.txt
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" extension.zip --title "${GITHUB_REF_NAME}" --notes "$(cat build.txt)"

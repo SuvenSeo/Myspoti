@@ -80,10 +80,19 @@ val ImmersiveBarMaxWidth = 440.dp
  */
 @Composable
 fun immersiveTabBarHeight(): androidx.compose.ui.unit.Dp =
-    TabBarContentHeight + 2.dp + ImmersiveBarInsets.asPaddingValues().calculateBottomPadding()
+    tabBarContentHeight() + 2.dp + ImmersiveBarInsets.asPaddingValues().calculateBottomPadding()
 
 /** The bar's own height: a 25 dp glyph, the gap, an 11 sp label, the tab padding and the pill inset. */
-private val TabBarContentHeight = (PILL_INSET + TAB_VERTICAL_PADDING) * 2 + 25.dp + TAB_ICON_LABEL_GAP + 14.dp
+@Composable
+private fun tabBarContentHeight(): androidx.compose.ui.unit.Dp {
+    // The label's line grows with the system text size, and so does the bar (the pill is as tall
+    // as its content): at fontScale 2 that line is 28 dp instead of 14.
+    val labelHeight = TAB_LABEL_LINE_HEIGHT * androidx.compose.ui.platform.LocalDensity.current.fontScale
+    return (PILL_INSET + TAB_VERTICAL_PADDING) * 2 + 25.dp + TAB_ICON_LABEL_GAP + labelHeight
+}
+
+/** The label's 14 sp line height, at scale 1: what the bar's height is measured from. */
+private val TAB_LABEL_LINE_HEIGHT = 14.dp
 
 private val TabLabel = TextStyle(
     fontFamily = ImmersiveSans,
@@ -227,11 +236,11 @@ internal fun TabBarContent(
                             text = tabLabel(item),
                             style = TabLabel,
                             color = tint,
+                            // One line, never shrunk: the pill's height follows the label at
+                            // whatever system text size is set (11 sp, 22 sp at fontScale 2),
+                            // and a label too long for half the pill is cut rather than made small.
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            // Three tabs in the pill: a long label (Bibliothèque, with large text) shrinks a little before it is cut,
-                            // and keeps clear of the tab's rounded ends, which clip its first and last letters.
-                            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp, stepSize = 0.5.sp),
                             modifier = Modifier.padding(top = TAB_ICON_LABEL_GAP).padding(horizontal = 6.dp),
                         )
                     },

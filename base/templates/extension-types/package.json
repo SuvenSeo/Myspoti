@@ -1,0 +1,16 @@
+{
+  "name": "myspoti-extension-types",
+  "version": "1.0.0",
+  "description": "TypeScript declarations for the Myspoti extension API, version 1.",
+  "types": "index.d.ts",
+  "files": [
+    "index.d.ts",
+    "README.md"
+  ],
+  "keywords": [
+    "myspoti",
+    "extension",
+    "types"
+  ],
+  "license": "MIT"
+}

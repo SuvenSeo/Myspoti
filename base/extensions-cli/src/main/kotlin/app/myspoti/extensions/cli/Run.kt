@@ -42,6 +42,8 @@ import kotlin.system.exitProcess
 
 private const val USAGE = """myspoti-ext: build and try Myspoti extensions on a computer.
 
+  init <folder>                      copies the starter extension into <folder> (new or empty), with its
+                                     id and name taken from the folder's, and prints the next steps
   check <folder|zip>                 package validity only: the manifest's problems, whether the script
                                      loads, the hooks it provides, the actions the user is asked (icon,
                                      level, why). It never calls a hook (use run or test for that)
@@ -79,6 +81,7 @@ fun main(args: Array<String>) {
     if (args.isEmpty()) { println(USAGE); return }
     try {
         when (args[0]) {
+            "init" -> init(File(args.getOrElse(1) { usage() }))
             "check" -> check(File(args.getOrElse(1) { usage() }))
             "test" -> test(File(args.getOrElse(1) { usage() }), args.drop(2))
             "run" -> run(File(args.getOrElse(1) { usage() }), args.getOrElse(2) { usage() }, args.drop(3))
@@ -166,6 +169,26 @@ private fun load(path: File): Pair<Manifest, String> = if (path.isDirectory) {
     m to File(path, m.main).readText()
 } else ExtensionPackage.read(path.readBytes()).let { it.manifest to it.script }
 
+/** `init <folder>`: the starter extension, its ids renamed after the folder, and what to do next. */
+private fun init(dir: File) {
+    dir.parentFile?.mkdirs()
+    val (id, name, count) = Template.scaffold(dir)
+    println("✓ ${dir.path}: $count files, id $id, name \"$name\"")
+    println(
+        """
+        |
+        |Next:
+        |  myspoti-ext check ${dir.path}          manifest and script: no ✗ means it installs
+        |  myspoti-ext run ${dir.path} home       calls the hook as the app does, prints its blocks
+        |  edit manifest.json (name, author, actions, each with its why) and main.js; main.js is typed
+        |  create a public GitHub repository with these files at its root, add the topic myspoti-extension
+        |  git tag v0.1.0 && git push origin v0.1.0 — the workflow builds extension.zip and releases it
+        |
+        |docs/extensions/API.md, sections 1 and 9.3, has the details.
+        """.trimMargin(),
+    )
+}
+
 private fun check(dir: File) {
     val (m, script) = load(dir)
     val problems = m.problems()
@@ -192,7 +215,8 @@ private fun check(dir: File) {
     }
     m.categoryWarning()?.let { println("! $it") }
     println("In the store: ${m.category().key}${if (m.category == null) " (set \"category\" to choose)" else ""}" +
-        (m.minAppVersion?.let { ", Myspoti $it or newer" } ?: "") + (if (m.tags.isNotEmpty()) ", tags ${m.tags}" else ""))
+        (m.minAppVersion?.let { ", Myspoti $it or newer" } ?: "") + (if (m.tags.isNotEmpty()) ", tags ${m.tags}" else "") +
+        (if (m.screenshots.isNotEmpty()) ", ${m.screenshots.size} screenshot(s)" else ""))
     if (problems.isNotEmpty() || fieldProblems.isNotEmpty()) exitProcess(1)
 }
 
@@ -222,8 +246,10 @@ private fun run(path: File, hookName: String, rest: List<String>) {
     }
     opts["lines"]?.let { opts["text"] = File(it).readText() }
     val artist = opts["artist"] ?: ""
+    // home, page, status and message are asked with nothing: no song to name (docs/extensions/API.md section 3).
+    val songless = hookName in setOf(Hook.HOME.key, Hook.PAGE.key, Hook.STATUS.key, Hook.MESSAGE.key)
     val track = TrackInfo(
-        id = opts["id"] ?: "", uri = opts["id"]?.let { "spotify:track:$it" } ?: "", title = opts["title"] ?: usage(),
+        id = opts["id"] ?: "", uri = opts["id"]?.let { "spotify:track:$it" } ?: "", title = opts["title"] ?: if (songless) "" else usage(),
         artist = artist.substringBefore(",").trim(), artists = artist.split(",").map { it.trim() }.filter { it.isNotEmpty() },
         album = opts["album"] ?: "", durationMs = opts["duration"]?.toLongOrNull() ?: 0, isrc = opts["isrc"],
     )
@@ -377,7 +403,7 @@ private fun entry(p: ExtensionPackage, url: String, size: Long) = with(p.manifes
     Catalog.Entry(
         id, name, version, versionCode, apiVersion, author, description, actions = actions, provides = provides, permissions = permissions,
         url = url, sha256 = p.sha256, size = size, homepage = homepage,
-        updatedAt = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString(), category = category, tags = tags,
+        screenshots = screenshots, updatedAt = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString(), category = category, tags = tags,
         minAppVersion = minAppVersion, changelog = changelog, replaces = replaces, conflictsWith = conflictsWith,
     )
 }

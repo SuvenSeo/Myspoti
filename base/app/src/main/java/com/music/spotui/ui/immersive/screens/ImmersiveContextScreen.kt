@@ -603,7 +603,7 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
         FastScrollbar(listState, Modifier.align(Alignment.CenterEnd))
 
         // Search, sort and the playlist's menu live in the bar, as the header is the sleeve's.
-        val hasActions = findable || p.type == "playlist"
+        val hasActions = findable || p.type == "playlist" || p.type == "album"
         ImmersiveTopBar(
             title = p.name,
             listState = listState,
@@ -945,6 +945,9 @@ private fun SimilarAlbums(navController: NavController, firstTrackId: String, al
             .getOrDefault(emptyList()).filter { it.uri != albumUri }
     }
     if (albums.isEmpty()) return
+    // The album whose card ⋯ was tapped, and its menu (the album page's own sheet).
+    var menuCollection by remember { mutableStateOf<com.music.spotui.ui.components.CollectionMenu?>(null) }
+    menuCollection?.let { card -> com.music.spotui.ui.components.CollectionOptionsSheet(card) { menuCollection = null } }
     ImmersiveShelf(title = stringResource(R.string.more_like_this), modifier = Modifier.padding(top = 24.dp)) {
         items(albums.size, key = { albums[it].uri }) { i ->
             val a = albums[i]
@@ -954,6 +957,11 @@ private fun SimilarAlbums(navController: NavController, firstTrackId: String, al
                 subtitle = artists,
                 imageUrl = a.images.maxByOrNull { it.width ?: 0 }?.url,
                 onClick = { navController.navigate(albumRoute(a.name, artists, a.uri.substringAfterLast(':'))) },
+                badge = {
+                    com.music.spotui.ui.components.CollectionMoreButton(a.name, onClick = {
+                        menuCollection = com.music.spotui.ui.components.collectionMenu(a.uri, a.name, a.images.maxByOrNull { it.width ?: 0 }?.url.orEmpty())
+                    }, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
+                },
             )
         }
     }

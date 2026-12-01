@@ -7,13 +7,18 @@ import com.music.spotui.ui.theme.AppAccent
 
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Checklist
 import com.music.spotui.ui.components.SearchClearButton
 import com.music.spotui.ui.components.pressable
+import com.music.spotui.ui.components.pressHint
+import com.music.spotui.ui.components.pressScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -119,6 +124,8 @@ fun LibraryScreen(navController: NavController) {
             when {
                 e.isFolder || LibraryEdits.isPending(e.spotifyId) || e.spotifyId.startsWith(LOCAL_PLAYLIST_PREFIX) -> null
                 e.spotifyId in setOf(Api.HomeCache.LOCAL_FILES_ID, Api.HomeCache.DOWNLOADS_ID, Api.HomeCache.EPISODES_ID) -> null
+                // A show has a page of its own, read when it is opened.
+                e.spotifyId.startsWith(Api.HomeCache.SHOW_PREFIX) -> null
                 e.spotifyId == Api.HomeCache.LIKED_SONGS_ID -> "liked" to ""
                 e.isPlaylist -> "playlist" to e.spotifyId
                 else -> "album" to e.spotifyId
@@ -134,8 +141,26 @@ fun LibraryScreen(navController: NavController) {
     var gridView by remember { mutableStateOf(isLibraryGridView(context)) }
     var searchActive by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    // The filter chips under the title; the chosen one is kept while the screen is open.
-    var chip by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.music.spotui.data.local.LibraryChip.ALL) }
+    // The filter chips under the title: Spotify's filters combine, so several can be on at once
+    // (Albums and Podcasts show both), and none chosen shows everything. Kept while the screen is open.
+    var chips by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(setOf<com.music.spotui.data.local.LibraryChip>()) }
+    // Rows picked to change them together; null while the list is not picking. A row's ⋯ menu
+    // ("Select"), the bar with the ticks, or a long press where rows are not moved starts it.
+    var picked by remember { mutableStateOf<Set<LibraryEntry>?>(null) }
+    // What the bar does next: add the picked rows' songs to a playlist, or take them out of the library.
+    var addingToList by remember { mutableStateOf<List<String>?>(null) }
+    var removingPick by remember { mutableStateOf<Set<LibraryEntry>?>(null) }
+    androidx.activity.compose.BackHandler(enabled = picked != null) { picked = null }
+    // Each picked row leaves at once (LibraryEdits) and is written as Spotify takes it; a refusal puts it back.
+    fun removeFromLibrary(cards: Set<LibraryEntry>) {
+        val api = app.myspoti.host.android.MyspotiRuntime.api
+        for (e in cards) LibraryEdits.run(context, LibraryEdits.Remove(e.uri), write = {
+            // A playlist leaves the rootlist and stays on the account; an album or a show
+            // leaves what the account saved.
+            if (e.isPlaylist) api.playlists.unfollow(e.uri) else api.library.remove(listOf(e.uri))
+            com.music.spotui.data.api.LibraryFolders.changed()
+        })
+    }
 
     if (showAccount) {
         AccountSheet(
@@ -145,12 +170,46 @@ fun LibraryScreen(navController: NavController) {
         )
     }
 
+    // The picked rows' songs into another playlist; closing the sheet ends the picking.
+    addingToList?.let { sources ->
+        com.music.spotui.ui.components.AddCollectionsToPlaylistSheet(sources) { addingToList = null; picked = null }
+    }
+    // Taking several rows out of the library is asked before it is done.
+    removingPick?.let { cards ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { removingPick = null },
+            containerColor = tone(0xFF282828),
+            title = { Text(stringResource(R.string.library_more_remove_title), color = AppText) },
+            text = { Text(pluralStringResource(R.plurals.library_more_remove_text, cards.size, cards.size), color = AppMuted) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    removingPick = null
+                    picked = null
+                    removeFromLibrary(cards)
+                }) { Text(stringResource(R.string.library_more_remove_confirm), color = AppAccent) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { removingPick = null }) { Text(stringResource(R.string.cancel), color = AppText) }
+            },
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(AppBackground.toArgb()))
             .statusBarsPadding()
     ) {
+        val picking = picked
+        // Picking rows: the bar with the count stands in for the title, the search and the filters.
+        if (picking != null) com.music.spotui.ui.components.LibrarySelectionBar(
+            count = picking.size,
+            onClose = { picked = null },
+            // A show's episodes are no songs, so they are only taken out of the library here.
+            canAddToPlaylist = picking.all { it.uri.startsWith("spotify:playlist:") || it.uri.startsWith("spotify:album:") },
+            onAddToPlaylist = { addingToList = picking.map { it.uri } },
+            onRemove = { removingPick = picking },
+        ) else
         // Header: title + account avatar. Built by hand (rather than a fixed-height
         // TopAppBar) so the title isn't clipped under the status bar.
         Row(
@@ -210,10 +269,10 @@ fun LibraryScreen(navController: NavController) {
             }
         }
 
-        LibraryChipRow(chip) { chip = com.music.spotui.data.local.LibraryChips.toggle(chip, it) }
+        if (picking == null) LibraryChipRow(chips) { chips = if (it in chips) chips - it else chips + it }
 
         // Grid/list switch, like the icon at the top-right of Spotify's library.
-        Row(
+        if (picking == null) Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
@@ -230,6 +289,13 @@ fun LibraryScreen(navController: NavController) {
                     modifier = Modifier.padding(start = 6.dp))
             }
             Spacer(modifier = Modifier.weight(1f))
+            // Picking rows starts here too: a grid tile has no ⋯ menu, and a long press moves it.
+            if ((entries as? Response.Success)?.data.orEmpty().isNotEmpty()) Icon(
+                Icons.Outlined.Checklist,
+                contentDescription = stringResource(R.string.library_more_select),
+                tint = AppText,
+                modifier = Modifier.pressable(0.96f) { picked = emptySet() }.padding(end = 14.dp).size(18.dp),
+            )
             Icon(
                 painter = painterResource(if (gridView) R.drawable.ic_view_list else R.drawable.ic_view_grid),
                 contentDescription = if (gridView) stringResource(R.string.list_view) else stringResource(R.string.grid_view),
@@ -243,7 +309,7 @@ fun LibraryScreen(navController: NavController) {
             )
         }
 
-        AnimatedVisibility(visible = searchActive) {
+        AnimatedVisibility(visible = searchActive && picking == null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -279,8 +345,8 @@ fun LibraryScreen(navController: NavController) {
         val showsLoad by libraryViewModel.followedShows.collectAsState()
         val followedShows = (showsLoad as? Response.Success)?.data.orEmpty()
         // The shows are only read once the Podcasts chip is chosen.
-        androidx.compose.runtime.LaunchedEffect(chip) {
-            if (chip == com.music.spotui.data.local.LibraryChip.PODCASTS) libraryViewModel.loadFollowedShows()
+        androidx.compose.runtime.LaunchedEffect(com.music.spotui.data.local.LibraryChip.PODCASTS in chips) {
+            if (com.music.spotui.data.local.LibraryChip.PODCASTS in chips) libraryViewModel.loadFollowedShows()
         }
         val refreshing by libraryViewModel.refreshing.collectAsState()
         when (entries) {
@@ -337,12 +403,31 @@ fun LibraryScreen(navController: NavController) {
                 }
                 // Read through the name, which redraws the screen once the account is known.
                 val myId = com.music.spotui.data.api.ProfileCache.name?.let { com.music.spotui.data.api.ProfileCache.id }
-                val (chipEntries, chipArtists) = com.music.spotui.data.local.LibraryChips.apply(
-                    chip, allEntries, followedArtists,
-                    setOf(Api.HomeCache.LIKED_SONGS_ID, Api.HomeCache.LOCAL_FILES_ID, Api.HomeCache.DOWNLOADS_ID,
-                        com.music.spotui.radio.RadioFeaturePref.LIBRARY_ENTRY_ID),
-                    myId, followedShows, setOf(Api.HomeCache.EPISODES_ID),
-                )
+                // Each chosen chip keeps its rows by LibraryChips' own rule (the immersive library's
+                // too); what is on screen is the rows of all of them together, none chosen: everything.
+                val (chipEntries, chipArtists) = if (chips.isEmpty()) allEntries to followedArtists else {
+                    val parts = chips.map { chosen ->
+                        // A show is saved like an album but is not one: it has the Podcasts chip of its
+                        // own, which LibraryChips reads the kind from (neither playlist nor folder).
+                        val pool = if (chosen == com.music.spotui.data.local.LibraryChip.ALBUMS)
+                            allEntries.filterNot { it.uri.startsWith("spotify:show:") } else allEntries
+                        com.music.spotui.data.local.LibraryChips.apply(chosen, pool, followedArtists,
+                            setOf(Api.HomeCache.LIKED_SONGS_ID, Api.HomeCache.LOCAL_FILES_ID, Api.HomeCache.DOWNLOADS_ID,
+                                com.music.spotui.radio.RadioFeaturePref.LIBRARY_ENTRY_ID),
+                            myId, followedShows, setOf(Api.HomeCache.EPISODES_ID))
+                    }
+                    val keptRows = parts.flatMapTo(HashSet()) { part -> part.first.map { LibraryOrder.key(it) } }
+                    val keptArtists = parts.flatMapTo(HashSet()) { part -> part.second.map { it.id } }
+                    // The library's own order whichever chips kept a row, then the rows read apart from
+                    // it (a show filed in a folder, "New episodes"); that one keeps the top of the
+                    // shows, where it was read first.
+                    val libraryKeys = allEntries.mapTo(HashSet()) { LibraryOrder.key(it) }
+                    val fromLibrary = allEntries.filter { LibraryOrder.key(it) in keptRows }
+                    val apart = parts.flatMap { it.first }.filter { LibraryOrder.key(it) !in libraryKeys }
+                    val newEpisodes = apart.firstOrNull { it.spotifyId == Api.HomeCache.NEW_EPISODES_ID }
+                    (listOfNotNull(newEpisodes) + fromLibrary + apart).distinctBy { LibraryOrder.key(it) } to
+                        followedArtists.filter { it.id in keptArtists }
+                }
                 val filteredEntries = if (searchQuery.isBlank()) chipEntries
                     else chipEntries.filter {
                         it.name.contains(searchQuery, ignoreCase = true) ||
@@ -352,31 +437,44 @@ fun LibraryScreen(navController: NavController) {
                     if (searchQuery.isBlank()) sorted else sorted.filter { it.name.contains(searchQuery, ignoreCase = true) }
                 }
                 // Moving rows only makes sense on the whole list.
-                val movable = searchQuery.isBlank() && chip == com.music.spotui.data.local.LibraryChip.ALL
+                val movable = searchQuery.isBlank() && chips.isEmpty()
                 // The Podcasts chip waits for the shows, and says when none is followed or they could not be read (#136).
-                val podcasts = chip == com.music.spotui.data.local.LibraryChip.PODCASTS
+                val podcasts = com.music.spotui.data.local.LibraryChip.PODCASTS in chips
                 val chipNote = when {
                     !podcasts -> null
                     showsLoad is Response.Error -> stringResource(R.string.library_podcasts_error)
-                    showsLoad is Response.Success && followedShows.isEmpty() && searchQuery.isBlank() -> stringResource(R.string.library_podcasts_empty)
+                    showsLoad is Response.Success && followedShows.none { it.spotifyId.startsWith(Api.HomeCache.SHOW_PREFIX) } &&
+                        searchQuery.isBlank() -> stringResource(R.string.library_podcasts_empty)
                     else -> null
                 }
                 val chipRetry: (() -> Unit)? = if (podcasts && showsLoad is Response.Error) { { libraryViewModel.loadFollowedShows() } } else null
+                // The picked rows, ticked on their own keys; a tap then ticks instead of opening.
+                val ticked = picking?.mapTo(HashSet()) { LibraryOrder.key(it) }
+                // A row joins or leaves the pick (the whole entries are kept: the bar acts on them).
+                fun pick(entry: LibraryEntry) = picked?.let { s ->
+                    picked = if (s.any { LibraryOrder.key(it) == LibraryOrder.key(entry) })
+                        s.filterNot { LibraryOrder.key(it) == LibraryOrder.key(entry) }.toSet() else s + entry
+                }
                 if (podcasts && showsLoad is Response.Loading) LibrarySkeleton(PaddingValues(0.dp))
                 else if (gridView) LibraryGridScreen(PaddingValues(0.dp), filteredEntries, filteredArtists, navController,
-                    reorderLevel = if (movable) LibraryOrder.ROOT else null, pinned = rootPinned, note = chipNote, onRetry = chipRetry)
+                    reorderLevel = if (movable) LibraryOrder.ROOT else null, pinned = rootPinned, note = chipNote, onRetry = chipRetry,
+                    selection = ticked, onPick = ::pick, onSelectRow = { e -> if (picked == null) picked = setOf(e) })
                 else SumUpLibraryScreen(PaddingValues(0.dp), filteredEntries, filteredArtists, navController,
                     reorderLevel = if (movable) LibraryOrder.ROOT else null, pinned = rootPinned,
-                    onChanged = { libraryViewModel.load() }, note = chipNote, onRetry = chipRetry)
+                    onChanged = { libraryViewModel.load() }, note = chipNote, onRetry = chipRetry,
+                    selection = ticked, onPick = ::pick, onSelectRow = { e -> if (picked == null) picked = setOf(e) })
                 if (entries !is Response.Success) Box(modifier = Modifier.padding(20.dp, 100.dp)) { Snackbar(showMessage = stringResource(R.string.library_error)) }
             }
         }
     }
 }
 
-/** Playlists / By me / Artists / Albums / Podcasts / Songs: one chip chosen at a time; the chosen one again clears it. */
+/**
+ * Playlists / By me / Artists / Albums / Podcasts / Songs: any of them can be on, and the rows
+ * are those of every chip on at once (Spotify's filters combine); with none on, everything shows.
+ */
 @Composable
-private fun LibraryChipRow(chosen: com.music.spotui.data.local.LibraryChip, onTap: (com.music.spotui.data.local.LibraryChip) -> Unit) {
+private fun LibraryChipRow(chosen: Set<com.music.spotui.data.local.LibraryChip>, onTap: (com.music.spotui.data.local.LibraryChip) -> Unit) {
     val chips = listOf(
         com.music.spotui.data.local.LibraryChip.PLAYLISTS to R.string.library_chip_playlists,
         com.music.spotui.data.local.LibraryChip.BY_ME to R.string.library_chip_by_me,
@@ -393,7 +491,7 @@ private fun LibraryChipRow(chosen: com.music.spotui.data.local.LibraryChip, onTa
             .padding(16.dp, 0.dp, 16.dp, 6.dp),
     ) {
         for ((chip, label) in chips) {
-            val on = chip == chosen
+            val on = chip in chosen
             Text(
                 stringResource(label),
                 color = if (on) Color.Black else AppText,
@@ -421,7 +519,7 @@ private fun AccountAvatar(url: String, size: androidx.compose.ui.unit.Dp) {
     )
 }
 
-@OptIn(ExperimentalGlideComposeApi::class)
+@OptIn(ExperimentalGlideComposeApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SumUpLibraryScreen(
     padding: PaddingValues,
@@ -438,9 +536,18 @@ fun SumUpLibraryScreen(
     note: String? = null,
     /** With [note]: it tells a failure, and offers to try again. */
     onRetry: (() -> Unit)? = null,
+    /** The keys of the rows ticked; null while the list is not picking, and a tap then opens the row. */
+    selection: Set<String>? = null,
+    /** A row ticked or unticked. */
+    onPick: (LibraryEntry) -> Unit = {},
+    /** Picking starts on this row (its menu's "Select", a long press where it cannot be moved). */
+    onSelectRow: (LibraryEntry) -> Unit = {},
 ) {
     var itemMenu by remember { mutableStateOf<LibraryEntry?>(null) }
-    itemMenu?.let { LibraryItemSheet(it, onDismiss = { itemMenu = null }, onChanged = onChanged) }
+    // A row's ⋯ menu. "Select" is only offered while the list is not picking, and folders have
+    // their own way out of the library ("Delete folder"), so they are left alone here.
+    itemMenu?.let { e -> LibraryItemSheet(e, onDismiss = { itemMenu = null }, onChanged = onChanged,
+        onSelect = if (selection == null && e.uri.isNotBlank() && !e.isFolder) ({ onSelectRow(e) }) else null) }
     if (entries.isEmpty() && followedArtists.isEmpty() && note == null) {
         Box(modifier = Modifier.padding(20.dp, 40.dp)) { Snackbar(showMessage = stringResource(R.string.library_empty)) }
         return
@@ -529,6 +636,10 @@ fun SumUpLibraryScreen(
             val key = LibraryOrder.key(entry)
             val dragged = dragKey == key
             val movable = reorderLevel != null && index >= pinned
+            // The app's own rows (Liked Songs, Downloaded, Local Files, a phone playlist) are no
+            // collection to take out of the library or add to a playlist: they are never picked.
+            val selectable = entry.uri.isNotBlank() && !entry.isFolder && !LibraryEdits.isPending(entry.spotifyId)
+            val press = remember { MutableInteractionSource() }
             Row(
                 horizontalArrangement = Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically,
@@ -545,9 +656,21 @@ fun SumUpLibraryScreen(
                         if (dragged) { scaleX = 1.03f; scaleY = 1.03f }
                     }
                     .background(if (dragged) tone(0xFF2A2A2A) else Color.Transparent, RoundedCornerShape(8.dp))
-                    .pressable(0.96f, onPressHint = { prefetchLibraryEntry(entry) }) { openLibraryEntry(entry, navController) }
+                    .pressHint { prefetchLibraryEntry(entry) }
+                    .pressScale(press, 0.96f)
+                    .combinedClickable(
+                        interactionSource = press,
+                        indication = null,
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClick = { if (selection == null) openLibraryEntry(entry, navController) else if (selectable) onPick(entry) },
+                        // A long press picks the row where a drag cannot move it; where it can, moving keeps it.
+                        onLongClick = if (selection == null && !movable && selectable) ({
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            onSelectRow(entry)
+                        }) else null,
+                    )
                     // Inside the clickable, so a long press that ends without moving opens nothing.
-                    .then(if (!movable) Modifier else Modifier.pointerInput(key) {
+                    .then(if (!movable || selection != null) Modifier else Modifier.pointerInput(key) {
                         try { detectDragGesturesAfterLongPress(
                             onDragStart = {
                                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -560,8 +683,14 @@ fun SumUpLibraryScreen(
                         ) } finally { if (dragKey == key) finish() }
                     })
                     .fillMaxWidth()
-                    .padding(20.dp, 6.dp)
+                    .padding(if (selection != null) 12.dp else 20.dp, 6.dp)
             ) {
+                if (selection != null) {
+                    // A row with no tick of its own keeps the tick's room, so the covers line up.
+                    if (selectable) com.music.spotui.ui.components.SelectionCheck(selection.contains(key))
+                    else Spacer(Modifier.size(22.dp))
+                    Spacer(Modifier.width(12.dp))
+                }
                 LibraryEntryCover(entry, Modifier
                     .size(55.dp)
                     .clip(RoundedCornerShape(if (entry.isPlaylist) 6.dp else 4.dp)),
@@ -574,7 +703,7 @@ fun SumUpLibraryScreen(
                         Text(text = entry.subtitle, color = AppMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (entry.uri.isNotBlank() && !LibraryEdits.isPending(entry.spotifyId)) Icon(Icons.Default.MoreVert, stringResource(R.string.content_description_context_menu),
+                if (selection == null && entry.uri.isNotBlank() && !LibraryEdits.isPending(entry.spotifyId)) Icon(Icons.Default.MoreVert, stringResource(R.string.content_description_context_menu),
                     tint = AppMuted, modifier = Modifier.size(36.dp).clip(CircleShape).clickable { itemMenu = entry }.padding(6.dp))
             }
         }
@@ -669,7 +798,7 @@ private fun openLibraryEntry(entry: LibraryEntry, navController: NavController) 
  * title/subtitle underneath, like Spotify's "Grid" library view. Followed
  * artists render as circles under their own full-width header.
  */
-@OptIn(ExperimentalGlideComposeApi::class)
+@OptIn(ExperimentalGlideComposeApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun LibraryGridScreen(
     padding: PaddingValues,
@@ -683,6 +812,10 @@ fun LibraryGridScreen(
     /** As in [SumUpLibraryScreen]. */
     note: String? = null,
     onRetry: (() -> Unit)? = null,
+    /** As in [SumUpLibraryScreen]: the keys ticked, and how a tile joins or starts the pick. */
+    selection: Set<String>? = null,
+    onPick: (LibraryEntry) -> Unit = {},
+    onSelectRow: (LibraryEntry) -> Unit = {},
 ) {
     if (entries.isEmpty() && followedArtists.isEmpty() && note == null) {
         Box(modifier = Modifier.padding(20.dp, 40.dp)) { Snackbar(showMessage = stringResource(R.string.library_empty)) }
@@ -776,6 +909,9 @@ fun LibraryGridScreen(
             val key = LibraryOrder.key(entry)
             val dragged = dragKey == key
             val movable = reorderLevel != null && index >= pinned
+            // As in the list: the app's own rows are never picked.
+            val selectable = entry.uri.isNotBlank() && !entry.isFolder && !LibraryEdits.isPending(entry.spotifyId)
+            val press = remember { MutableInteractionSource() }
             Column(
                 modifier = Modifier
                     // Same modifier chain while dragging (see the list view).
@@ -789,8 +925,20 @@ fun LibraryGridScreen(
                         translationY = if (dragged) dragOffset.y else 0f
                         if (dragged) { scaleX = 1.06f; scaleY = 1.06f }
                     }
-                    .pressable(0.96f, onPressHint = { prefetchLibraryEntry(entry) }) { openLibraryEntry(entry, navController) }
-                    .then(if (!movable) Modifier else Modifier.pointerInput(key) {
+                    .pressHint { prefetchLibraryEntry(entry) }
+                    .pressScale(press, 0.96f)
+                    .combinedClickable(
+                        interactionSource = press,
+                        indication = null,
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClick = { if (selection == null) openLibraryEntry(entry, navController) else if (selectable) onPick(entry) },
+                        // A tile that can be moved keeps the long press for moving it.
+                        onLongClick = if (selection == null && !movable && selectable) ({
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            onSelectRow(entry)
+                        }) else null,
+                    )
+                    .then(if (!movable || selection != null) Modifier else Modifier.pointerInput(key) {
                         try { detectDragGesturesAfterLongPress(
                             onDragStart = {
                                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -803,11 +951,18 @@ fun LibraryGridScreen(
                         ) } finally { if (dragKey == key) finish() }
                     })
             ) {
-                LibraryEntryCover(entry, Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .clip(RoundedCornerShape(if (entry.isPlaylist) 6.dp else 4.dp)),
-                )
+                Box {
+                    LibraryEntryCover(entry, Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(if (entry.isPlaylist) 6.dp else 4.dp)),
+                    )
+                    // The tick sits on the artwork, on a dark disc so its hollow ring shows over any cover.
+                    if (selection != null && selectable) Box(
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.35f)).padding(4.dp),
+                    ) { com.music.spotui.ui.components.SelectionCheck(selection.contains(key)) }
+                }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(text = entry.name, color = AppText, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(text = entry.subtitle, color = AppMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

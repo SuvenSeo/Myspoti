@@ -619,6 +619,8 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
     // "Sort by" for the list, kept per list (also after leaving it or restarting the app).
     val ctx = LocalContext.current
     var sort by remember(p.uri) { mutableStateOf(TrackOrder.load(ctx, p.uri)) }
+    // "Downloaded": the list narrows to the songs whose file is on the phone, the only list a plane plays.
+    var downloadsOnly by remember(p.uri) { mutableStateOf(false) }
     var askRemoveDownloads by remember { mutableStateOf(false) }
     var playlistMenu by remember { mutableStateOf(false) }
     var albumMenu by remember { mutableStateOf(false) }
@@ -735,6 +737,10 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
             if (p.type == "liked" || p.type == "liked-artist") p.tracks.filter { SongPlayer.library["spotify:track:${it.spotifyTrackId}"] != false } else p.tracks
         }
     }
+    // One of its songs is on the phone: what the "Downloaded" chip is offered for.
+    val anyDownloaded by remember(p) {
+        derivedStateOf { p.tracks.any { com.music.spotui.data.offline.OfflineStore.isDownloaded(it.spotifyTrackId) } }
+    }
     // An own playlist in its own order: its songs can be moved by hand, a handle on each while
     // "Move" is on (asked on Discord).
     var moving by remember(p.uri) { mutableStateOf(false) }
@@ -747,9 +753,11 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
     // the rows in one derived state: the list re-reads its rows outside composition (a like, a
     // search letter), and keys remembered apart from them could be one list behind (a crash).
     // Rows that move are keyed by their own id, which goes with them wherever they are put.
-    val shown by remember(p, find, sort, reordering) {
+    val shown by remember(p, find, sort, reordering, downloadsOnly) {
         derivedStateOf {
-            val found = if (findable) all.filter { com.music.spotui.ui.components.matchesFind(find, it.title, it.singer, it.album) } else all
+            // "Downloaded": the same test the rows' badge draws from, so a row that shows the mark is a row kept.
+            val pool = if (downloadsOnly) all.filter { com.music.spotui.data.offline.OfflineStore.isDownloaded(it.spotifyTrackId) } else all
+            val found = if (findable) pool.filter { com.music.spotui.ui.components.matchesFind(find, it.title, it.singer, it.album) } else pool
             com.music.spotui.ui.components.withRowKeys(if (findable) sort.apply(found) else found) { if (reordering) PlaylistReorder.key(it) else it.id.toString() }
         }
     }
@@ -778,9 +786,11 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
     // The search typed now, not the one when the page opened (always empty): read stale, the field
     // folded away under the user's fingers while typing, keyboard open (reported freezes and crashes).
     val findNow by androidx.compose.runtime.rememberUpdatedState(find)
+    // The chip typed now too: the row it lives in stays out while the downloaded list is on.
+    val downloadsNow by androidx.compose.runtime.rememberUpdatedState(downloadsOnly)
     LaunchedEffect(p.uri, listState) {
         androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex }.collect { first ->
-            if (first > 3 && findNow.isBlank()) extrasShown = false
+            if (first > 3 && findNow.isBlank() && !downloadsNow) extrasShown = false
         }
     }
     Box(Modifier.fillMaxSize()) {
@@ -1063,19 +1073,29 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
                 com.music.spotui.ui.components.BlendPanel(p.uri)
             }
         }
-        if (findable && all.isNotEmpty()) item(key = "find") {
-            androidx.compose.animation.AnimatedVisibility(extrasShown || find.isNotBlank(), enter = UnfoldIn, exit = FoldOut) {
+        // The find field and the "Downloaded" chip share the folded row: both narrow the list.
+        if (all.isNotEmpty()) item(key = "find") {
+            androidx.compose.animation.AnimatedVisibility(extrasShown || find.isNotBlank() || downloadsOnly || anyDownloaded, enter = UnfoldIn, exit = FoldOut) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
-                com.music.spotui.ui.components.FindInListField(
+                // The find field keeps its own rule (folded until the page is pulled); the chip does not.
+                if (findable && (extrasShown || find.isNotBlank())) com.music.spotui.ui.components.FindInListField(
                     find, { find = it },
                     stringResource(if (p.type == "liked") R.string.find_in_context_edit_text_liked_songs_hint else R.string.find_in_context_edit_text_playlist_hint),
                     Modifier.weight(1f),
-                )
+                ) else Spacer(Modifier.weight(1f))
+                // Offered once a song of the list is on the phone (and while it is on, whatever happens to the files).
+                if (anyDownloaded || downloadsOnly) {
+                    Spacer(Modifier.width(8.dp))
+                    DownloadedFilterChip(downloadsOnly) { downloadsOnly = !downloadsOnly }
+                }
             }
             }
         }
-        if (shown.first.isEmpty() && find.isNotBlank()) item(key = "find-empty") {
-            com.music.spotui.ui.components.FindInListEmpty(stringResource(R.string.assisted_curation_search_empty_view_no_result_title, find.trim()))
+        if (shown.first.isEmpty() && (find.isNotBlank() || downloadsOnly)) item(key = "find-empty") {
+            com.music.spotui.ui.components.FindInListEmpty(
+                if (downloadsOnly) stringResource(R.string.library_more_filter_downloaded_none)
+                else stringResource(R.string.assisted_curation_search_empty_view_no_result_title, find.trim()),
+            )
         }
         if (reordering) item(key = "reorder-hint") {
             Text(stringResource(R.string.playlist_reorder_hint), color = AppMuted, fontSize = 13.sp,
@@ -1625,6 +1645,25 @@ data class TrackOrder(val sort: TrackSort = TrackSort.CUSTOM, val reversed: Bool
     }
 }
 
+/**
+ * "Downloaded": the list keeps only the songs whose file is on the phone. The library's chip, so
+ * both filters read the same wherever they are met.
+ */
+@Composable
+private fun DownloadedFilterChip(on: Boolean, onToggle: () -> Unit) {
+    Text(
+        stringResource(R.string.library_more_filter_downloaded),
+        color = if (on) Color.Black else AppText,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (on) SpotifyGreen else tone(0xFF2A2A2A))
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    )
+}
+
 /** Spotify's sort menu: picking the sort already chosen flips its direction (the arrow shows it). */
 @Composable
 private fun TrackSortButton(sort: TrackOrder, onSort: (TrackOrder) -> Unit) {
@@ -1662,6 +1701,9 @@ private fun SimilarAlbums(navController: NavController, firstTrackId: String, al
             .getOrDefault(emptyList()).filter { it.uri != albumUri }
     }
     if (albums.isEmpty()) return
+    // The album whose card ⋯ was tapped, and its menu (the album page's own).
+    var menuCollection by remember { mutableStateOf<com.music.spotui.ui.components.CollectionMenu?>(null) }
+    menuCollection?.let { card -> com.music.spotui.ui.components.CollectionOptionsSheet(card) { menuCollection = null } }
     Column(Modifier.padding(top = 24.dp)) {
         Text(stringResource(R.string.more_like_this), color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -1675,8 +1717,13 @@ private fun SimilarAlbums(navController: NavController, firstTrackId: String, al
                 Column(Modifier.width(140.dp).pressable(0.96f) {
                     navController.navigate(com.music.spotui.ui.navigation.albumRoute(a.name, artists, a.uri.substringAfterLast(':')))
                 }) {
-                    GlideImage(transition = CrossFade, model = a.images.maxByOrNull { it.width ?: 0 }?.url, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(140.dp).clip(RoundedCornerShape(4.dp)))
+                    Box {
+                        GlideImage(transition = CrossFade, model = a.images.maxByOrNull { it.width ?: 0 }?.url, contentDescription = null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(140.dp).clip(RoundedCornerShape(4.dp)))
+                        com.music.spotui.ui.components.CollectionMoreButton(a.name, onClick = {
+                            menuCollection = com.music.spotui.ui.components.collectionMenu(a.uri, a.name, a.images.maxByOrNull { it.width ?: 0 }?.url.orEmpty())
+                        }, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
+                    }
                     Text(a.name, color = AppText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     Text(artists, color = AppMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="loudness_title">Loudness</string>
+    <string name="loudness_enable">Same level for every song</string>
+    <string name="loudness_detail">Every song is raised or lowered to one level, measured the way broadcast loudness is, so a quiet master is not lost after a loud one. Extension streams, downloads and phone files only: Spotify\'s own streams go through Spotify\'s page, whose gain the app cannot change, so those songs keep their own level.</string>
+    <string name="loudness_level">Level</string>
+    <string name="loudness_level_loud">Loud</string>
+    <string name="loudness_level_normal">Normal</string>
+    <string name="loudness_level_quiet">Quiet</string>
+</resources>

@@ -26,8 +26,9 @@ from where its author says, under that author's responsibility.
      keeps its extensions up to date.
    - **From a package**: install the `.zip` file you were given, or paste its address.
 3. Read what the extension will do. Every action it asks for is listed with its author's reason,
-   and the critical ones are marked. You install it on your own responsibility, and only install
-   from people you trust.
+   and the critical ones are marked. Its page shows pictures of it at work when its author added
+   some, so a new look is seen before it is installed. You install it on your own responsibility,
+   and only install from people you trust.
 4. Some extensions need a sign-in or a setting of their own: their page opens after the install.
 
 An update that asks for more than before waits for your OK and shows only what changes.

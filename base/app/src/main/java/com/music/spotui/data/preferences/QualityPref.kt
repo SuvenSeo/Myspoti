@@ -12,6 +12,7 @@ private const val KEY_STREAMING = "streaming_quality"
 private const val KEY_CHOSEN = "quality_chosen"
 private const val KEY_STREAMING_CELL = "streaming_quality_cellular"
 private const val KEY_CANVAS_WIFI = "canvas_wifi_only"
+private const val KEY_MAX = "max_quality"
 
 /**
  * The Web Player's own streaming levels (its "Streaming quality" setting): 24, 96 and
@@ -47,9 +48,24 @@ enum class DownloadQuality {
  * Mobile data follows the Wi-Fi level until it is set on its own.
  */
 fun getStreamingQuality(c: Context, cellular: Boolean = false): StreamingQuality {
+    // Maximum quality answers for both networks, whatever the two levels say.
+    if (isMaxQuality(c)) return StreamingQuality.VERY_HIGH
     // The account's own levels (see ProfilePrefs).
     val wifi = ProfilePrefs.getString(prefs(c), KEY_STREAMING, null)
     return StreamingQuality.of(if (cellular) ProfilePrefs.getString(prefs(c), KEY_STREAMING_CELL, null) ?: wifi else wifi)
+}
+
+/**
+ * Maximum quality: every stream asks for the engine's highest level and keeps it, on mobile data
+ * as on Wi-Fi and after every reload of the page. It overrides the two per-network levels, which
+ * stay saved for when it is turned off. The downloaded and local paths are not affected: those
+ * ask for FLAC at the quality a download source offers.
+ */
+fun isMaxQuality(c: Context): Boolean = prefs(c).getBoolean(ProfilePrefs.key(KEY_MAX), false)
+
+fun setMaxQuality(c: Context, on: Boolean) {
+    prefs(c).edit().putBoolean(ProfilePrefs.key(KEY_MAX), on).apply()
+    applyStreamingQuality(c)
 }
 
 /** Saves the level for that network and hands the one for the current network to the player. */

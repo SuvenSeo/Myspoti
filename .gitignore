@@ -20,3 +20,6 @@ docs/RESTE-A-FAIRE.md
 tools/handoff_state.sh
 REDDIT-*.md
 tools/qa-results/
+
+# The competitor and feasibility audits this fork was planned from (kept on disk, not published).
+audit/

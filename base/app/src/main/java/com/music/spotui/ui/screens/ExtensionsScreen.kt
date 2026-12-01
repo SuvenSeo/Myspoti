@@ -163,7 +163,9 @@ fun ExtensionsScreen(navController: NavController) {
                     Text(if (showAll) stringResource(R.string.extensions_show_less) else stringResource(R.string.extensions_show_all, hidden), color = AppAccent)
                 }
             }
-            if (shown == 0 && catalogs.any { it.second.extensions.isNotEmpty() }) Text(stringResource(R.string.extensions_no_match), color = AppMuted, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
+            // A search or a category filter that left nothing: say so and offer the way back,
+            // instead of a page with no rows and no way to undo the filter.
+            if (shown == 0 && catalogs.any { it.second.extensions.isNotEmpty() }) NoMatch { query = ""; categoryKey = null }
             ExtDivider()
             ExtSection(R.string.extensions_other_ways)
             Text(stringResource(R.string.extensions_repository_warning), color = AppMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
@@ -200,6 +202,11 @@ fun ExtensionsScreen(navController: NavController) {
                 val shown = list.filter(matches)
                 if (shown.isNotEmpty()) AreaSection(area, shown, errors, statuses, updates, enable,
                     onOpen = { navController.navigate(installedRoute(it)) })
+            }
+            // Installed, but the search or the category left none: the same way back as the store
+            // (only while a filter is on — with none, nothing to clear would be a false lead).
+            if (registry.extensions.isNotEmpty() && (query.isNotBlank() || category != null) && grouped.values.none { list -> list.any(matches) }) {
+                NoMatch { query = ""; categoryKey = null }
             }
             ExtDivider()
             ExtSection(R.string.extensions_other_ways)
@@ -304,6 +311,17 @@ private fun CategoryChips(categories: List<Category>, selected: Category?, onSel
             Text(stringResource(categoryLabel(c)), color = if (on) (if (immersive) Color.White else Color.Black) else AppText, fontSize = 13.sp, maxLines = 1,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) chipOn else chipOff)
                     .clickable { onSelect(if (on) null else c) }.padding(horizontal = 14.dp, vertical = 7.dp))
+        }
+    }
+}
+
+/** A filtered list with nothing left in it: what happened, and the way back to all of it. */
+@Composable
+private fun NoMatch(onClear: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Text(stringResource(R.string.extensions_no_match), color = AppMuted, fontSize = 14.sp)
+        OutlinedButton(onClick = onClear, border = BorderStroke(1.dp, AppMuted.copy(alpha = 0.6f)), modifier = Modifier.padding(top = 8.dp)) {
+            Text(stringResource(R.string.a11y_clear_filters), color = AppText)
         }
     }
 }
@@ -442,12 +460,13 @@ private fun AreaSection(
                         color = if (active) AppAccent else AppMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            // Sources are ordered per action, in Settings (see the hint under them).
+            // Sources are ordered per action, in Settings (see the hint under them). The two
+            // buttons are each a full 48 dp touch target (the icon stays 24 dp inside).
             if (list.size >= 2 && area != Area.AUDIO) Row {
-                IconButton(onClick = { Extensions.movePriority(area, e.id, -1) }, enabled = i > 0, modifier = Modifier.size(28.dp)) {
+                IconButton(onClick = { Extensions.movePriority(area, e.id, -1) }, enabled = i > 0, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.KeyboardArrowUp, stringResource(R.string.extensions_move_up), tint = if (i > 0) AppText else AppMuted.copy(alpha = 0.3f))
                 }
-                IconButton(onClick = { Extensions.movePriority(area, e.id, 1) }, enabled = i < list.lastIndex, modifier = Modifier.size(28.dp)) {
+                IconButton(onClick = { Extensions.movePriority(area, e.id, 1) }, enabled = i < list.lastIndex, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.extensions_move_down), tint = if (i < list.lastIndex) AppText else AppMuted.copy(alpha = 0.3f))
                 }
             }

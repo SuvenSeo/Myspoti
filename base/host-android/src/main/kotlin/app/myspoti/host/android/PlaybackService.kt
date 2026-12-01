@@ -97,6 +97,8 @@ interface PlaybackControls {
     fun skipBy(deltaMs: Long) {}
     /** A row of the car's queue was tapped: [id] is its [QueueEntry.id] (see [PlaybackService.updateQueue]). */
     fun skipToQueueItem(id: Long) {}
+    /** The service is going (stopped, or the app left for good): what it alone kept is put down now. */
+    fun onStopped() {}
 }
 
 /** Android Auto / media browser content. */
@@ -172,6 +174,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     override fun onDestroy() {
         instance = null
+        // Whatever only the service kept (a listen still open) is written before the process may go.
+        controls?.onStopped()
         holdLocks(false)
         session.release()
         scope.cancel()

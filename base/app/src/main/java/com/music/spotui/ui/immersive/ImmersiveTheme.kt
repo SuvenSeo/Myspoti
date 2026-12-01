@@ -28,7 +28,10 @@ object Immersive {
     val Separator = Color.White.copy(alpha = 0.10f)
     val Text = Color.White
     val TextSecondary = Color.White.copy(alpha = 0.60f)
-    val TextTertiary = Color.White.copy(alpha = 0.38f)
+    // Real captions (counts, footnotes) are drawn in this: on the page it is 5.3:1 and on
+    // Raised 5.2:1, above the 4.5:1 body text needs, and still quieter than TextSecondary (7.4:1).
+    // At 0.38 it measured 3.4:1 on black.
+    val TextTertiary = Color.White.copy(alpha = 0.50f)
     /** The look's own pink until an Immersive accent colour is chosen in Settings, then that colour (links, the selected tab, toggles). */
     val Accent: Color get() = com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.ACCENT)
         ?: com.music.spotui.data.api.SupportReminder.run { if (immersiveAccentChosen) immersiveAccent.color else Color(0xFFFF4F7B) }

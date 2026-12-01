@@ -440,6 +440,9 @@ private fun uniqueKeys(raw: List<String>): List<String> {
 
 @Composable
 private fun HomeFeedSection(navController: NavController, section: HomeSection) {
+    // The album or playlist whose card ⋯ was tapped, and its menu (the collection page's own).
+    var menuCollection by remember { androidx.compose.runtime.mutableStateOf<com.music.spotui.ui.components.CollectionMenu?>(null) }
+    menuCollection?.let { card -> com.music.spotui.ui.components.CollectionOptionsSheet(card) { menuCollection = null } }
     Text(
         text = section.title,
         color = AppText,
@@ -452,14 +455,23 @@ private fun HomeFeedSection(navController: NavController, section: HomeSection) 
     val keys = remember(section) { uniqueKeys(section.items.map { it.name + "|" + it.imageUrl }) }
     LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp, 0.dp)) {
         items(section.items.size, key = { keys[it] }) { i ->
-            HomeFeedCard(section.items[i]) { onHomeItemClick(navController, section.items[i]) }
+            // An album or playlist card carries its own ⋯, so its songs can be queued from Home.
+            val item = section.items[i]
+            val card = when (item) {
+                is HomeItem.Album -> com.music.spotui.ui.components.collectionMenu("spotify:album:${item.id}", item.name, item.imageUrl)
+                is HomeItem.Playlist ->
+                    if (item.id == Api.HomeCache.LIKED_SONGS_ID) null
+                    else com.music.spotui.ui.components.collectionMenu("spotify:playlist:${item.id}", item.name, item.imageUrl)
+                else -> null
+            }
+            HomeFeedCard(item, onMore = card?.let { c -> { menuCollection = c } }) { onHomeItemClick(navController, item) }
         }
     }
 }
 
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
-private fun HomeFeedCard(item: HomeItem, onClick: () -> Unit) {
+private fun HomeFeedCard(item: HomeItem, onMore: (() -> Unit)? = null, onClick: () -> Unit) {
     val isArtist = item is HomeItem.Artist
     val subtitle = when (item) {
         is HomeItem.Album -> item.subtitle
@@ -489,6 +501,8 @@ private fun HomeFeedCard(item: HomeItem, onClick: () -> Unit) {
             if (item is HomeItem.Show && !item.isEpisode) {
                 com.music.spotui.ui.components.NewEpisodeDot(item.id, AppAccent, Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
+            if (onMore != null) com.music.spotui.ui.components.CollectionMoreButton(item.name, onClick = onMore,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(

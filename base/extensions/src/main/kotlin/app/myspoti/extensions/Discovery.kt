@@ -169,6 +169,8 @@ object Discovery {
             url = repo.archive(found.defaultBranch, tag = false), sha256 = "",
             homepage = manifest.homepage ?: found.htmlUrl.ifBlank { repo.page },
             iconUrl = repo.raw(found.defaultBranch, manifest.icon ?: "icon.png"),
+            // Its own addresses: a manifest names them outright (https, checked with its problems).
+            screenshots = manifest.screenshots,
             updatedAt = found.pushedAt ?: found.updatedAt, category = manifest.category, tags = manifest.tags,
             minAppVersion = manifest.minAppVersion, changelog = manifest.changelog,
             replaces = manifest.replaces, conflictsWith = manifest.conflictsWith, repo = repo.slug,

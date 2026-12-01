@@ -613,6 +613,8 @@ fun PlayerScreen(navController: NavController) {
                 // The outgoing song's times until half way through a crossfade, as its words.
                 val duration = outgoing?.durationMs ?: mv.duration()
                 val outgoingAt = blend?.takeIf { outgoing != null }
+                // The 48 dp touch band below takes the gap the 11 dp top padding used to give:
+                // the track still sits just under the title block, with no padding of its own.
                 SpotifySeekBar(
                     fraction = {
                         frame.value // redraw each frame
@@ -630,8 +632,7 @@ fun PlayerScreen(navController: NavController) {
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
-                        .padding(top = 11.dp),
+                        .padding(horizontal = 24.dp),
                     mixZone = { mixCue?.zoneOn(duration, incomingShown = blend != null && outgoing == null) },
                 )
                 Row(
@@ -1155,6 +1156,10 @@ private fun ElapsedLabel(playing: Boolean, override: Long?, position: () -> Long
     Text(text = format(override ?: now), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 14.sp)
 }
 
+/** The bar's touch height: the visual track is a 2 dp hairline down its middle, and the rest
+ * of the band is what the finger aims at (24 dp was under the 48 dp a touch target needs). */
+private val SeekTouchHeight = 48.dp
+
 /** Thin Spotify-style seek bar: 2dp track, small white thumb, drag to scrub. */
 @Composable
 fun SpotifySeekBar(
@@ -1178,7 +1183,9 @@ fun SpotifySeekBar(
     }
     androidx.compose.foundation.Canvas(
         modifier = modifier
-            .height(24.dp)
+            // A 48 dp band with the track drawn through its centre: the whole band seeks,
+            // and the hairline stays where it was on screen.
+            .height(SeekTouchHeight)
             // Its own layer: each tick of the clock re-records only the bar. Without it the
             // tick invalidated the player's whole layer (cover included): ~5 ms of UI thread
             // per tick at 15 ticks a second, measured with Perfetto.

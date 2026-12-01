@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -109,9 +110,27 @@ fun DownloadsScreen(navController: NavController) {
     val np by SongPlayer.nowPlaying
     val playingHere = LocalPlayer.active.value && LocalPlayer.contextName == title
     var menuSong by remember { mutableStateOf<SongsModel?>(null) }
+    var askRemoveAll by remember { mutableStateOf(false) }
     menuSong?.let { sel ->
         com.music.spotui.ui.components.SongOptionsSheet(song = sel, navController = navController, context = context, onDismiss = { menuSong = null })
     }
+    // Every file on the phone goes, the queue with it: asked first, like the official app.
+    if (askRemoveAll) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { askRemoveAll = false },
+        containerColor = tone(0xFF282828),
+        title = { Text(stringResource(R.string.downloads_remove_all), color = AppText) },
+        text = { Text(stringResource(R.string.downloads_remove_all_confirm, tracks.size), color = AppMuted) },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { askRemoveAll = false; OfflineDownloader.removeAll() }) {
+                Text(stringResource(R.string.playlist_entity_remove_download_dialog_positive_button), color = com.music.spotui.ui.theme.AppAccent)
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = { askRemoveAll = false }) {
+                Text(stringResource(R.string.add_to_playlist_button_cancel), color = AppText)
+            }
+        },
+    )
     fun play(index: Int, shuffle: Boolean = false) {
         if (tracks.isEmpty()) return
         LocalPlayer.play(tracks.map(OfflineStore::toLocalTrack), index, shuffle = shuffle, context = title)
@@ -179,6 +198,27 @@ fun DownloadsScreen(navController: NavController) {
                         .padding(14.dp),
                 )
             }
+            // The whole library in one tap: the queue and every file, with the room it frees.
+            if (tracks.isNotEmpty()) item(key = "remove_all") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(8.dp)).background(tone(0xFF2A2A2A))
+                        .pressable(0.98f) { askRemoveAll = true }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.downloads_remove_all), color = AppText, fontSize = 14.sp)
+                        Text(
+                            stringResource(R.string.downloads_remove_all_detail, Formatter.formatShortFileSize(context, OfflineStore.totalBytes())),
+                            color = AppMuted, fontSize = 12.sp,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Icon(Icons.Outlined.DeleteOutline, stringResource(R.string.downloads_remove_all),
+                        tint = AppText.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
+                }
+            }
             // A25: one tap empties the queue; the songs already downloaded stay untouched.
             if (stoppable > 0) item(key = "stop_all") {
                 Row(
@@ -200,7 +240,9 @@ fun DownloadsScreen(navController: NavController) {
             // Songs still on their way (or that could not be downloaded).
             items(waiting, key = { "w:" + it.trackId }) { r ->
                 val status = OfflineStore.status[r.trackId]
-                val problem = status == OfflineStatus.Failed || status == OfflineStatus.Unavailable
+                // A download the phone has no room for: it says so, rather than reading as a source that is not answering.
+                val room = OfflineStore.needsSpace[r.trackId]
+                val problem = room != null || status == OfflineStatus.Failed || status == OfflineStatus.Unavailable
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = animatedRow().fillMaxWidth()
@@ -215,9 +257,10 @@ fun DownloadsScreen(navController: NavController) {
                     )
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
                         Text(r.title, color = AppText.copy(alpha = 0.6f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val line = when (status) {
-                            OfflineStatus.Unavailable -> stringResource(R.string.download_unavailable)
-                            OfflineStatus.Failed -> (OfflineStore.notAnswering[r.trackId]?.let { stringResource(R.string.download_source_not_answering, it) }
+                        val line = when {
+                            room != null -> stringResource(R.string.download_needs_space, Formatter.formatShortFileSize(context, room)) + " · " + stringResource(R.string.download_retry)
+                            status == OfflineStatus.Unavailable -> stringResource(R.string.download_unavailable)
+                            status == OfflineStatus.Failed -> (OfflineStore.notAnswering[r.trackId]?.let { stringResource(R.string.download_source_not_answering, it) }
                                 ?: stringResource(R.string.download_badge_error_content_description)) + " · " + stringResource(R.string.download_retry)
                             else -> stringResource(R.string.download_notification_downloading)
                         }
@@ -260,8 +303,11 @@ fun DownloadsScreen(navController: NavController) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             DownloadBadge(OfflineStatus.Done, size = 14.dp)
                             Spacer(Modifier.width(6.dp))
-                            Text(kind + " · " + pluralStringResource(R.plurals.local_files_count, mine.size, mine.size),
-                                color = AppMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                kind + " · " + pluralStringResource(R.plurals.local_files_count, mine.size, mine.size) + " · " +
+                                    Formatter.formatShortFileSize(context, mine.sumOf { it.bytes }),
+                                color = AppMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -288,7 +334,8 @@ fun DownloadsScreen(navController: NavController) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             DownloadBadge(OfflineStatus.Done, size = 14.dp)
                             Spacer(Modifier.width(6.dp))
-                            Text(t.artist, color = AppMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(t.artist + " · " + Formatter.formatShortFileSize(context, t.bytes),
+                                color = AppMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Icon(Icons.Default.MoreVert, stringResource(R.string.content_description_context_menu), tint = AppText.copy(alpha = 0.7f),

@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.StandardCopyOption
 
 /** A saved station, with when it was saved (the order the favorites show in). */
 data class RadioFavorite(val station: RadioStation, val addedAt: Long)
@@ -65,7 +66,16 @@ object RadioFavoritesStore {
             change()
             val f = file ?: return
             val tmp = File(f.parentFile, f.name + ".tmp")
-            runCatching { tmp.writeText(write()); tmp.renameTo(f) }
+            // A move that replaces: File.renameTo fails on a file that already exists off Linux
+            // (the second favorite saved on a Windows test run, the first one kept).
+            runCatching {
+                tmp.writeText(write())
+                java.nio.file.Files.move(
+                    tmp.toPath(), f.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                )
+            }
         }
     }
 

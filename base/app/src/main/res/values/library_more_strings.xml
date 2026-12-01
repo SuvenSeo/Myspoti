@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Your Library, part two: the downloaded-only filter of a collection and picking several rows at once. -->
+<resources>
+
+    <!-- An album / playlist page: the chip that keeps only the songs whose file is on the phone. -->
+    <string name="library_more_filter_downloaded">Downloaded</string>
+    <string name="library_more_filter_downloaded_none">Nothing here is downloaded</string>
+
+    <!-- A library row's menu: start picking rows, this one first. -->
+    <string name="library_more_select">Select</string>
+
+    <!-- The bar that stands in for the title while rows are picked. -->
+    <string name="library_more_selected_count">%1$d selected</string>
+    <string name="library_more_selection_hint">Tap the rows to pick</string>
+    <string name="library_more_selection_close">Leave selection</string>
+    <string name="library_more_selection_add">Add to playlist</string>
+    <string name="library_more_selection_remove">Remove from Your Library</string>
+
+    <!-- Taking the picked rows out of the library, after asking. -->
+    <string name="library_more_remove_title">Remove from Your Library?</string>
+    <plurals name="library_more_remove_text">
+        <item quantity="one">%1$d item leaves your library. It stays on Spotify.</item>
+        <item quantity="other">%1$d items leave your library. They stay on Spotify.</item>
+    </plurals>
+    <string name="library_more_remove_confirm">Remove</string>
+
+</resources>

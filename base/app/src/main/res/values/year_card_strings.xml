@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The year deck's cards, drawn as a printed ledger (ui/components/YearCards.kt). EN. -->
+<resources>
+    <!-- Page names, printed in the head: the card's number, then its name in caps. -->
+    <string name="year_card_t_cover">The year</string>
+    <string name="year_card_t_weeks">Weeks</string>
+    <string name="year_card_t_tracks">Songs</string>
+    <string name="year_card_t_artists">Artists</string>
+    <string name="year_card_t_album">Album</string>
+    <string name="year_card_t_day">One day</string>
+    <string name="year_card_t_hour">Hours</string>
+    <string name="year_card_t_streak">Streak</string>
+    <string name="year_card_t_owned">On this phone</string>
+    <string name="year_card_t_loop">On repeat</string>
+    <string name="year_card_t_quiet">Quiet</string>
+
+    <!-- Cover -->
+    <string name="year_card_minutes">Minutes</string>
+    <string name="year_card_cover_files">%1$s of those minutes came from files on this phone.</string>
+
+    <!-- A page's one line of context, under the rule. -->
+    <string name="year_card_lede_tracks">Five songs, with the minutes each one took.</string>
+    <string name="year_card_lede_artists">Five artists, with the minutes they took.</string>
+    <string name="year_card_lede_album">The record that played through, not skipped around.</string>
+    <string name="year_card_lede_day">The most one song was ever played in a day.</string>
+    <string name="year_card_lede_hour">Every hour of the day, by minutes heard.</string>
+    <string name="year_card_lede_streak">The longest run of days with a listen.</string>
+    <string name="year_card_lede_owned">What is kept on this phone, not streamed from it.</string>
+    <string name="year_card_lede_weeks">Minutes in each of the year\'s weeks.</string>
+
+    <!-- Weeks -->
+    <string name="year_card_weeks_this">This week %1$s min</string>
+    <string name="year_card_weeks_first">first week</string>
+    <string name="year_card_weeks_last">this week</string>
+    <string name="year_card_weeks_empty">No weeks to draw: this year has no listens on the phone yet.</string>
+
+    <!-- Songs and artists -->
+    <string name="year_card_min">min</string>
+    <string name="year_card_plays">%1$d plays</string>
+    <string name="year_card_tracks_empty">No songs stand out yet: this year has too few listens to rank any.</string>
+    <string name="year_card_artists_empty">No artists stand out yet: this year has too few listens to rank any.</string>
+    <string name="year_card_artists_note">Minutes count for every credit on a song, so a feature weighs the same as a lead.</string>
+
+    <!-- Album -->
+    <string name="year_card_album_songs_label">Songs played</string>
+    <string name="year_card_album_none">No album was played all the way through this year. Songs were finished; no record was.</string>
+
+    <!-- One day -->
+    <string name="year_card_day_plays">plays in one day</string>
+    <string name="year_card_day_none">No single day stands out: no song was played more than once on any of them.</string>
+
+    <!-- Hours -->
+    <string name="year_card_hour_peak">You listened most from %1$s to %2$s.</string>
+    <string name="year_card_hour_minutes">%1$s minutes in that hour.</string>
+    <string name="year_card_hour_none">No hour stands out: too little was played this year to find one.</string>
+
+    <!-- Streak -->
+    <string name="year_card_streak_longest">Longest run</string>
+    <string name="year_card_streak_current">Current run</string>
+    <string name="year_card_days_unit">days</string>
+    <string name="year_card_streak_none">No two days in a row with a listen this year.</string>
+
+    <!-- On this phone -->
+    <string name="year_card_owned_files">Files</string>
+    <string name="year_card_owned_size">Size</string>
+    <string name="year_card_owned_oldest">Oldest kept</string>
+    <string name="year_card_owned_files_unit">files</string>
+    <string name="year_card_owned_size_unit">GB</string>
+    <string name="year_card_owned_unknown">age unknown</string>
+
+    <!-- On repeat -->
+    <string name="year_card_loop_sentence">%1$s plays of “%2$s”, back to back.</string>
+    <string name="year_card_loop_minutes">%1$s minutes in that run.</string>
+    <string name="year_card_loop_none">Nothing played twice in a row this year.</string>
+
+    <!-- Quiet -->
+    <string name="year_card_quiet">None of this left your phone. There is no server to send it to.</string>
+
+</resources>

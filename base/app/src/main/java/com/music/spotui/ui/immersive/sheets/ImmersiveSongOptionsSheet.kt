@@ -141,7 +141,10 @@ fun ImmersiveSongOptionsSheet(
                 onRemoveFromPlaylist()
             }
         }
-        if (!nowPlaying) {
+        // The queue rows are here whichever track the menu was opened on, the playing one too
+        // (the player's menu could not queue anything at all). A Live Radio station has no
+        // Spotify track to put in a queue.
+        if (!isRadio) {
             ImmersiveSheetRow(Icons.AutoMirrored.Rounded.PlaylistPlay, stringResource(R.string.context_menu_play_next), enabled = hasId) {
                 playerViewModel.playNext(song)
                 Haptics.confirm()
@@ -154,7 +157,8 @@ fun ImmersiveSongOptionsSheet(
                 toast(context.getString(R.string.snackbar_added_to_queue))
                 onDismiss()
             }
-        } else if (onOpenQueue != null) {
+        }
+        if (nowPlaying && onOpenQueue != null) {
             ImmersiveSheetRow(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.context_menu_go_to_queue), enabled = !isRadio) {
                 onDismiss()
                 onOpenQueue()

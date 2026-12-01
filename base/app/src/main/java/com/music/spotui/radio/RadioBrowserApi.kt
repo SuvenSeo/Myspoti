@@ -117,6 +117,16 @@ object RadioBrowserApi {
     /** The directory's most-voted stations overall, for a starting screen with nothing searched yet. */
     suspend fun topStations(limit: Int = 30): List<RadioStation> = search(limit = limit, order = "votes")
 
+    /**
+     * The directory's entry for one station by its uuid, or null when the directory no longer lists
+     * it (or lists it only at an address this app cannot play). A station's stream address moves
+     * without the station going anywhere: this is how the current one is found again.
+     */
+    suspend fun byUuid(stationUuid: String): RadioStation? = withContext(Dispatchers.IO) {
+        if (stationUuid.isBlank() || stationUuid.startsWith(CURATED_PREFIX)) return@withContext null
+        stations(getArray("/json/stations/byuuid/${enc(stationUuid)}")).firstOrNull()
+    }
+
     /** Every tag (genre, mood, format…) the directory knows, most used first. */
     suspend fun tags(limit: Int = 60): List<RadioTag> = withContext(Dispatchers.IO) {
         getArray("/json/tags?order=stationcount&reverse=true&limit=$limit").map {

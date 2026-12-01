@@ -2486,8 +2486,14 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
 
     private suspend fun applyAudioQuality() {
         val level = streamingLevel
-        runCatching { bridge.call("player.setAudioQuality", buildJsonObject { put("level", level) }) }
+        val accepted = runCatching {
+            bridge.call("player.setAudioQuality", buildJsonObject { put("level", level) }).jsonPrimitive.booleanOrNull
+        }
             .onFailure { bridge.logger?.invoke("audio quality $level not set: ${it.message}") }
+            .getOrNull()
+        // The page answers false while its streamer is not up yet, or when the account may not have
+        // the level: said in the log, so a level that never applies is not a silent step down.
+        if (accepted == false) bridge.logger?.invoke("audio quality $level refused by the page")
     }
 
     /** Pulls the state once, e.g. right after the bridge is ready. */

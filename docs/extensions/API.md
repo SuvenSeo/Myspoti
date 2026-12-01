@@ -20,6 +20,20 @@ extension responsibilities; the host keeps its existing safe media transport.
 
 ## 1. A minimal extension
 
+Start from the template, kept in this repository at `base/templates/extension` and written into a
+new folder by the CLI (section 8):
+
+```
+myspoti-ext init ./my-lyrics        # manifest.json, main.js, README.md, LICENSE, scripts/pack.py,
+                                    # .github/workflows/release.yml, extension-types/index.d.ts
+myspoti-ext check ./my-lyrics       # the manifest's problems; no ✗ means it installs
+myspoti-ext run ./my-lyrics home    # calls its one hook as the app does, prints the blocks it drew
+```
+
+`init` renames the ids after the folder (`./my-lyrics` becomes `io.github.you.my_lyrics`, "My
+Lyrics") and copies the declarations of `myspoti` next to the script, so the editor completes and
+checks what the app accepts. Its one hook is `home`: what you write in `main.js` is what is below.
+
 `manifest.json`:
 
 ```json
@@ -76,6 +90,7 @@ ignores them, an index without them still reads):
 | Field | Type | Shown |
 |---|---|---|
 | `icon_url` | string | The icon before download: a PNG, absolute or relative to the index (`myspoti-ext index` writes `icons/<id>.png`). `icon`, the older name, is still read. |
+| `screenshots` | string[] | Pictures of the extension at work, before download: https addresses, absolute or relative to the index, 5 at most. `myspoti-ext index` writes the manifest's `screenshots` as they are; an entry without it is read as before. |
 | `updated_at` | string | ISO 8601 date the version was listed (`2026-10-23`); `index` keeps it while the package's sha256 is unchanged. |
 | `category`, `tags`, `changelog` | | As in the manifest. |
 | `min_app_version` | string | As the manifest's `minAppVersion`: the row says "Requires Myspoti X or newer" and its Install button is off. |
@@ -84,8 +99,9 @@ In the app, Extensions has two tabs. **Store**: each repository with its trust n
 owner, or added by the user), a search field and category chips, and one row per extension
 (icon, name, version, one line, its actions as icons, critical ones in the warning colour, one
 button: Install, Update, Installed; "Incompatible with X (installed)" when `conflictsWith` or
-`replaces` meets an installed one). A row opens the store page (description, changelog, tags, each
-action's icon, label and your `why`, repository, sha256) before anything is downloaded; Install
+`replaces` meets an installed one). A row opens the store page (its pictures when it lists
+`screenshots`, description, changelog, tags, each action's icon, label and your `why`, repository,
+sha256) before anything is downloaded; Install
 then shows the install prompt: name, author and source, every action with your `why` (critical
 ones marked), what it collides with (the user picking which to keep, section 4.2), the third-party
 notice ("Third-party extension, not reviewed by Myspoti, under its author's responsibility.") and
@@ -126,6 +142,7 @@ extensions did there ("Lyrics of X from Y", "Skipped by Z") with a one-tap Turn 
 | `replaces` | string[] | `[]` | Extension ids this one takes the place of (10 at most): installing it offers to turn them off. |
 | `conflictsWith` | string[] | `[]` | Extension ids that must not run with this one (10 at most): the user picks which to keep. Either side declaring it is enough. |
 | `icon` | string | none | A `.png` at the root of the package (square, 256 px or less). Without it, `icon.png` is used if the package has one, else a tile with the name's first letter. |
+| `screenshots` | string[] | `[]` | Pictures of the extension at work, 5 at most, each an https address of 300 characters at most (`https://raw.githubusercontent.com/you/name/main/shots/home.png`): the store page shows them side by side, scrolling, before anything is downloaded. A package holds none of them: keep them where you host them. Older apps ignore them. |
 | `category` | string | `other` | Where the store files it, one of a fixed list: `lyrics` (needs `lyrics.provide`, `lyrics.romanize` or `trackinfo.provide`), `playback` (Playback & audio: a `playback.*`, `audio.source` or `player.buttons` action), `library` (`library.read`, `library.write` or `playlists.write`), `discovery` (`home.sections`, `search.provide` or `spotify.catalog`), `stats` (`playback.events` or `library.read`), `look` (Look & feel: a blocks action, `webview.page` or `ui.style`), `social` (`network`, `library.read` or `spotify.catalog`), `tools`, `other`. A category the actions do not fit, or an unknown one, is filed under `other` (`myspoti-ext check` says so); an extension with `download.source` is always under `tools`. `tags` are shown and found by the search, not filtered on. |
 | `tags` | string[] | `[]` | 8 at most, each 1 to 24 characters: lower case letters, digits, spaces, `-`. The store's search finds them. |
 | `minAppVersion` | string | none | The oldest Myspoti it works on (`"2.0.2"`, `"2.0.2-beta.4"`), compared like semantic versions (a release is newer than its betas). An older Myspoti shows "Requires Myspoti 2.0.2 or newer" and does not install it. |
@@ -852,6 +869,11 @@ Report button (beta logs) and what it opens, About (version, credits, source, le
 
 ## 5. The `myspoti` object
 
+`base/templates/extension-types` declares all of this for an editor that reads TypeScript: every
+call below, the 13 hooks with the input each is given and the answer each may return, the block
+schema and the manifest's shape (`myspoti-ext init` copies it next to the script). It describes
+what the app accepts, never what an extension may do: the manifest's actions decide that.
+
 The script runs in Rhino 1.8.1 (ES6: `let`, `const`, arrow functions, template strings,
 destructuring) on its own thread. It sees the standard JavaScript objects, `myspoti` and
 `console`, and nothing else: no `require`, `fetch`, timers, DOM, or Java (`java`, `Packages` are
@@ -1362,6 +1384,7 @@ to the confirmation prompt below. Give absolute paths.)
 
 | Command | Does |
 |---|---|
+| `init <folder>` | Writes the starter extension into `<folder>` (new or empty): the layout of section 9.3, with its id and name taken from the folder's, the declarations of `myspoti` next to the script, and the next steps printed. Exit 1 on a folder that is not empty. |
 | `check <folder\|zip>` | Package validity only: prints the manifest's problems (`✗ ...`, e.g. a missing or too long `why`), says when it is an old manifest, loads the script, prints the hooks it provides and each action as the user sees it (icon name, label, level, why). It never calls a hook. Exit 1 on a problem. |
 | `test <folder\|zip> --scenario file.json [--state file.json]` | Runs a scenario (below): hook calls, events and page messages in order with the app's time limits, requests answered or broken by rules, storage kept across steps. Prints each step (`✓`/`✗`, outcome, time); exit 1 when a step failed. |
 | `run <folder\|zip> lyrics --title T --artist A [options]` | Calls the hook and prints what it answered, parsed the way the app parses it (lines, `synced`, `word by word`, or the audio URL and headers). |
@@ -1535,21 +1558,28 @@ by its topic. Myspoti does not host, review or endorse third-party extensions; r
 [policy](https://github.com/kota-zo/myspoti-extensions/blob/main/POLICY.md) (no DRM circumvention,
 piracy, credential theft, fake plays, malware) before you publish.
 
-1. **Start from the template**, `github.com/kota-zo/myspoti-extension-template` (to be published):
-   "Use this template" creates a public repository with this layout, everything at the root:
+1. **Start from the template** (section 8):
+
+   ```
+   myspoti-ext init ./my-lyrics
+   ```
+
+   It writes, into a new folder, the `id` and `name` taken from the folder's name:
 
    ```
    manifest.json     id, name, version, versionCode, author, actions (each with its why), category, tags
-   main.js           the script
-   icon.png          optional, square, 256 px or less
-   README.md         optional, shown on GitHub and kept in the package
-   LICENSE           optional, kept in the package
-   scripts/pack.py   builds extension.zip (the template's workflow runs it)
+   main.js           the script, one hook that runs
+   README.md         shown on GitHub and kept in the package
+   LICENSE           kept in the package: replace it with your own
+   scripts/pack.py   builds extension.zip (the workflow runs it)
    .github/workflows/release.yml   on a vX.Y.Z tag: builds extension.zip and attaches it to a release
+   extension-types/  the declarations of myspoti, for your editor (with jsconfig.json)
    ```
 
-   Other files and folders (screenshots, sources, workflows) can live there too: the app keeps only
-   the package files above.
+   The same files are in this repository at `base/templates/extension` (and the declarations at
+   `base/templates/extension-types`), to publish as a template repository of your own, or to read
+   as they are. Other files and folders (screenshots, sources, workflows) can live in the
+   repository too: the app keeps only the package files above.
 2. Rename the `id` (it never changes afterwards), edit `manifest.json` and `main.js`, and check it:
    `myspoti-ext check .` (section 8) must print no problem.
 3. Add the topic **`myspoti-extension`** to the repository (About, Topics). The store finds it

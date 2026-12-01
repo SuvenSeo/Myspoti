@@ -175,10 +175,12 @@ object Analyzer {
         val vocalRisk = VocalRisk.estimate(barDb, barMid, absoluteCentre, barCentre, f.stereo)
         val (key, keyStrength) = key(f, level, gate)
         val loud = loudness(f.rmsDb, peak - 20f)
+        // The level a player normalises on, measured on the whole signal to the standard (see Loudness).
+        val lufs = Loudness.integrated(mid, side, Features.RATE, cancelled)
         return TrackAnalysis(f.durationSec, contentStart, contentEnd, loud, key, keyStrength, bpm, steady, head, tail,
             beats, barStarts, barDb, barLow, barHigh, barCentre, novelty, phraseOffset, f.stereo, headDown, tailDown, why.toString().trimEnd(' ', ';'), vocalRisk,
             signalKey(mid, side), barBass, phaseStats(head, mb, headSpan), phaseStats(tail, mb, tailSpan), metre(head, headSpan), metre(tail, tailSpan),
-            mb, barDownConfidence)
+            mb, barDownConfidence, lufs = lufs)
     }
 
     /** The model's beats against a grid: median and 95th percentile of their distance; null with too few to tell. */

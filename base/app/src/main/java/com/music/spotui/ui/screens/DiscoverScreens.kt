@@ -8,6 +8,7 @@ import com.music.spotui.ui.theme.AppMuted
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -60,6 +63,7 @@ import com.bumptech.glide.integration.compose.GlideImage
 import com.music.spotui.data.local.ListenHistory
 import com.music.spotui.di.Graph
 import com.music.spotui.di.SongPlayer
+import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.navigation.albumRoute
 import com.music.spotui.ui.navigation.episodeRoute
 import com.music.spotui.ui.navigation.showRoute
@@ -106,6 +110,9 @@ internal fun ReleaseTile.route(): String = when (kind) {
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 fun NewReleasesScreen(navController: NavController) {
+    // The album whose tile ⋯ was tapped, and its menu (the album page's own).
+    var menuCollection by remember { mutableStateOf<com.music.spotui.ui.components.CollectionMenu?>(null) }
+    menuCollection?.let { card -> com.music.spotui.ui.components.CollectionOptionsSheet(card) { menuCollection = null } }
     val followed by produceState<List<ReleaseTile>?>(null) {
         value = runCatching {
             MyspotiRuntime.api.home.whatsNew(0, 50).items.map { a ->
@@ -137,9 +144,15 @@ fun NewReleasesScreen(navController: NavController) {
                         Text(stringResource(R.string.nothing_here), color = Subtle, fontSize = 14.sp, modifier = Modifier.padding(16.dp, 4.dp))
                     }
                     else -> items(list, key = { "$title:${it.id}" }) { t ->
+                        // An album tile carries its own ⋯ (a show or an episode has its page's).
+                        val card = if (t.kind == "album" && t.id.isNotBlank()) com.music.spotui.ui.components.collectionMenu("spotify:album:${t.id}", t.name, t.cover) else null
                         Column(Modifier.clickable { navController.navigate(t.route()) }) {
-                            GlideImage(transition = CrossFade, model = t.cover, contentDescription = null, contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(6.dp)))
+                            Box {
+                                GlideImage(transition = CrossFade, model = t.cover, contentDescription = null, contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(6.dp)))
+                                if (card != null) com.music.spotui.ui.components.CollectionMoreButton(card.name, onClick = { menuCollection = card },
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
+                            }
                             Text(t.name, color = AppText, fontSize = 13.sp, fontWeight = FontWeight.Bold, lineHeight = 16.sp, minLines = 2, maxLines = 2,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                             Text(t.detail.ifBlank { t.artists }, color = AppMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -240,6 +253,33 @@ fun NewEpisodesScreen(navController: NavController) {
     }
 }
 
+/**
+ * The year's deck, one tap above the stats a user already opens: the entry to "Your year, actually".
+ * The recap's own card, so it reads as part of the page rather than an advert on it.
+ */
+@Composable
+private fun YearDeckEntry(navController: NavController) {
+    val year = remember { java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(16.dp, 4.dp, 16.dp, 10.dp)
+            .clip(RoundedCornerShape(12.dp)).background(tone(0xFF1E1E1E))
+            .clickable { navController.navigate(Routes.YearDeck.route) }
+            .padding(14.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(AppAccent.copy(alpha = 0.16f))) {
+            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = AppAccent, modifier = Modifier.size(24.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(stringResource(R.string.year_deck_title), color = AppText, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.year_deck_entry_detail, year), color = AppMuted, fontSize = 12.sp, lineHeight = 15.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = AppMuted, modifier = Modifier.padding(start = 6.dp).size(20.dp))
+    }
+}
+
 @Composable
 private fun formatMinutes(min: Long) = if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
 
@@ -264,6 +304,7 @@ fun RecapScreen(navController: NavController) {
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     Column(Modifier.fillMaxSize().background(Background).statusBarsPadding()) {
         ScreenHeader(stringResource(R.string.recap_title), navController)
+        YearDeckEntry(navController)
         StatsTabs(tab) { tab = it }
         if (tab == 0) SpotifyStatsTab(navController) else LazyColumn(contentPadding = PaddingValues(bottom = com.music.spotui.ui.components.bottomBarsSpace())) {
             item {

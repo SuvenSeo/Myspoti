@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The store page's strip of pictures: the manifest's (or the index entry's) `screenshots`, the
+  extension at work before anything is downloaded. An entry without them shows nothing.
+-->
+<resources>
+    <string name="ext_screenshots">Screenshots</string>
+    <string name="ext_screenshot">Screenshot of %1$s</string>
+</resources>

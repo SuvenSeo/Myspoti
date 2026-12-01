@@ -8,9 +8,10 @@ import kotlinx.serialization.Serializable
  * turn off. The official repository is reviewed (each extension is added by a pull request);
  * another one is added by the user, at their own risk.
  *
- * An entry's store fields (`icon_url`, `updated_at`, `category`, `tags`, `min_app_version`,
- * `changelog`) are optional: an index without them is read as before, and an older Myspoti
- * ignores them. Relative addresses (`url`, `icon_url`) are resolved against the index's own.
+ * An entry's store fields (`icon_url`, `screenshots`, `updated_at`, `category`, `tags`,
+ * `min_app_version`, `changelog`) are optional: an index without them is read as before, and an
+ * older Myspoti ignores them. Relative addresses (`url`, `icon_url`, `screenshots`) are resolved
+ * against the index's own.
  */
 @Serializable
 data class Catalog(
@@ -44,6 +45,12 @@ data class Catalog(
         val homepage: String? = null,
         /** The icon shown in the store before download: a PNG, absolute or relative to the index. */
         @SerialName("icon_url") val iconUrl: String? = null,
+        /**
+         * Pictures of the extension at work, shown on its store page before anything is downloaded
+         * (absolute or relative to the index, https only). The manifest's own, and optional: an
+         * entry without them is read as before, and an older Myspoti ignores them.
+         */
+        val screenshots: List<String> = emptyList(),
         /** When this version was listed, ISO 8601 (`2026-10-23` or a full timestamp). */
         @SerialName("updated_at") val updatedAt: String? = null,
         /** A [Category] key; absent, derived from [actions]. */

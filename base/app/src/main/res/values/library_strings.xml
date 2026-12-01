@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Your Library: rows that can be taken out of the library from the list itself. -->
+<resources>
+
+    <!-- A library row's menu: unfollow the playlist, unsave the album or show. -->
+    <string name="library_remove_saved">Remove from Your Library</string>
+
+</resources>

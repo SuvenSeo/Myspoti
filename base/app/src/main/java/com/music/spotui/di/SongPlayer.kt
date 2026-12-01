@@ -395,6 +395,7 @@ object SongPlayer {
         override fun setRemoteVolume(volume: Int) = SongPlayer.setRemoteVolume(volume)
         override fun setShuffle(on: Boolean) = SongPlayer.setShuffle(on)
         override val isEpisode: Boolean get() = SongPlayer.isEpisode
+        override fun onStopped() = SongPlayer.flushListen()
         override fun skipBy(deltaMs: Long) {
             // Past the end of the episode a +15 s is the normal end: on to the next item.
             val duration = getDuration()
@@ -513,6 +514,8 @@ object SongPlayer {
 
     /** Call on the main thread before navigating to logout. */
     fun clearSession() {
+        // The account leaving: the song it was on is recorded before its history goes aside.
+        flushListen()
         main.removeCallbacksAndMessages(null)
         // A play, pause or skip still waiting (a slow page, a page still loading) belongs to the
         // session that ends: it is dropped, not sent once the next account's page is ready.
@@ -809,7 +812,8 @@ object SongPlayer {
         )
         pushNotification(song, liked)
         saveLastTrack(song, uri, liked, s.contextUri.orEmpty(), s.contextName.orEmpty(), queue = spotifyQueueOf(id))
-        trackListen(uri, song, com.music.spotui.data.local.ListenHistory.Source.SPOTIFY, playing)
+        trackListen(uri, song, com.music.spotui.data.local.ListenHistory.Source.SPOTIFY, playing,
+            context = s.contextUri.orEmpty(), episode = uri.startsWith("spotify:episode:"))
         // A song never asked about (the one restored at launch is not a change): its state is asked
         // once, not read as "not liked" until the next song. A failed ask is not repeated by every state.
         if (!trackChanged && library[uri] == null) refreshCurrentLiked(fromState = true)
@@ -965,29 +969,72 @@ object SongPlayer {
         )
     }
 
-    // ── Listen history (in-app recap) ──
+    // ── Listen history (in-app recap, year in review) ──
     private var listenKey = ""
     private var listenSong: SongsModel? = null
     private var listenSource = com.music.spotui.data.local.ListenHistory.Source.SPOTIFY
+    private var listenContext = ""
+    private var listenEpisode = false
+    private var listenOnline: Boolean? = null
     private var listenPlayedMs = 0L
     private var listenTickAt = 0L
     private var listenWasPlaying = false
 
-    /** Adds the time played since the last call; a new [key] closes the previous listen. */
-    private fun trackListen(key: String, song: SongsModel?, source: com.music.spotui.data.local.ListenHistory.Source, isPlaying: Boolean) {
+    /**
+     * Adds the time played since the last call; a new [key] closes the previous listen.
+     * [context] is the collection it was played from (album, playlist, liked, "") and [episode] a
+     * podcast rather than a song: both go on the record for the year in review.
+     */
+    private fun trackListen(
+        key: String,
+        song: SongsModel?,
+        source: com.music.spotui.data.local.ListenHistory.Source,
+        isPlaying: Boolean,
+        context: String = "",
+        episode: Boolean = false,
+    ) {
         val now = SystemClock.elapsedRealtime()
         if (listenWasPlaying && listenTickAt > 0) listenPlayedMs += now - listenTickAt
+        val wasPlaying = listenWasPlaying
         if (key != listenKey) {
-            listenSong?.let { s ->
-                com.music.spotui.data.local.ListenHistory.record(com.music.spotui.data.local.ListenHistory.Listen(
-                    System.currentTimeMillis(), listenKey, s.title, s.singer, s.album, s.coverUri, listenPlayedMs, listenSource,
-                    com.music.spotui.data.local.ListenHistory.artistsOf(s.singer, s.artistIds),
-                ))
-            }
+            closeListen()
             listenKey = key; listenSong = song; listenSource = source; listenPlayedMs = 0
+            listenContext = context; listenEpisode = episode
+            // Read once, when it starts: the phone may be offline by the time it ends.
+            listenOnline = com.music.spotui.data.local.ListenHistory.online(Graph.app)
         }
         listenTickAt = now
         listenWasPlaying = isPlaying
+        // The player stopped (a pause from the phone or another one, a call, the app closed for
+        // good): its listen is written now, since the next song that would have written it may
+        // never come.
+        if (wasPlaying && !isPlaying) flushListen()
+    }
+
+    /** The open listen is written and closed: nothing more is added to it when the same song comes back. */
+    private fun closeListen() {
+        val s = listenSong ?: return
+        com.music.spotui.data.local.ListenHistory.record(com.music.spotui.data.local.ListenHistory.Listen(
+            System.currentTimeMillis(), listenKey, s.title, s.singer, s.album, s.coverUri, listenPlayedMs, listenSource,
+            com.music.spotui.data.local.ListenHistory.artistsOf(s.singer, s.artistIds),
+            durationMs = s.durationMs.toLong().takeIf { it > 0L },
+            context = listenContext, episode = listenEpisode, online = listenOnline,
+        ))
+        listenKey = ""; listenSong = null; listenPlayedMs = 0; listenTickAt = 0; listenWasPlaying = false
+    }
+
+    /**
+     * Playback stops here: the song it was on is put down. Pausing, the app being closed and the
+     * service going all end a session, and the listen of the last song of one is otherwise only
+     * written when the next song arrives — never, if the app is killed first. Writing it twice is
+     * not possible: whatever it writes, the open record goes with it.
+     */
+    fun flushListen() {
+        val now = SystemClock.elapsedRealtime()
+        if (listenWasPlaying && listenTickAt > 0) listenPlayedMs += now - listenTickAt
+        listenTickAt = now
+        listenWasPlaying = false
+        closeListen()
     }
 
     // ── Commands ──
@@ -1778,6 +1825,9 @@ object SongPlayer {
 
     /** [send] false: the engine has paused already (the sleep timer's fade). */
     private fun pauseSilently(send: Boolean = true) {
+        // Paused is where a session usually ends, and the app is closed from here: the song it
+        // was on is recorded now (see [flushListen]).
+        flushListen()
         if (LocalPlayer.active.value) { LocalPlayer.pause(); return }
         intendPaused()
         positionMs = getCurrentPosition(); positionAt = SystemClock.elapsedRealtime(); playing = false
@@ -3238,7 +3288,8 @@ object SongPlayer {
             ConnectMirror.onLocal(t, isPlaying, pos, dur)
             val source = if (t.uri.scheme == "file") com.music.spotui.data.local.ListenHistory.Source.DOWNLOAD
                 else com.music.spotui.data.local.ListenHistory.Source.LOCAL
-            trackListen("local:${t.id}", song, source, isPlaying)
+            trackListen("local:${t.id}", song, source, isPlaying,
+                context = LocalPlayer.contextUri, episode = t.speech)
             // An extension's stream or a download (it has a Spotify id): kept to come back to at launch.
             if (likeUri != null) {
                 val rest = LocalPlayer.upcoming().map { localSong(it.second) }.filter { it.spotifyTrackId.isNotBlank() }

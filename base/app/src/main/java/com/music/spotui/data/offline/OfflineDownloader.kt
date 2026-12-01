@@ -171,11 +171,55 @@ object OfflineDownloader {
             }.also { if (it.isNotEmpty()) savePending() }
         }
         if (added.isEmpty()) return
-        scope.launch(Dispatchers.Main) {
-            added.forEach { requests[it.trackId] = it; OfflineStore.status[it.trackId] = OfflineStatus.Queued }
+        // Room on the phone, for the queue as a whole: a download with no room to write failed
+        // halfway and read as a source that is not answering. What does not fit fetches nothing.
+        val (fitting, refused) = splitByRoom(added)
+        if (refused.isNotEmpty()) synchronized(pending) {
+            refused.forEach { pending.remove(it.trackId) }
+            savePending()
         }
-        start()
-        added.forEach { queue.trySend(it) }
+        if (fitting.isNotEmpty()) {
+            scope.launch(Dispatchers.Main) {
+                fitting.forEach { requests[it.trackId] = it; OfflineStore.status[it.trackId] = OfflineStatus.Queued }
+            }
+            start()
+            fitting.forEach { queue.trySend(it) }
+            DownloadNotice.enqueued(fitting.size)
+        }
+        if (refused.isNotEmpty()) scope.launch(Dispatchers.Main) {
+            refused.forEach {
+                requests[it.trackId] = it
+                OfflineStore.notAnswering.remove(it.trackId)
+                OfflineStore.status[it.trackId] = OfflineStatus.Failed
+                OfflineStore.needsSpace[it.trackId] = DownloadSpace.needed(it.durationMs, qualityOf(it))
+            }
+        }
+    }
+
+    /**
+     * [added] split by what the phone has room for: the queue's own files count against the free
+     * space, and the cover and the index behind each song are kept in reserve.
+     */
+    private fun splitByRoom(added: List<Request>): Pair<List<Request>, List<Request>> {
+        val mine = added.mapTo(HashSet()) { it.trackId }
+        var room = DownloadSpace.free(OfflineStore.audioDir) - DownloadSpace.HEADROOM
+        synchronized(pending) {
+            pending.values.filter { it.trackId !in mine }.forEach { room -= DownloadSpace.needed(it.durationMs, qualityOf(it)) }
+        }
+        val fitting = mutableListOf<Request>()
+        val refused = mutableListOf<Request>()
+        added.forEach { r ->
+            val needed = DownloadSpace.needed(r.durationMs, qualityOf(r))
+            if (room >= needed) { room -= needed; fitting += r } else refused += r
+        }
+        return fitting to refused
+    }
+
+    /** Whether nothing is queued or running any more: the downloads' notification is over then. */
+    private fun idle(): Boolean = synchronized(pending) { pending.isEmpty() } && running.isEmpty()
+
+    private fun drained() {
+        if (idle()) DownloadNotice.drained()
     }
 
     /**
@@ -189,7 +233,8 @@ object OfflineDownloader {
         running.clear()
         jobs.forEach { it.cancel() }
         kotlinx.coroutines.withTimeoutOrNull(5_000) { jobs.forEach { it.join() } }
-        withContext(Dispatchers.Main) { requests.clear() }
+        withContext(Dispatchers.Main) { requests.clear(); OfflineStore.needsSpace.clear() }
+        drained()
     }
 
     /** Stops a queued or running download (and forgets a failed one). */
@@ -197,7 +242,9 @@ object OfflineDownloader {
         synchronized(pending) { if (pending.remove(trackId) != null) savePending() }
         running.remove(trackId)?.cancel()
         OfflineStore.status.remove(trackId)
+        OfflineStore.needsSpace.remove(trackId)
         requests.remove(trackId)
+        drained()
     }
 
     /**
@@ -214,8 +261,9 @@ object OfflineDownloader {
         running.clear()
         // Snapshot state: the badges and the list are read from the UI, so write them there.
         scope.launch(Dispatchers.Main) {
-            ids.forEach { OfflineStore.status.remove(it); requests.remove(it) }
+            ids.forEach { OfflineStore.status.remove(it); OfflineStore.needsSpace.remove(it); requests.remove(it) }
         }
+        drained()
     }
 
     /** Tries a failed song again. */
@@ -236,6 +284,8 @@ object OfflineDownloader {
         ids.forEach { running.remove(it)?.cancel() }
         running.values.forEach { it.cancel() }
         requests.clear()
+        OfflineStore.needsSpace.clear()
+        drained()
         // Deleting a large library can take a while: IO scope, not the caller.
         scope.launch { OfflineCollections.removeAll(); OfflineStore.removeAll() }
     }
@@ -251,7 +301,10 @@ object OfflineDownloader {
     /** [by]: the download sources a failure waits for (Extensions.NotAnswering), shown on its row. */
     private suspend fun setStatus(id: String, s: OfflineStatus?, by: List<String> = emptyList()) = withContext(Dispatchers.Main) {
         if (by.isEmpty()) OfflineStore.notAnswering.remove(id) else OfflineStore.notAnswering[id] = by.joinToString(", ")
+        // A new attempt answers the room it lacked: only a refusal sets the reason again (enqueueAll).
+        OfflineStore.needsSpace.remove(id)
         if (s == null) OfflineStore.status.remove(id) else OfflineStore.status[id] = s
+        if (s is OfflineStatus.Downloading) DownloadNotice.progress(id, requests[id]?.title.orEmpty(), s.progress)
     }
 
     private suspend fun work(r: Request) {
@@ -291,10 +344,12 @@ object OfflineDownloader {
             }
             synchronized(pending) { pending.remove(r.trackId); savePending() }
             if (outcome != null) setStatus(r.trackId, outcome, by)
+            DownloadNotice.ended(r.trackId, ok = outcome == null)
         }
         running[r.trackId] = job
         job.join()
         running.remove(r.trackId, job)
+        drained()
     }
 
     private suspend fun download(r: Request): OfflineTrack {

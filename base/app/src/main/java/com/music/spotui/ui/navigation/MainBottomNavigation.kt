@@ -7,8 +7,10 @@ import com.music.spotui.ui.theme.AppShade
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.compose.ui.res.stringResource
 
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -39,6 +41,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
@@ -143,7 +147,11 @@ fun MainBottomNavigation(navController: NavHostController) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(NavBarHeight),
+                            // As tall as its glyphs and labels, with 58 dp as the floor: a larger
+                            // system text size grows the bar instead of being answered by
+                            // shrinking the labels back into a fixed height.
+                            .heightIn(min = NavBarHeight)
+                            .height(IntrinsicSize.Min),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TabItems.forEach { item ->
@@ -237,7 +245,9 @@ fun MainNavigationRail(navController: NavHostController) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TabItems.forEach { item ->
-            Row(Modifier.fillMaxWidth().height(72.dp)) {
+            // Grows with the label, like the bar: a long label at a large text size wraps
+            // onto a second line instead of being cut off by a fixed row height.
+            Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).height(IntrinsicSize.Min)) {
                 NavBarTab(
                     iconRes = item.icon,
                     label = if (item.labelRes != 0) stringResource(item.labelRes) else item.label,
@@ -299,9 +309,12 @@ private fun RowScope.NavBarTab(
                 lineHeight = 12.sp,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.2.sp,
-                maxLines = 1,
-                // Four tabs: a long label (Bibliothèque, with large text) shrinks a little instead of being cut.
-                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp, stepSize = 0.5.sp),
+                // Never shrunk to fit the bar: at a large system text size the label is drawn at
+                // its full size (22 sp at fontScale 2), and a long one (Bibliothèque) takes a
+                // second line, which the bar grows to hold.
+                maxLines = 2,
+                textAlign = TextAlign.Center,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

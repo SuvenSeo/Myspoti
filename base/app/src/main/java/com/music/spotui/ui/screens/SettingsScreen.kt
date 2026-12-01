@@ -163,8 +163,16 @@ fun SettingsScreen(navController: NavController) {
             val ext = remember(registry, session) { com.music.spotui.extensions.Extensions.sectionPlacement(app.myspoti.extensions.SettingSection.PLAYBACK) }
             ext?.let { ExtensionSectionSettings(it) }
             if (ext?.hidesAppQuality != true) {
-                StreamingQualityPicker(title = R.string.quality_streaming_wifi_title)
-                StreamingQualityPicker(cellular = true, title = R.string.quality_streaming_cell_title)
+                var maxQuality by remember { mutableStateOf(com.music.spotui.data.preferences.isMaxQuality(ctx)) }
+                com.music.spotui.ui.components.MaximumQualityToggle(maxQuality) {
+                    maxQuality = it
+                    com.music.spotui.data.preferences.setMaxQuality(ctx, it)
+                }
+                // The two per-network levels answer for nothing while the switch above decides.
+                if (!maxQuality) {
+                    StreamingQualityPicker(title = R.string.quality_streaming_wifi_title)
+                    StreamingQualityPicker(cellular = true, title = R.string.quality_streaming_cell_title)
+                }
             }
             OptionRow(
                 label = stringResource(R.string.settings_autoplay_title),
@@ -327,6 +335,13 @@ fun SettingsScreen(navController: NavController) {
             }
             if (tab == TAB_DOWNLOADS) {
             Section(R.string.settings_section_downloads)
+            // Downloaded songs only, on any network (the data saver covers mobile data alone).
+            OptionRow(
+                label = stringResource(R.string.offline_mode_title),
+                detail = stringResource(R.string.offline_mode_summary),
+                checked = com.music.spotui.data.DataSaver.offline,
+                onChecked = com.music.spotui.data.DataSaver::setOfflineMode,
+            )
             // Its role quality takes the place of the app's (kept, and still passed to every extension as `quality`).
             val ext = remember(registry) { com.music.spotui.extensions.Extensions.sectionPlacement(app.myspoti.extensions.SettingSection.DOWNLOADS) }
             if (ext?.hidesAppQuality != true) DownloadQualityPicker()
@@ -978,17 +993,19 @@ private fun StorageRows() {
     }
 }
 
-/** "Remove all downloads", with the space they take; asks first, like the official app. */
+/** "Remove all downloads", with the space they take and the room left; asks first, like the official app. */
 @Composable
 private fun RemoveDownloadsRow() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var ask by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val free = android.text.format.Formatter.formatShortFileSize(ctx, com.music.spotui.data.AppStorage.freeBytes(ctx))
     val size = android.text.format.Formatter.formatShortFileSize(ctx, com.music.spotui.data.offline.OfflineStore.totalBytes())
     androidx.compose.foundation.layout.Column(
         Modifier.fillMaxWidth().clickable { ask = true }.padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
         Text(stringResource(R.string.settings_item_remove_downloads_title), color = AppText, fontSize = 16.sp)
-        Text(stringResource(R.string.downloads_size, size), color = AppMuted, fontSize = 12.sp)
+        Text(stringResource(R.string.downloads_size, size) + " · " + stringResource(R.string.settings_storage_free, free),
+            color = AppMuted, fontSize = 12.sp)
     }
     if (ask) androidx.compose.material3.AlertDialog(
         onDismissRequest = { ask = false },

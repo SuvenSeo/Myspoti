@@ -9,6 +9,8 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -586,12 +588,19 @@ private fun PickRow(name: String, detail: String, cover: String?, onClick: () ->
 
 /**
  * A library row's ⋯ menu: pin it at the top, move a playlist or folder into another folder
- * (or back to the top level), delete a folder. Each shows in the list at once ([LibraryEdits]),
- * which reads itself again when Spotify has had time to catch up; [onChanged] is kept for callers.
+ * (or back to the top level), take it out of the library, delete a folder. Each shows in the
+ * list at once ([LibraryEdits]), which reads itself again when Spotify has had time to catch
+ * up; [onChanged] is kept for callers.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryItemSheet(entry: LibraryEntry, onDismiss: () -> Unit, onChanged: () -> Unit) {
+fun LibraryItemSheet(
+    entry: LibraryEntry,
+    onDismiss: () -> Unit,
+    onChanged: () -> Unit,
+    /** Start picking rows, this one first; null hides the entry (already picking, or a folder). */
+    onSelect: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     var moving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -608,6 +617,9 @@ fun LibraryItemSheet(entry: LibraryEntry, onDismiss: () -> Unit, onChanged: () -
             Text(entry.name, color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.padding(20.dp, 0.dp, 20.dp, 8.dp))
             if (!moving) {
+                // Picking several rows at once starts here: this row is the first ticked, the list
+                // turns into its ticks and the title into their bar.
+                if (onSelect != null) SheetRow(Icons.Outlined.Checklist, stringResource(R.string.library_more_select)) { onDismiss(); onSelect() }
                 // A saved playlist or album: all its songs into the queue (read to the end first).
                 if (entry.uri.startsWith("spotify:playlist:") || entry.uri.startsWith("spotify:album:")) {
                     SheetRow(Icons.AutoMirrored.Outlined.PlaylistPlay, stringResource(R.string.context_menu_play_next)) {
@@ -625,6 +637,15 @@ fun LibraryItemSheet(entry: LibraryEntry, onDismiss: () -> Unit, onChanged: () -
                 if (entry.uri.startsWith("spotify:playlist:") || entry.uri.startsWith("spotify:album:"))
                     SheetRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.context_menu_add_to_playlist)) { merging = true }
                 if (entry.isFolder) SheetRow(Icons.Outlined.Delete, stringResource(R.string.folder_delete)) { deleting = true }
+                // "Delete folder" is a folder's way out of the library (its playlists stay), so only
+                // the rows that are saved on the account have this one.
+                if (!entry.isFolder) SheetRow(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.library_remove_saved)) {
+                    act(LibraryEdits.Remove(entry.uri)) {
+                        // A playlist leaves the rootlist and stays on the account; an album or a
+                        // show leaves what the account saved.
+                        if (entry.isPlaylist) api.playlists.unfollow(entry.uri) else api.library.remove(listOf(entry.uri))
+                    }
+                }
             } else {
                 val folders by androidx.compose.runtime.produceState<List<app.myspoti.api.LibraryItem>?>(null) {
                     value = runCatching { api.library.items(folderUri = null, limit = 200).items.filter { it.kind == app.myspoti.api.MediaKind.FOLDER && it.uri != entry.uri } }

@@ -6,8 +6,13 @@ import java.io.File
 
 /**
  * Every listen on this phone, whatever the source (Spotify, downloads, local files), for the
- * in-app recap. Stays on the phone; nothing is reported to Spotify or anyone else.
- * A listen counts after 30 s, like most services.
+ * in-app recap and the year in review. Stays on the phone; nothing is reported to Spotify or
+ * anyone else. A listen counts after 30 s, like most services.
+ *
+ * A record says what the listen was: its length, how much of it played, whether it was skipped,
+ * whether the phone was online when it started, whether it was an episode, and the collection it
+ * came from (version 2, [RECORD_VERSION]). A line from before that has none of it, and reads as
+ * unknown — never as zero, never as a skip.
  */
 object ListenHistory {
     enum class Source { SPOTIFY, DOWNLOAD, LOCAL }
@@ -23,7 +28,32 @@ object ListenHistory {
         val source: Source,
         /** Each credited artist on its own, for the top artists; just the line's first one for older listens. */
         val artists: List<String> = listOf(artist.substringBefore(",").trim()),
-    )
+        /**
+         * The track's full length; null for a line of a record that did not keep it (version 1).
+         * What the year in review asks of a listen is unknown then rather than guessed.
+         */
+        val durationMs: Long? = null,
+        /** The uri of the collection it was played from (album, playlist, liked); blank when unknown. */
+        val context: String = "",
+        /** A podcast episode rather than a song; null when the record does not say. */
+        val episode: Boolean? = null,
+        /** The phone had a working network when the listen started; null when the record does not say. */
+        val online: Boolean? = null,
+    ) {
+        /** The share of the track that played, 0..1; null when its length is unknown. */
+        val completion: Double?
+            get() = durationMs?.takeIf { it > 0 }?.let { (playedMs.toDouble() / it).coerceIn(0.0, 1.0) }
+
+        /** It ended well before the track's end; null when its length is unknown. */
+        val skipped: Boolean?
+            get() = durationMs?.takeIf { it > 0 }?.let { playedMs < it - SKIP_MARGIN_MS }
+    }
+
+    /** What a line without a version is: the fields added in version 2 are absent from it. */
+    private const val RECORD_VERSION = 2
+
+    /** Played this close to the track's end counts as the whole of it, so it is not a skip. */
+    private const val SKIP_MARGIN_MS = 5_000L
 
     /**
      * The artists of a song credited as [line] ("A, B") with [ids] artist ids: split only when the
@@ -47,14 +77,32 @@ object ListenHistory {
         if (listen.playedMs < MIN_PLAYED_MS || listen.title.isBlank()) return
         val f = file ?: return
         val line = JSONObject()
+            .put("v", RECORD_VERSION)
             .put("at", listen.atMs).put("key", listen.key).put("title", listen.title).put("artist", listen.artist)
             .put("album", listen.album).put("cover", listen.cover).put("ms", listen.playedMs).put("src", listen.source.name)
             .put("artists", org.json.JSONArray(listen.artists))
-            .toString()
+            .put("ctx", listen.context)
+        // Written from the record's own numbers, and left out when they are unknown.
+        listen.durationMs?.let { line.put("dur", it) }
+        listen.completion?.let { line.put("completion", it) }
+        listen.skipped?.let { line.put("skip", it) }
+        listen.episode?.let { line.put("ep", it) }
+        listen.online?.let { line.put("online", it) }
         synchronized(lock) {
-            f.appendText(line + "\n")
+            f.appendText(line.toString() + "\n")
             loaded?.let { loaded = it + listen }
         }
+    }
+
+    /**
+     * Whether the phone had a working network when a listen started: the capability the app
+     * already reads before it streams (OfflineStore), without that check's data saver — a listen
+     * played from a download on a working network is still an online one.
+     */
+    fun online(context: Context): Boolean {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        return cm.getNetworkCapabilities(cm.activeNetwork)
+            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }
 
     /** The history as last read, kept while the file only grows by [record]: not read again for every screen. */
@@ -68,9 +116,13 @@ object ListenHistory {
                 val o = JSONObject(line)
                 val artist = o.optString("artist")
                 val artists = o.optJSONArray("artists")?.let { a -> List(a.length()) { a.getString(it) } }?.filter { it.isNotBlank() }
+                // Absent means unknown (a version 1 line, or one written without it): never false.
+                fun flag(name: String): Boolean? = if (o.has(name)) o.optBoolean(name) else null
                 Listen(o.getLong("at"), o.getString("key"), o.getString("title"), artist, o.optString("album"),
                     o.optString("cover"), o.getLong("ms"), Source.valueOf(o.optString("src", "SPOTIFY")),
-                    artists?.ifEmpty { null } ?: listOf(artist.substringBefore(",").trim()))
+                    artists?.ifEmpty { null } ?: listOf(artist.substringBefore(",").trim()),
+                    durationMs = o.optLong("dur", 0L).takeIf { it > 0L }, context = o.optString("ctx"),
+                    episode = flag("ep"), online = flag("online"))
             }.getOrNull()
         }
         loaded = list

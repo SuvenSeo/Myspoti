@@ -7,7 +7,9 @@ import com.music.spotui.di.Graph
 import com.music.spotui.di.LocalPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -18,9 +20,17 @@ import kotlinx.coroutines.launch
  * session or notification exists here, so removing this file removes the feature cleanly.
  */
 object RadioPlayer {
-    private var started: RadioStation? = null
+    /** Read by the metadata loop on IO, so written from the main thread and seen there. */
+    @Volatile private var started: RadioStation? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** The station's own metadata being followed (see [follow]); cancelled when it stops or another station starts. */
+    private var metadata: Job? = null
+
+    /** The stations whose address was looked up again this session: one lookup each, ever (see [relocate]). */
+    private val relocated: MutableSet<Long> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Long, Boolean>())
 
     /** The station [LocalPlayer] is on (playing or paused) — null once anything else plays, or nothing does. */
     fun current(): RadioStation? {
@@ -37,13 +47,56 @@ object RadioPlayer {
             listOf(track(station)), 0,
             context = Graph.app.getString(app.myspoti.engine.R.string.live_radio_title), contextUri = "",
         )
+        follow()
         scope.launch { RadioBrowserApi.reportClick(station.stationUuid) }
     }
 
     /** Leaves radio: only actually stops LocalPlayer if it is still on the station (not, say, a song since played). */
     fun stop() {
+        metadata?.cancel(); metadata = null
         if (LocalPlayer.current()?.isRadio == true) LocalPlayer.stop()
         started = null
+    }
+
+    /**
+     * Follows what the station says it plays (see [IcyMetadata]) for as long as it is the station
+     * playing, so the player card, the notification and the lock screen show the song instead of
+     * the station's name for good. Asked every [METADATA_EVERY_MS]: a station may have moved to a
+     * new address meanwhile, and the one it is read from is then the new one.
+     */
+    private fun follow() {
+        metadata?.cancel()
+        metadata = scope.launch {
+            while (current() != null) {
+                val station = started ?: return@launch
+                // Paused: the station plays on, but nothing of it is being heard, so nothing is asked.
+                if (LocalPlayer.playWhenReady()) IcyMetadata.poll(station.streamUrl)?.let { now ->
+                    // The station may have been left (or another started) while the answer was on its way.
+                    if (started?.stationUuid == station.stationUuid) LocalPlayer.radioNowPlaying(now.title, now.artist.ifBlank { station.name })
+                }
+                delay(METADATA_EVERY_MS)
+            }
+        }
+    }
+
+    /**
+     * Whether the station with [stationId] may still have its address looked up this session: true
+     * the first time it is asked, false after (a station whose address keeps failing is not chased).
+     */
+    fun claimRelocation(stationId: Long): Boolean = relocated.add(stationId)
+
+    /**
+     * The station's current stream address from the directory, for a station whose old one stopped
+     * answering (404, 410: the stream is gone, the station usually is not). Null when the directory
+     * no longer lists it, or lists the very address that just failed. The session follows it from
+     * then on: the station's metadata is read from the new address too.
+     */
+    suspend fun relocate(stationId: Long): RadioStation? {
+        val station = started?.takeIf { stableId(it) == stationId } ?: return null
+        val moved = RadioBrowserApi.byUuid(station.stationUuid) ?: return null
+        if (moved.streamUrl == station.streamUrl) return null
+        started = moved
+        return moved
     }
 
     /**
@@ -76,4 +129,7 @@ object RadioPlayer {
      * negative ids (OfflineStore.localIdOf, -1 to -2^31), so it is never taken for either.
      */
     private fun stableId(station: RadioStation) = -(1L shl 32) - (station.stationUuid.hashCode().toLong() and 0x7fffffffL)
+
+    /** How often a station's metadata is asked: a fresh, short connection each time (see IcyMetadata). */
+    private const val METADATA_EVERY_MS = 15_000L
 }

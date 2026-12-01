@@ -52,6 +52,13 @@ data class Manifest(
      * Absent: `icon.png` when the package has one, else a tinted letter.
      */
     val icon: String? = null,
+    /**
+     * Pictures of the extension at work (an https address each, [MAX_SCREENSHOTS] at most), shown
+     * side by side on its store page before anything is downloaded: a look, a shelf, a lyrics
+     * screen, as a phone shows it. They live where the author hosts them (a package holds none);
+     * absent, the store page is as before. An older Myspoti ignores them.
+     */
+    val screenshots: List<String> = emptyList(),
     /** A [Category] key, to file it in the store; checked against [actions], else "other" ([Category.of]). */
     val category: String? = null,
     /** Words the store's search also finds: 8 at most, lower case. */
@@ -208,6 +215,8 @@ data class Manifest(
         }
         if (settings.size != settings.map { it.key }.toSet().size) add("settings: a key listed twice")
         icon?.let { if (!it.endsWith(".png") || it.contains("/") || it.contains("\\") || it == main) add("icon \"$it\": a .png file at the root of the package") }
+        if (screenshots.size > MAX_SCREENSHOTS) add("screenshots: $MAX_SCREENSHOTS at most")
+        screenshots.filterNot(::isScreenshot).forEach { add("screenshot \"$it\": an https address, 300 characters at most") }
         if (tags.size > 8) add("tags: 8 at most")
         tags.filterNot { TAG.matches(it) }.forEach { add("tag \"$it\": 1 to 24 characters, lower case letters, digits, spaces and -") }
         minAppVersion?.let { if (AppVersion.parse(it) == null) add("minAppVersion \"$it\": a version like 2.0.2 or 2.0.2-beta.4") }
@@ -374,6 +383,12 @@ data class Manifest(
         private val TAG = Regex("^[a-z0-9][a-z0-9 -]{0,23}$")
         private val LANG = Regex("^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8}){0,2}$")
         private const val MAX_WRITES = 8
+
+        /** Pictures an extension may show of itself on its store page. */
+        const val MAX_SCREENSHOTS = 5
+
+        /** An https address a store page can show, short enough to stay a line in the index. */
+        fun isScreenshot(url: String): Boolean = url.startsWith("https://") && url.length <= 300 && url.none { it.isWhitespace() }
 
         fun parse(text: String): Manifest = ExtJson.decodeFromString(serializer(), text)
     }

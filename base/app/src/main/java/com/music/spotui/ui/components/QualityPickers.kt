@@ -92,6 +92,21 @@ fun DownloadQualityPicker(modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * Maximum quality: one switch over the two per-network levels. On, every stream asks the engine
+ * for its highest level and keeps it; the levels stay saved for when it goes off. [checked] is
+ * held by the screen, so the pickers it hides leave with it.
+ */
+@Composable
+fun MaximumQualityToggle(checked: Boolean, onChecked: (Boolean) -> Unit) {
+    com.music.spotui.ui.screens.OptionRow(
+        label = stringResource(R.string.quality_max_title),
+        detail = stringResource(R.string.quality_max_detail),
+        checked = checked,
+        onChecked = onChecked,
+    )
+}
+
 private class Option<T>(val value: T, val label: Int, val detail: Int)
 
 @Composable

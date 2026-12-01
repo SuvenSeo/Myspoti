@@ -321,6 +321,7 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
     val label = { q: StreamingQuality -> StreamingChoices.first { it.first == q }.second }
     var headsetSkip by remember { mutableStateOf(app.myspoti.host.android.PlaybackService.skipsOnEpisodes(ctx)) }
     var keepPlaying by remember { mutableStateOf(app.myspoti.host.android.PlaybackService.keepsPlayingOnClose(ctx)) }
+    var maxQuality by remember { mutableStateOf(com.music.spotui.data.preferences.isMaxQuality(ctx)) }
     val crossfade = com.music.spotui.data.preferences.CrossfadePref.seconds
     // The first source of the audio order, when it is an extension announcing settings here:
     // they show, and Spotify's quality (kept, still used for what Spotify plays) leaves the screen.
@@ -332,8 +333,22 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
     ImmersivePage(title = stringResource(R.string.settings_section_playback), onBack = back) {
         if (ext != null && extHeader != null) extensionSectionGroup(ext, extHeader)
         if (ext?.hidesAppQuality != true) immersiveGroup("quality", footerRes = R.string.quality_streaming_detail) {
-            row { ImmersiveGroupRow(stringResource(R.string.quality_streaming_wifi_title), value = stringResource(label(wifi)), chevron = true, onClick = { open(SettingsPage.StreamingWifi) }) }
-            row { ImmersiveGroupRow(stringResource(R.string.quality_streaming_cell_title), value = stringResource(label(cell)), chevron = true, onClick = { open(SettingsPage.StreamingCell) }) }
+            row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.quality_max_title),
+                    checked = maxQuality,
+                    onChecked = {
+                        maxQuality = it
+                        com.music.spotui.data.preferences.setMaxQuality(ctx, it)
+                    },
+                    detail = stringResource(R.string.quality_max_detail),
+                )
+            }
+            // The two per-network levels answer for nothing while the switch above decides.
+            if (!maxQuality) {
+                row { ImmersiveGroupRow(stringResource(R.string.quality_streaming_wifi_title), value = stringResource(label(wifi)), chevron = true, onClick = { open(SettingsPage.StreamingWifi) }) }
+                row { ImmersiveGroupRow(stringResource(R.string.quality_streaming_cell_title), value = stringResource(label(cell)), chevron = true, onClick = { open(SettingsPage.StreamingCell) }) }
+            }
         }
         immersiveGroup("playback") {
             row {

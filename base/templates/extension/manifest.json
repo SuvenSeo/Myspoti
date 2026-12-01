@@ -1,0 +1,14 @@
+{
+  "id": "io.github.you.starter",
+  "name": "My Extension",
+  "version": "0.1.0",
+  "versionCode": 1,
+  "apiVersion": 1,
+  "author": "Your Name",
+  "description": "A starter Myspoti extension: it adds one section to the bottom of Home. Rename it, replace what the section says, then publish.",
+  "category": "discovery",
+  "tags": ["starter", "home"],
+  "actions": [
+    { "name": "home.sections", "why": "Adds one section to the bottom of Home" }
+  ]
+}

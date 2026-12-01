@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -411,6 +412,36 @@ private fun decodeSampled(bytes: ByteArray, targetPx: Int): androidx.compose.ui.
 /** An entry's icon address, resolved against its index's. */
 internal fun iconOf(repo: String, e: Catalog.Entry): String? =
     e.iconAddress()?.let { runCatching { Catalog.resolve(repo, it) }.getOrNull() }
+
+/**
+ * An entry's pictures, resolved against its index's and held to https (a store page shows what a
+ * manifest declared, and nothing else). Empty for an entry that lists none: the page is then
+ * exactly what it was before screenshots existed.
+ */
+internal fun screenshotsOf(repo: String, e: Catalog.Entry): List<String> =
+    e.screenshots.map { (runCatching { Catalog.resolve(repo, it) }.getOrNull() ?: it) }
+        .filter { it.startsWith("https://") }.take(Manifest.MAX_SCREENSHOTS)
+
+/**
+ * The pictures of an extension at work, side by side and scrolling to the right, drawn as a
+ * phone's screen (9:16): what a restyle looks like before anything is downloaded.
+ */
+@OptIn(ExperimentalGlideComposeApi::class)
+@Composable
+internal fun ScreenshotStrip(shots: List<String>, name: String) {
+    if (shots.isEmpty()) return
+    ExtSection(R.string.ext_screenshots)
+    // Not fetched on mobile data, as an entry's icon is not (a picture is worth more than an icon).
+    val show = !com.music.spotui.data.DataSaver.active
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
+        items(shots.size) { i ->
+            Box(Modifier.size(width = 118.dp, height = 210.dp).clip(RoundedCornerShape(14.dp)).background(tone(0xFF2A2A2A))) {
+                if (show) GlideImage(model = shots[i], contentDescription = stringResource(R.string.ext_screenshot, name),
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+        }
+    }
+}
 
 /** `v1.2.0` in a small grey pill. */
 /** "Inactive: <what its status said>": its source does not answer now, the app skips it for songs' audio and downloads. */

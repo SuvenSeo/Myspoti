@@ -273,6 +273,8 @@
     <string name="settings_section_app">App</string>
     <string name="quality_streaming_title">Streaming quality</string>
     <string name="quality_streaming_detail">What the player streams over the network.</string>
+    <string name="quality_max_title">Maximum quality</string>
+    <string name="quality_max_detail">Always the highest level the player has, on mobile data too, and kept after every reload. Spotify\'s own engine stops at 256 kbit/s here; downloads and local files go lossless, up to 24-bit FLAC.</string>
     <string name="quality_streaming_auto">Automatic</string>
     <string name="quality_streaming_auto_detail">Adapts to your connection</string>
     <string name="quality_streaming_low">Lowest</string>

@@ -37,6 +37,7 @@ import app.myspoti.engine.R
 import com.music.spotui.data.preferences.EqPreset
 import com.music.spotui.data.preferences.EqualizerPref
 import com.music.spotui.di.EqBands
+import com.music.spotui.di.Loudness
 import com.music.spotui.di.Spatial
 import com.music.spotui.ui.theme.AppAccent
 import com.music.spotui.ui.theme.AppBackground
@@ -46,8 +47,9 @@ import com.music.spotui.ui.theme.tone
 
 /**
  * Settings > Playback > Equalizer (Classic): the local player's equalizer (on/off, a preset, ten
- * bands and the preamp), its spatial audio, speed and silence skipping (see [EqualizerPref]). Says
- * first what it applies to: never Spotify's own songs, whose sound the app does not get.
+ * bands and the preamp), its spatial audio, loudness and speed, and silence skipping (see
+ * [EqualizerPref]). Says first what it applies to: never Spotify's own songs, whose sound the app
+ * does not get.
  */
 @Composable
 fun EqualizerScreen(navController: NavController) {
@@ -104,6 +106,17 @@ fun EqualizerScreen(navController: NavController) {
                 Text(widthText(pref.spatialWidth), color = AppMuted, fontSize = 12.sp,
                     modifier = Modifier.width(64.dp).padding(start = 8.dp))
             }
+
+            Section(R.string.loudness_title)
+            OptionRow(
+                label = stringResource(R.string.loudness_enable),
+                detail = stringResource(R.string.loudness_detail),
+                checked = pref.loudness,
+                onChecked = { pref.setLoudness(ctx, it) },
+            )
+            Section(R.string.loudness_level)
+            Chips(Loudness.Level.entries, { it == pref.loudnessLevel }, { stringResource(loudnessLevelLabel(it)) },
+                enabled = pref.loudness) { pref.setLoudnessLevel(ctx, it) }
 
             Section(R.string.equalizer_section_playback)
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
@@ -181,6 +194,12 @@ internal fun eqBandLabel(band: Int): String {
     val hz = EqBands.FREQUENCIES[band]
     return if (hz >= 1000f) stringResource(R.string.equalizer_khz, com.music.spotui.ui.components.speedLabel(hz / 1000.0))
     else stringResource(R.string.equalizer_hz, hz.toInt().toString())
+}
+
+internal fun loudnessLevelLabel(level: Loudness.Level): Int = when (level) {
+    Loudness.Level.LOUD -> R.string.loudness_level_loud
+    Loudness.Level.NORMAL -> R.string.loudness_level_normal
+    Loudness.Level.QUIET -> R.string.loudness_level_quiet
 }
 
 internal fun eqPresetLabel(p: EqPreset): Int = when (p) {

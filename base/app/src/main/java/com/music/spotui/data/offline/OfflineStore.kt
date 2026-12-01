@@ -100,9 +100,22 @@ object OfflineStore {
     val status: SnapshotStateMap<String, OfflineStatus> = mutableStateMapOf()
     /** The download sources a [OfflineStatus.Failed] song waits for (not answering, inactive, still starting), by track id. */
     val notAnswering: SnapshotStateMap<String, String> = mutableStateMapOf()
+    /** Songs a download was refused for want of room on the phone, with the room they need, by track id. */
+    val needsSpace: SnapshotStateMap<String, Long> = mutableStateMapOf()
 
     fun init(context: Context) {
         if (::root.isInitialized) return
+        // A network change (Wi-Fi to mobile data, a VPN up or down) is checked again at once.
+        runCatching {
+            context.getSystemService(android.net.ConnectivityManager::class.java)
+                ?.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) { probedAt = 0L }
+                    override fun onLost(network: android.net.Network) { probedAt = 0L }
+                })
+        }
+        // Asked once here, so the first song tapped after a launch is not sent to a network that
+        // is only nominally there (see [isOnline]).
+        probe()
         val plain = load(File(context.filesDir, "offline"))
         // Songs downloaded before encryption existed: encrypted once, in the background. One file at a
         // time under [folderLock], and not after the folder was moved (another account's in its place,
@@ -132,6 +145,7 @@ object OfflineStore {
     /** Reads the downloads folder again (main thread): another account's downloads were put in its place. */
     fun reopen(context: Context) {
         status.clear()
+        needsSpace.clear()
         load(File(context.filesDir, "offline"))
     }
 
@@ -214,6 +228,7 @@ object OfflineStore {
         synchronized(lock) {
             tracks[t.trackId] = t
             status.remove(t.trackId)
+            needsSpace.remove(t.trackId)
             writeIndex()
         }
     }
@@ -234,6 +249,7 @@ object OfflineStore {
             val all = tracks.values.toList()
             tracks.clear()
             status.clear()
+            needsSpace.clear()
             audioDir.listFiles()?.forEach { it.delete() }
             coverDir.listFiles()?.forEach { it.delete() }
             lyricsDir.listFiles()?.forEach { it.delete() }
@@ -254,16 +270,66 @@ object OfflineStore {
 
     fun totalBytes(): Long = tracks.values.sumOf { it.bytes }
 
-    /** A working internet connection (else downloaded songs play from the phone). */
+    /**
+     * A working internet connection (else downloaded songs play from the phone).
+     *
+     * The capability flag alone is not an answer: a VPN keeps NET_CAPABILITY_INTERNET with
+     * nothing behind it (airplane mode on, the tunnel up), and trusting it sent a downloaded
+     * song to a stream that could not play (issue #205). The stream host is probed as well.
+     */
     fun isOnline(context: Context): Boolean {
-        // The data saver on mobile data: the app behaves as offline.
+        // Offline mode, or the data saver on mobile data: the app behaves as offline.
         if (com.music.spotui.data.DataSaver.active) return false
         val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
         val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: return false
         // Not "validated" is not offline: some VPNs, private DNS and Wi-Fi networks never pass
         // Android's check, and treating them as offline played only the downloaded songs of a
         // list, skipping all the others (issue #10).
-        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) && reachable()
+    }
+
+    /** Where a stream would come from: the host the check below asks, since a flag proves nothing. */
+    private const val STREAM_HOST = "spclient.wg.spotify.com"
+    private const val PROBE_TIMEOUT_MS = 4_000
+    /** How long a probe's answer stands before the next check asks again. */
+    private const val REACH_TTL_MS = 15_000L
+    private const val REACH_TTL_OFF_MS = 5_000L
+
+    /** The last probe's answer; trusted until the first one comes back, as before. */
+    @Volatile private var reachable = true
+
+    /** When the last probe answered, 0 after a network change (probed again at once). */
+    @Volatile private var probedAt = 0L
+    private val probing = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Whether [STREAM_HOST] answers: probed off the main thread, so a check never waits on the
+     * network. A failed probe keeps the app offline (the downloaded file plays) for the moment
+     * it takes the connection to come back.
+     */
+    private fun reachable(): Boolean {
+        val ttl = if (reachable) REACH_TTL_MS else REACH_TTL_OFF_MS
+        if (System.currentTimeMillis() - probedAt >= ttl) probe()
+        return reachable
+    }
+
+    private fun probe() {
+        if (!probing.compareAndSet(false, true)) return
+        // Daemon: a probe left running never holds the app open.
+        Thread {
+            try {
+                val address = java.net.InetAddress.getAllByName(STREAM_HOST).first()
+                val ok = runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress(address, 443), PROBE_TIMEOUT_MS) }; true }
+                    .getOrDefault(false)
+                reachable = ok
+                probedAt = System.currentTimeMillis()
+            } catch (e: Exception) {
+                reachable = false
+                probedAt = System.currentTimeMillis()
+            } finally {
+                probing.set(false)
+            }
+        }.apply { name = "offline-reach"; isDaemon = true }.start()
     }
 
     /** Downloaded songs, newest first. */

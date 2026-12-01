@@ -34,14 +34,23 @@ object ShareCard {
         val file = withContext(Dispatchers.IO) {
             runCatching {
                 val cover = loadCover(context, coverUri)
-                val card = render(title, artist, cover)
-                val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-                dir.listFiles()?.forEach { it.delete() }
-                File(dir, "myspoti_card.png").also { f ->
-                    f.outputStream().use { card.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                }
+                write(context, render(title, artist, cover), "myspoti_card.png")
             }.getOrNull()
         } ?: return
+        handOff(context, file, chooserTitle)
+    }
+
+    /** Writes [card] as a PNG into cache/shared/, clearing what the last card left there. */
+    internal fun write(context: Context, card: Bitmap, name: String): File {
+        val dir = File(context.cacheDir, "shared").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        return File(dir, name).also { f ->
+            f.outputStream().use { card.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    /** Hands [file] to the share sheet through the app's FileProvider; the chooser opens on the main thread. */
+    internal fun handOff(context: Context, file: File, chooserTitle: String) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
@@ -51,10 +60,12 @@ object ShareCard {
         val chooser = Intent.createChooser(send, chooserTitle).apply {
             if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(chooser)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { context.startActivity(chooser) }
+        }
     }
 
-    private fun loadCover(context: Context, uri: String): Bitmap? {
+    internal fun loadCover(context: Context, uri: String): Bitmap? {
         if (uri.isBlank()) return null
         val bmp = runCatching {
             Glide.with(context.applicationContext).asBitmap().load(app.myspoti.host.android.Covers.large(uri)).submit(1000, 1000).get()

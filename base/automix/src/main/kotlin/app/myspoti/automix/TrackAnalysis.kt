@@ -69,6 +69,13 @@ class TrackAnalysis(
     val barDownConfidence: FloatArray = FloatArray(0),
     /** [barVocalRisk] comes from the song's timed lyrics, not from the spectral estimate. Not stored: lyrics come and go. */
     val voiceKnown: Boolean = false,
+    /**
+     * Integrated loudness to BS.1770 (LUFS) over the audible part of the song, in the signal the
+     * analysis read: what a player levels this song to (see Loudness). NaN when it could not be
+     * measured. Not [loudnessDb]: that is a mean over the mix's frames, ungated by the standard's
+     * rules, and serves a different job — leveling two songs against each other during a mix.
+     */
+    val lufs: Double = Double.NaN,
 ) {
     val bars get() = barStarts.size
 
@@ -76,7 +83,7 @@ class TrackAnalysis(
     fun withLearnedVoices(): TrackAnalysis = TrackAnalysis(duration, contentStart, contentEnd, loudnessDb, key, keyStrength, bpm, steady, head, tail, beats, barStarts,
         barDb, barLowDb, barHighDb, barCentre, barNovelty, phraseOffset, stereo, headDown, tailDown, note,
         VocalRisk.learned(barVocalRisk, barDb, barLowDb, barHighDb, barCentre, barNovelty), audioKey, barBassDb,
-        headPhase, tailPhase, headMetre, tailMetre, modelBeats, barDownConfidence)
+        headPhase, tailPhase, headMetre, tailMetre, modelBeats, barDownConfidence, lufs = lufs)
 
     /** This analysis with its voices taken from [spans], seconds from the song's start where it is known to be sung. */
     fun withSung(spans: List<Pair<Double, Double>>): TrackAnalysis {
@@ -88,7 +95,7 @@ class TrackAnalysis(
         }
         return TrackAnalysis(duration, contentStart, contentEnd, loudnessDb, key, keyStrength, bpm, steady, head, tail, beats, barStarts,
             barDb, barLowDb, barHighDb, barCentre, barNovelty, phraseOffset, stereo, headDown, tailDown, note, risk, audioKey, barBassDb,
-            headPhase, tailPhase, headMetre, tailMetre, modelBeats, barDownConfidence, voiceKnown = true)
+            headPhase, tailPhase, headMetre, tailMetre, modelBeats, barDownConfidence, voiceKnown = true, lufs = lufs)
     }
     /** Identify the grids a plan relies on: a new analysis with another grid invalidates the plan. */
     val headGridKey: String? by lazy(LazyThreadSafetyMode.PUBLICATION) { head?.let { gridKey(it, headDown) } }
@@ -142,6 +149,7 @@ class TrackAnalysis(
         writePhase(o, headPhase); writePhase(o, tailPhase); o.writeFloat(headMetre); o.writeFloat(tailMetre)
         o.writeInt(modelBeats.size); modelBeats.forEach(o::writeDouble)
         o.writeInt(barDownConfidence.size); barDownConfidence.forEach(o::writeFloat)
+        o.writeDouble(lufs)
         o.flush()
     }
 
@@ -151,7 +159,8 @@ class TrackAnalysis(
         private const val SUNG_RISK = 0.95f
         private const val UNSUNG_RISK = 0.02f
 
-        const val VERSION = 4_10
+        /** 4_11 added [lufs]: an older stored analysis has no measurement and is made again. */
+        const val VERSION = 4_11
 
         fun read(input: InputStream): TrackAnalysis? {
             val i = DataInputStream(input)
@@ -170,9 +179,10 @@ class TrackAnalysis(
             val headPhase = readPhase(i); val tailPhase = readPhase(i); val headMetre = i.readFloat(); val tailMetre = i.readFloat()
             val modelBeats = DoubleArray(i.readInt()) { i.readDouble() }
             val barDown = FloatArray(i.readInt()) { i.readFloat() }
+            val lufs = i.readDouble()
             return TrackAnalysis(duration, cs, ce, loud, key, ks, bpm, steady, head, tail, beats, starts,
                 arrays[0], arrays[1], arrays[2], arrays[3], arrays[4], phrase, stereo, headDown, tailDown, note, vocal,
-                audioKey, bass, headPhase, tailPhase, headMetre, tailMetre, modelBeats, barDown)
+                audioKey, bass, headPhase, tailPhase, headMetre, tailMetre, modelBeats, barDown, lufs = lufs)
         }
 
         private fun gridKey(g: Grid, down: Double): String = app.myspoti.automix.segue.SegueCodec.hex(

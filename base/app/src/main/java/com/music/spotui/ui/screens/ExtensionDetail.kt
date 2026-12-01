@@ -166,6 +166,8 @@ fun ExtensionEntryScreen(navController: NavController, id: String) {
         val action = Store.action(e, installed?.versionCode, appVersion)
         val m = e.preview()
         Header(e.id, e.name, e.author, e.repo, e.version, e.category(), iconOf(repo, e), installed?.let { Extensions.pkg(id)?.icon })
+        // What it looks like, before anything is downloaded; an entry that lists none draws nothing here.
+        ScreenshotStrip(screenshotsOf(repo, e), e.name)
         if (e.repo != null) {
             LaunchedEffect(e.repo) { ExtensionStore.loadDownloads(e.repo!!) }
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {

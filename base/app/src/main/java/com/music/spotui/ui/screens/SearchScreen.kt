@@ -127,6 +127,8 @@ fun SumUpSearchScreen(
         mutableStateOf(com.music.spotui.data.preferences.getRecentItems(context).filter { com.music.spotui.data.api.Features.PODCASTS || it.type != "show" })
     }
     var menuSong by remember { mutableStateOf<SongsModel?>(null) }
+    // The album or playlist whose card ⋯ was tapped: its menu is the page's own sheet.
+    var menuCollection by remember { mutableStateOf<com.music.spotui.ui.components.CollectionMenu?>(null) }
     // Re-tapping the Search tab while already on it focuses the field (official behaviour)
     // and shows the recents again; no query is re-run. The field lives in the sticky bar,
     // so a focus requester is handed down to it.
@@ -151,6 +153,9 @@ fun SumUpSearchScreen(
             context = context,
             onDismiss = { menuSong = null },
         )
+    }
+    menuCollection?.let { card ->
+        com.music.spotui.ui.components.CollectionOptionsSheet(card) { menuCollection = null }
     }
 
     // A tap on a result puts the keyboard away; the query and the list stay as they are.
@@ -340,7 +345,11 @@ fun SumUpSearchScreen(
                         ))
                         navController.navigate(artistRoute(row.artist.name, row.artist.id))
                     }
-                    is SearchRow.Album -> SearchAlbumRow(row.album) {
+                    is SearchRow.Album -> SearchAlbumRow(row.album, onMore = {
+                        menuCollection = com.music.spotui.ui.components.collectionMenu(
+                            "spotify:album:${row.album.spotifyId}", row.album.name, row.album.coverUri,
+                        )
+                    }) {
                         recordRecent(com.music.spotui.data.preferences.RecentItem(
                             type = "album",
                             key = row.album.spotifyId.ifBlank { row.album.name },
@@ -350,7 +359,11 @@ fun SumUpSearchScreen(
                         ))
                         navController.navigate(albumRoute(row.album.name, row.album.artists, row.album.spotifyId))
                     }
-                    is SearchRow.Playlist -> SearchPlaylistRow(row.playlist) {
+                    is SearchRow.Playlist -> SearchPlaylistRow(row.playlist, onMore = {
+                        menuCollection = com.music.spotui.ui.components.collectionMenu(
+                            "spotify:playlist:${row.playlist.spotifyId}", row.playlist.name, row.playlist.coverUri,
+                        )
+                    }) {
                         recordRecent(com.music.spotui.data.preferences.RecentItem(
                             type = "playlist",
                             key = row.playlist.spotifyId,
@@ -707,7 +720,7 @@ fun SearchArtistRow(artist: com.music.spotui.data.entity.ArtistsModel, onClick: 
 
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
-fun SearchAlbumRow(album: com.music.spotui.data.entity.AlbumsModel, onClick: () -> Unit) {
+fun SearchAlbumRow(album: com.music.spotui.data.entity.AlbumsModel, onMore: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.pressable(0.96f) { onClick() }
@@ -727,16 +740,17 @@ fun SearchAlbumRow(album: com.music.spotui.data.entity.AlbumsModel, onClick: () 
             loading = placeholder(R.drawable.placeholder),
             contentDescription = "",
         )
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(text = album.name, color = AppText, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(text = stringResource(R.string.album) + " • ${album.artists}", color = AppMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
+        if (onMore != null) com.music.spotui.ui.components.CollectionMoreButton(album.name, onClick = onMore, badge = false)
     }
 }
 
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
-fun SearchPlaylistRow(playlist: com.music.spotui.data.entity.LibraryEntry, onClick: () -> Unit) {
+fun SearchPlaylistRow(playlist: com.music.spotui.data.entity.LibraryEntry, onMore: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.pressable(0.96f) { onClick() }.fillMaxWidth().padding(16.dp, 8.dp),
@@ -750,12 +764,13 @@ fun SearchPlaylistRow(playlist: com.music.spotui.data.entity.LibraryEntry, onCli
             loading = placeholder(R.drawable.placeholder),
             contentDescription = "",
         )
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(text = playlist.name, color = AppText, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(text = stringResource(R.string.assisted_curation_search_playlist) +
                 (if (playlist.subtitle.isNotBlank()) " • ${playlist.subtitle}" else ""),
                 color = AppMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
+        if (onMore != null) com.music.spotui.ui.components.CollectionMoreButton(playlist.name, onClick = onMore, badge = false)
     }
 }
 

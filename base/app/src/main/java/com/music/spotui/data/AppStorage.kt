@@ -43,6 +43,9 @@ object AppStorage {
     /** The media cache's limit in bytes, read once when the cache is opened. */
     fun mediaCacheLimit(): Long = mediaCacheMb.also { mediaCacheMbOpen = it } * 1024L * 1024
 
+    /** Room left on the phone, on the volume the caches and the downloads live on, in bytes. */
+    fun freeBytes(context: Context): Long = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrDefault(0L)
+
     /** What each part takes, in bytes. */
     class Usage(val media: Long, val automix: Long, val images: Long) {
         val caches get() = media + automix + images

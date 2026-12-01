@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the accessibility sweep: the way out of a list a filter left empty (English default). -->
+<resources>
+    <string name="a11y_clear_filters">Clear filters</string>
+</resources>
