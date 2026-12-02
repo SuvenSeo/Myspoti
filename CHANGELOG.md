@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 2.9.6
+
+- 🍎 **The collection page is the Apple Music page now** (Settings, Display, Apple Music style pages): the sleeve is a large inset square that melts into the page's colour, floating glass circles for back, share and the page's menu, the title and publisher centred under it, the white Play capsule between a round shuffle and a round save, the description clamped with MORE, and the numbered or thumbnailed rows below on the wash.
+- 🎚️ Find and sort moved under the Play capsule (the reference's top cluster holds only share and the menu), the download stays with them, and the page still refreshes, reorders and shows who added a song exactly as before.
+
 ## 2.9.5
 
 - 🖼️ **The Full bleed sleeve is real full bleed again**: it fills the top of the page under both bars, its foot dissolving into the wash of its own colours, with the sheet's handle on it. The words, a thin scrubber with its two times, bare transport glyphs, the volume line and three round glass buttons sit under it — the Apple Music player, as the references show it.
