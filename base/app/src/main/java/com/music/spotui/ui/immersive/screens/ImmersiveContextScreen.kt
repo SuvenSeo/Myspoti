@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.outlined.Group
@@ -108,6 +110,7 @@ import com.music.spotui.ui.components.matchesFind
 import com.music.spotui.ui.components.withRowKeys
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveButton
+import com.music.spotui.ui.components.GlyphSwap
 import com.music.spotui.ui.immersive.components.ImmersiveCircleButton
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersiveExplicitBadge
@@ -444,7 +447,13 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
     }
 
     val refreshing by vm.refreshing
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier.fillMaxSize().background(
+            // The Apple Music page keeps the sleeve's colour all the way down instead of fading
+            // the list's ground to black.
+            if (com.music.spotui.data.preferences.ApplePagesPref.on) applePagePage(tint) else Immersive.Page,
+        ),
+    ) {
       // The cover, full bleed up under the bar, behind the list rather than in it.
       AlbumBackdrop(
           coverUrl = p.coverUri,
@@ -722,18 +731,63 @@ private fun ContextHeader(
         }
         if (p.description.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
+            // Apple Music's page shows two lines and a MORE; the page this app had shows three.
+            val apple = com.music.spotui.data.preferences.ApplePagesPref.on
+            var described by rememberSaveable { mutableStateOf(false) }
             Text(
                 text = com.music.spotui.ui.components.rememberLinkedText(p.description, Immersive.Accent),
                 style = Immersive.Subhead,
                 textAlign = TextAlign.Center,
-                maxLines = 3,
+                maxLines = when {
+                    !apple -> 3
+                    described -> Int.MAX_VALUE
+                    else -> 2
+                },
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = HeaderGutter),
+            )
+            if (apple) Text(
+                text = stringResource(if (described) R.string.collection_less else R.string.collection_more),
+                style = Immersive.Caption.copy(fontWeight = FontWeight.SemiBold, color = Immersive.Text.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .clip(CircleShape)
+                    .clickable { described = !described }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
         if (p.tracks.isNotEmpty()) {
             val thisPlaying = isThisContext && playing
             Spacer(Modifier.height(18.dp))
+            if (com.music.spotui.data.preferences.ApplePagesPref.on) {
+                // The Apple Music header: a round shuffle, the white Play pill, a round save. The
+                // rest of the page's round buttons stay under them.
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ImmersiveCircleButton(
+                        icon = if (shuffled && smart) Icons.Rounded.AutoAwesome else Icons.Rounded.Shuffle,
+                        contentDescription = stringResource(R.string.immersive_shell_shuffle),
+                        onClick = onShuffle,
+                        tint = if (shuffled) Immersive.Accent else Immersive.Text,
+                        size = 46.dp,
+                    )
+                    Spacer(Modifier.width(18.dp))
+                    ApplePlayPill(playing = thisPlaying, onClick = onPlay)
+                    if (p.type != "liked") {
+                        Spacer(Modifier.width(18.dp))
+                        ImmersiveCircleButton(
+                            icon = if (saved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = stringResource(if (saved) R.string.immersive_detail_unsave else R.string.immersive_detail_save),
+                            onClick = onToggleSaved,
+                            tint = if (saved) Immersive.Accent else Immersive.Text,
+                            size = 46.dp,
+                        )
+                    }
+                }
+            } else {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -753,9 +807,10 @@ private fun ContextHeader(
                     modifier = Modifier.weight(1f),
                 )
             }
+            }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (p.type != "liked") ImmersiveCircleButton(
+                if (p.type != "liked" && !com.music.spotui.data.preferences.ApplePagesPref.on) ImmersiveCircleButton(
                     icon = if (saved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     contentDescription = stringResource(if (saved) R.string.immersive_detail_unsave else R.string.immersive_detail_save),
                     onClick = onToggleSaved,
@@ -804,6 +859,35 @@ private fun ContextHeader(
  * then the meta line (artist, songs, length). Hung on the foot of the artwork; every line is cut
  * short rather than run past the page's edges.
  */
+/**
+ * The white Play pill of the Apple Music page: black glyph and word on white, a capsule, the
+ * widest thing in the header without ever being as wide as the page.
+ */
+@Composable
+private fun ApplePlayPill(playing: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .widthIn(min = 132.dp)
+            .height(46.dp)
+            .clip(CircleShape)
+            .background(Color.White)
+            .immersiveClickable(onClick = onClick)
+            .padding(horizontal = 26.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlyphSwap(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow) {
+            Icon(it, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = stringResource(if (playing) R.string.immersive_detail_pause else R.string.collection_play),
+            style = Immersive.BodyStrong.copy(color = Color.Black, fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+        )
+    }
+}
+
 @Composable
 private fun HeaderOwnerAndMeta(
     navController: NavController,

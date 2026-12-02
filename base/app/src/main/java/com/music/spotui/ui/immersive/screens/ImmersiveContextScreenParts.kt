@@ -254,6 +254,9 @@ internal fun AlbumBackdrop(
             Box(
                 Modifier.matchParentSize().background(
                     if (isLiked) Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5), Color(0xFFC4EFD9)))
+                    // The Apple Music page: the sleeve's colour held down the page, never black.
+                    else if (com.music.spotui.data.preferences.ApplePagesPref.on)
+                        Brush.verticalGradient(listOf(lerp(tint, Color.Black, 0.05f), applePagePage(tint), applePagePage(tint)))
                     else Brush.verticalGradient(listOf(lerp(tint, Color.Black, 0.1f), lerp(tint, Color.Black, 0.62f), Immersive.Page)),
                 ),
             )
@@ -272,14 +275,15 @@ internal fun AlbumBackdrop(
             }
             // Dark over the status bar for the bar's controls, clear across the art, then the page
             // colour at full strength at the foot: no line where the artwork stops.
+            val ground = if (com.music.spotui.data.preferences.ApplePagesPref.on) applePagePage(tint) else Immersive.Page
             Box(
                 Modifier.matchParentSize().background(
                     Brush.verticalGradient(
                         0.00f to Color.Black.copy(alpha = 0.42f),
                         0.20f to Color.Transparent,
-                        0.55f to Immersive.Page.copy(alpha = 0.28f),
-                        0.82f to Immersive.Page.copy(alpha = 0.82f),
-                        1.00f to Immersive.Page,
+                        0.55f to ground.copy(alpha = 0.28f),
+                        0.82f to ground.copy(alpha = 0.82f),
+                        1.00f to ground,
                     ),
                 ),
             )
@@ -292,6 +296,12 @@ internal fun AlbumBackdrop(
  * has gone under it. [titleTop] is that title's top in window coordinates, written by its layout,
  * so a long title or a description under it moves the moment rather than a guessed height.
  */
+/**
+ * The ground of an Apple Music style page: the cover's colour, darkened only as far as the white
+ * text on it needs. Never black, which is what the page behind the list used to fall to.
+ */
+internal fun applePagePage(tint: Color): Color = lerp(tint, Color.Black, 0.72f)
+
 @Composable
 internal fun rememberImmersiveArtworkCollapse(titleTop: FloatState, fade: Dp = 30.dp): () -> Float {
     val footPx = with(LocalDensity.current) { immersiveTopBarHeight().toPx() }

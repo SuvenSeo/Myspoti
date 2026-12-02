@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 2.9.3
+
+- 🍎 **Apple Music style pages** (Settings, Display, off by default): albums, playlists, mixes and Liked Songs drawn the way the Apple Music app draws them — the sleeve full width under the status bar, the page's ground kept in the cover's own colour instead of fading to black, the title and artist over the sleeve's foot, and the play button as a white pill between a round shuffle and a round save.
+- 📄 **A description that folds**: two lines with a **MORE** under them, as in the reference, instead of three fixed lines.
+- 🎚️ The round buttons under the header keep doing what they did: download, smart shuffle and move. The page's own layout is untouched when the toggle is off.
+
 ## 2.9.2
 
 - 🎨 **Player style** (Settings, Display, in both looks): **Original** is the player as it was before 2.9, and it is the default again; **Full bleed** gives the whole screen to the cover. Picking one applies at once.

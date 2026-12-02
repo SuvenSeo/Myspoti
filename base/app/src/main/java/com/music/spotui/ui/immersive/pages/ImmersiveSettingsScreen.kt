@@ -991,6 +991,10 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     onChecked = { com.music.spotui.data.preferences.PlayerButtonsPref.set(ctx, it) }, detail = stringResource(R.string.settings_player_buttons_detail))
             }
             row { PlayerStyleRow() }
+            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
+                ImmersiveSwitchRow(stringResource(R.string.settings_apple_pages_title), checked = com.music.spotui.data.preferences.ApplePagesPref.on,
+                    onChecked = { com.music.spotui.data.preferences.ApplePagesPref.set(ctx, it) }, detail = stringResource(R.string.settings_apple_pages_detail))
+            }
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
                 row {
                     ImmersiveSwitchRow(stringResource(R.string.settings_player_capsule_title), checked = com.music.spotui.data.preferences.PlayerCapsulePref.on,
