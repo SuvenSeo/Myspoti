@@ -10,7 +10,7 @@ Installs over 2.9.1: same signing key, same app id (`app.myspoti.stable`), your 
 ## The artwork
 
 - **The full-screen sleeve is no longer an upscale.** The player now asks the catalogues once per song for the largest square cover that exists — Deezer and Apple by ISRC first, then a strict title + artist + album match, the Cover Art Archive last, the answer cached per track on the phone. Spotify's own images stop at 640 px, which a 1080 px screen stretched over a full page cannot hide.
-- The cover the app already has is drawn on the first frame, and the bigger one takes its place when it arrives; the sleeve is decoded at 1600 px so it is actually used. A lookup that is not sure finds nothing and nothing changes: a wrong cover is worse than a soft one.
+- The cover the app already has is drawn on the first frame, and the bigger one takes its place when it arrives; the sleeve is decoded at 2048 px so it is actually used. A lookup that is not sure finds nothing and nothing changes: a wrong cover is worse than a soft one.
 - Episodes get the big size separately, since a podcast episode has no ISRC to look anything up by.
 
 ## Also in this build
@@ -22,7 +22,7 @@ Installs over 2.9.1: same signing key, same app id (`app.myspoti.stable`), your 
 `Myspoti-2.9.2-<arch>.apk` for your phone (ARMv8 for a Galaxy S21 FE, the universal one if unsure), or update in-app. `Myspoti-2.9.2-source.zip` is the complete corresponding source (GPL-3.0).
 
 ```
-23dda1fe1339547405ff4c12dab49d21b317122ae0cd0528c66852efa2d7cd9b  Myspoti-2.9.2-ARMv8.apk
-1735ae3451bb2e97e14938cf34d970de67829647833d3fc7e74593e66b6266e8  Myspoti-2.9.2-ARMv7.apk
-3d0d999a4078f74003efcca775f8a9e08c5f694592d9ba231be983d34e54cad9  Myspoti-2.9.2-universal.apk
+c8d12e32bcb1e03e675736120b999318f76d433a1f68f756954d4e6932b830e9  Myspoti-2.9.2-ARMv8.apk
+d5289a0daa0f7894b2784d1d422f5ed9ddac7f924bc0dbb44e374ba4b7386325  Myspoti-2.9.2-ARMv7.apk
+4cfe31e712f46a367b25e1c6f7d7293b538df4df5687908f3a4d93ac94546df0  Myspoti-2.9.2-universal.apk
 ```

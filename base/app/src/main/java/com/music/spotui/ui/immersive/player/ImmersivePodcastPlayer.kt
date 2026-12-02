@@ -109,7 +109,7 @@ private val DISMISS_STRIP_HEIGHT = 32.dp
 /** The cover is always decoded at the size of the largest cover, whatever the box measures. */
 private const val COVER_DECODE_PX = 640
 /** The sleeve is the page: decoded large enough for the screen, not the 640 the app's own cover is. */
-private const val SLEEVE_DECODE_PX = 1600
+private const val SLEEVE_DECODE_PX = 2048
 
 /** A podcast skip, in milliseconds. */
 private const val SKIP_MS = 15_000L

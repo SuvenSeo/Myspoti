@@ -145,7 +145,7 @@ private const val COVER_DECODE_PX = 640
  * (data/art/Artwork), which can be 1000-3000 px; 640 would throw that away and show the upscale
  * again. Only the song on screen is decoded at this size.
  */
-private const val SLEEVE_DECODE_PX = 1600
+private const val SLEEVE_DECODE_PX = 2048
 private val ART_TITLE_GAP = 20.dp
 private val ART_BOX_TOP_PAD = 8.dp
 private val DISMISS_STRIP_HEIGHT = 32.dp
