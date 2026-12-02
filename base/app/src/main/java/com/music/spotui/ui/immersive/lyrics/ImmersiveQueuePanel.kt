@@ -4,8 +4,9 @@
  * Modified for Myspoti, 2026-10.
  *
  * Changes: the sections (now playing, next in queue, next from the context), placement-only
- * item motion and the fading edges, over Myspoti's SongPlayer.engineQueue. A row is removed
- * by swiping it away, and shuffle and repeat sit in the header as in the queue sheet.
+ * item motion and the fading edges, over Myspoti's SongPlayer.engineQueue. A row swiped left goes
+ * to play next and one swiped right is removed, and shuffle and repeat sit in the header as in the
+ * queue sheet.
  * A handle on each upcoming row drags it within its section or between them (sh.calvin.reorderable,
  * then SongPlayer.reorder / moveIntoQueue); history and
  * the autoplay heading are left out for now.
@@ -37,6 +38,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -77,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import app.myspoti.engine.R
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
+import com.music.spotui.di.CollectionQueue
 import com.music.spotui.di.Graph
 import com.music.spotui.di.Haptics
 import sh.calvin.reorderable.ReorderableItem
@@ -113,8 +116,8 @@ private fun LazyItemScope.queueMotion(): Modifier =
 
 /**
  * The queue of the player, inside the player: what is playing, then "Next in queue" and
- * "Next from <context>". Tap a row to play it, swipe it away to remove it; shuffle and repeat
- * are in the header.
+ * "Next from <context>". Tap a row to play it, swipe it left to play it next or right to remove
+ * it; shuffle and repeat are in the header.
  *
  * The list brings its own side gutter; [contentPadding] is the extra room it keeps clear of
  * whatever the player draws over it.
@@ -170,6 +173,8 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
     var dragRows by remember { mutableStateOf<Map<String, QRow>>(emptyMap()) }
     val order = dragOrder ?: flatOrder(rows)
     val byKey = if (dragOrder != null) dragRows else rows.associateBy { it.key }
+    // The first upcoming row, the song that plays next: it has nowhere sooner to go.
+    val nextKey = order.firstOrNull { it != HEADING_NEXT }
     val queuedKeys = QueueDragMath.queuedPart(order, HEADING_NEXT)
 
     val listState = rememberLazyListState()
@@ -332,7 +337,7 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
             }
             val row = byKey[k] ?: return@rowItem
             ReorderableItem(reorder, key = k, animateItemModifier = queueMotion()) { dragging ->
-                QueueEntry(row, removed, dragging, dimmed = reorder.isAnyItemDragging && !dragging,
+                QueueEntry(row, removed, next = k == nextKey, dragging, dimmed = reorder.isAnyItemDragging && !dragging,
                     handle = Modifier.draggableHandle(onDragStarted = { onDragStarted(k) }, onDragStopped = { onDragStopped(k) }))
             }
         }
@@ -424,18 +429,26 @@ private fun shownRows(queue: SongPlayer.EngineQueue, pending: QueueDragMath.Pend
     }.filter { it.first !in removed }.mapIndexed { i, (k, item, queued) -> QRow(k, item, queued, i) }
 }
 
-/** One upcoming row: swiped away to remove it, dragged by its handle ([handle]) to move it. */
+/**
+ * One upcoming row: swiped left to play next or right out of the queue, dragged by its handle
+ * ([handle]) to move it. [next] is the row this song plays after, which has nowhere sooner to go.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QueueEntry(row: QRow, removed: SnapshotStateList<String>, dragging: Boolean, dimmed: Boolean, handle: Modifier) {
+private fun QueueEntry(row: QRow, removed: SnapshotStateList<String>, next: Boolean, dragging: Boolean, dimmed: Boolean, handle: Modifier) {
     val item = row.item
     val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
-        if (value == SwipeToDismissBoxValue.EndToStart) {
-            removed += row.key
-            SongPlayer.removeFromQueue(item)
-            true
-        } else {
-            false
+        when (value) {
+            SwipeToDismissBoxValue.StartToEnd -> {
+                removed += row.key
+                SongPlayer.removeFromQueue(item)
+                true
+            }
+            // The row springs back rather than staying dismissed: CollectionQueue.playNext shows the
+            // new order at once, and a row left in the dismissed state would be drawn as gone
+            // through the reports of the order before the move.
+            SwipeToDismissBoxValue.EndToStart -> { CollectionQueue.playNext(item); false }
+            SwipeToDismissBoxValue.Settled -> false
         }
     })
     // Carried: a light veil, and the other rows faded, so the titles it passes over do not read
@@ -445,7 +458,8 @@ private fun QueueEntry(row: QRow, removed: SnapshotStateList<String>, dragging: 
     val alpha by animateFloatAsState(if (dimmed) DIMMED_ALPHA else 1f, tween(160), label = "dim")
     SwipeToDismissBox(
         state = dismiss,
-        enableDismissFromStartToEnd = false,
+        enableDismissFromEndToStart = !next,
+        enableDismissFromStartToEnd = true,
         // No swipe while the row is carried.
         gesturesEnabled = !dragging,
         modifier = Modifier
@@ -455,14 +469,17 @@ private fun QueueEntry(row: QRow, removed: SnapshotStateList<String>, dragging: 
         backgroundContent = {
             // Drawn only while swiping: the row is transparent, so at rest this × showed
             // through behind the drag handle.
-            if (dismiss.dismissDirection != SwipeToDismissBoxValue.Settled) {
+            val dir = dismiss.dismissDirection
+            if (dir != SwipeToDismissBoxValue.Settled) {
+                // On the side the row has moved away from, and saying what that gesture will do.
+                val removing = dir == SwipeToDismissBoxValue.StartToEnd
                 Box(
-                    Modifier.fillMaxSize().padding(end = 4.dp),
-                    contentAlignment = Alignment.CenterEnd,
+                    Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                    contentAlignment = if (removing) Alignment.CenterStart else Alignment.CenterEnd,
                 ) {
                     Icon(
-                        Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.immersive_queue_remove),
+                        if (removing) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.PlaylistPlay,
+                        contentDescription = stringResource(if (removing) R.string.immersive_queue_remove else R.string.immersive_queue_play_next),
                         tint = Immersive.TextSecondary,
                         modifier = Modifier.size(22.dp),
                     )

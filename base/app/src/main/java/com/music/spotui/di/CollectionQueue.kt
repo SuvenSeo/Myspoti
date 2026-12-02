@@ -49,20 +49,36 @@ object CollectionQueue {
     }
 
     /**
-     * Right swipe in a queue page: [item] leaves "Next from" and enters the queue, first. Shown at
-     * once through [SongPlayer.showQueueOrder]: Spotify reports a move late and in steps, and the
-     * row would appear back under the heading before it landed.
+     * Left swipe in a queue page: [item] to the front of the queue, the song this one plays next.
+     * The move is the one a drag to the top of the queue makes — [SongPlayer.reorder] before the
+     * queue's first row for a row already queued, [SongPlayer.moveToQueueFront] for one still in
+     * "next from". Shown at once through [SongPlayer.showQueueOrder]: Spotify reports a move late
+     * and in steps, and the row would appear back where it was before it landed.
      */
-    fun promote(item: SongPlayer.QueueItem) {
+    fun playNext(item: SongPlayer.QueueItem) {
         val shown = SongPlayer.engineQueue.value
-        SongPlayer.moveIntoQueue(item, null, after = false)
-        SongPlayer.showQueueOrder(listOf(item) + shown.queued, shown.nextUp.filterNot { it == item })
-        // Spotify has no move from the queue back into the context: the Undo takes the row out of
-        // the queue again, and the engine lists it once more in "Next from", at its own place.
-        QueueUndo.post(Graph.app.getString(R.string.queue_swipe_promoted)) { SongPlayer.removeFromQueue(item) }
+        val seat = shown.queued.indexOf(item)
+        // Already next to play: the row does not travel (see QueueRowSwipe).
+        if (seat == 0) return
+        val move: () -> Unit
+        val undo: () -> Unit
+        if (seat > 0) {
+            val target = shown.queued.firstOrNull { it != item } ?: return
+            val before = shown.queued[seat - 1]
+            move = { SongPlayer.reorder(item, target, after = false) }
+            undo = { SongPlayer.reorder(item, before, after = true) }
+        } else {
+            move = { SongPlayer.moveToQueueFront(item) }
+            // Spotify has no move from the queue back into the context: the Undo takes the row out of
+            // the queue again, and the engine lists it once more in "Next from", at its own place.
+            undo = { SongPlayer.removeFromQueue(item) }
+        }
+        move()
+        SongPlayer.showQueueOrder(listOf(item) + shown.queued.filterNot { it == item }, shown.nextUp.filterNot { it == item })
+        QueueUndo.post(Graph.app.getString(R.string.queue_swipe_playing_next), undo)
     }
 
-    /** Left swipe in a queue page: [item] out of the queue, with the one Undo that puts it back. */
+    /** Right swipe in a queue page: [item] out of the queue, with the one Undo that puts it back. */
     fun remove(item: SongPlayer.QueueItem, before: SongPlayer.QueueItem?) {
         SongPlayer.removeFromQueue(item)
         QueueUndo.post(Graph.app.getString(R.string.queue_swipe_removed)) { restore(item, before) }

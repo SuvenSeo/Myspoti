@@ -17,8 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -62,10 +62,10 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * The app's one horizontal gesture, in every list: **right = sooner, left = out**. Right never
- * deletes anything, left never adds anything, and both hit the same 96dp threshold. A queue row
- * that is already as soon as it can be does not travel right, and a list row with nothing to take
- * out does not travel left: a side with no action has no strip and no movement.
+ * The app's one horizontal gesture, in every list: **right adds, left removes**, both on the same
+ * 96dp threshold, and a side with no action has no strip and no movement. The queue page turns it
+ * round, because its rows have somewhere to go: **left = sooner** (play next, the queue's front),
+ * **right = out**. A row already next to play does not travel left.
  */
 
 /** How far a row travels, either way, before the swipe commits. The same on every surface. */
@@ -223,23 +223,24 @@ private fun addToQueue(song: SongsModel) {
 }
 
 /**
- * A queue page's row: right moves a "Next from" row up into "Next in queue" (a row already queued
- * cannot be any sooner, so it does not travel), left takes the row out of the queue. [before] is
- * the queued row this one ran ahead of, where the Undo puts it back.
+ * A queue page's row: left sends it to play next — the front of the queue, the move a drag to the
+ * top makes — and right takes it out of the queue. [next] is the row already next to play, with
+ * nowhere sooner to go, so it does not travel left; [before] is the queued row this one ran ahead
+ * of, where the Undo puts it back.
  */
 @Composable
 fun QueueRowSwipe(
     item: SongPlayer.QueueItem,
-    queued: Boolean,
     before: SongPlayer.QueueItem?,
+    next: Boolean,
     style: SwipeStyle = SwipeStyle(),
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     SwipeRow(
         key = item.uid + item.uri,
-        start = if (queued) null else SwipeAction(stringResource(R.string.queue_swipe_move_up), Icons.Default.KeyboardArrowUp) { CollectionQueue.promote(item) },
-        end = SwipeAction(stringResource(R.string.queue_swipe_remove), Icons.Default.Delete) { CollectionQueue.remove(item, before) },
+        start = SwipeAction(stringResource(R.string.queue_swipe_remove), Icons.Default.Delete) { CollectionQueue.remove(item, before) },
+        end = if (next) null else SwipeAction(stringResource(R.string.queue_swipe_play_next), Icons.AutoMirrored.Filled.PlaylistPlay) { CollectionQueue.playNext(item) },
         style = style,
         enabled = enabled,
         content = content,
