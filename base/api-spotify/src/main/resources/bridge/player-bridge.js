@@ -686,14 +686,24 @@
   // --- events ---------------------------------------------------------------
 
   let lastState = '';
+  let lastStateAt = 0;
+  /** How often an unchanged state is re-sent for the playhead's sake. */
+  const STATE_POSITION_MS = 5000;
   const pushState = () => {
     if (!services) return;
     const state = mapState(services.player.getState());
     // An ad is on: the page's ad managers are turned off again (it re-arms them per break).
     if (state && state.track && state.track.kind === 'ad') { try { adsOff(); } catch (e) { /* no service */ } }
-    const json = JSON.stringify(state);
-    if (json === lastState) return;
+    // What the state says that does not move on its own: the playhead and its timestamp change on
+    // every tick, so comparing the whole state meant a state was posted, parsed and applied on the
+    // main thread every second or so, for a number the app already extrapolates itself. The playhead
+    // still goes out with it, at most every STATE_POSITION_MS, so a long song cannot drift.
+    const json = JSON.stringify(state, (k, v) =>
+      k === 'positionMs' || k === 'timestamp' ? undefined : v);
+    const now = Date.now();
+    if (json === lastState && now - lastStateAt < STATE_POSITION_MS) return;
     lastState = json;
+    lastStateAt = now;
     post({ type: 'state', state });
   };
 

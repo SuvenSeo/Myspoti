@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 2.9.8
+
+- ↩️ **The player and the pages are the 2.9.7 ones again.** The 2.9.8 rebuild of the Full bleed player, the rebuilt collection page, the mini-player morph and the panel sheet, and the 2.9.9 cover flight are all out; this build is 2.9.7's code. A version has to move forward for an update to install, which is why it carries the 2.9.8 name.
+- ⚡ **Two things that made the app work harder than it needed to**: a player state was posted from the web page, parsed and applied on the main thread on every tick of every song, because the comparison that was meant to skip unchanged states included the playhead — it now goes out only when something other than the playhead changes, or every 5 s for the clock. And list covers crossfaded individually, which meant an animator per row across every fling; they arrive without a fade now.
+
 ## 2.9.7
 
 - 🎬 **The mini player arrives and leaves**: it fades and rises 16 dp over 250 ms when a song starts and fades and sinks when it stops, and the bar folds to exactly the right height rather than leaving a gap — the Classic bar's motion, in the Immersive look.

@@ -81,8 +81,11 @@ fun ImmersiveCover(
                 model = model,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                transition = CrossFade,
+                // No crossfade: this is the cover under thirty lists and grids, and a crossfade
+                // per resolving row means an animator per row across every fling. Rows are short-
+                // lived and their covers are cached, so the fade bought nothing but frame time.
                 modifier = Modifier.fillMaxSize(),
+                requestBuilderTransform = { it.priority(com.bumptech.glide.Priority.LOW) },
             )
         }
     }
