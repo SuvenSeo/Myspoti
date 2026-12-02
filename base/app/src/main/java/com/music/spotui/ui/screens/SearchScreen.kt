@@ -1,6 +1,7 @@
 package com.music.spotui.ui.screens
 
 import com.music.spotui.ui.components.secondaryClick
+import com.music.spotui.ui.components.uniqueKeys
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppAccent
 import com.music.spotui.ui.theme.AppText
@@ -170,6 +171,12 @@ fun SumUpSearchScreen(
     // One relevance-mixed list (songs, artists, albums interleaved) instead of
     // separate type sections — matches how most music apps present search.
     val mixed = remember(results, filter) { filterSearchResults(results, filter) }
+    // Keys made once per result set: one per row's own id, so a row keeps its state (and its
+    // held press) while the list around it changes, and no two rows ever share a key.
+    val mixedKeys = remember(mixed) { uniqueKeys(mixed.map { it.key }) }
+    val recentKeys = remember(recents) { uniqueKeys(recents.map { "recent:${it.type}:${it.key}" }) }
+    val showKeys = remember(results.shows) { uniqueKeys(results.shows.map { "show:${it.id.ifBlank { it.name }}" }) }
+    val episodeKeys = remember(results.episodes) { uniqueKeys(results.episodes.map { "episode:${it.id}" }) }
     // Profiles are searched only when their chip is on (Spotify keeps them out of Top).
     val profiles by androidx.compose.runtime.produceState(emptyList<app.myspoti.api.MediaCard>(), text, filter) {
         value = emptyList()
@@ -184,6 +191,8 @@ fun SumUpSearchScreen(
         value = runCatching { app.myspoti.host.android.MyspotiRuntime.api.search.suggestions(text.trim(), 6) }.getOrDefault(emptyList())
             .filter { !it.equals(text.trim(), ignoreCase = true) }
     }
+    val suggestionKeys = remember(suggestions) { uniqueKeys(suggestions.map { "suggest:$it" }) }
+    val profileKeys = remember(profiles) { uniqueKeys(profiles.map { "profile:${it.uri}" }) }
 
     LazyColumn(
         state = listState,
@@ -194,10 +203,10 @@ fun SumUpSearchScreen(
             .statusBarsPadding()
 
     ){
-        item{
+        item(key = "search:topbar", contentType = "topbar") {
             SearchTopBar()
         }
-        stickyHeader {
+        stickyHeader(key = "search:field", contentType = "search:field") {
             SearchStickyBar(
                 text,
                 onFocusChange = { searchFocused = it },
@@ -211,7 +220,7 @@ fun SumUpSearchScreen(
             if (searchFocused && recents.isNotEmpty()) {
                 // ── Recent searches: the items the user opened (Spotify-style),
                 // shown only once the search bar is focused ──
-                item {
+                item(key = "search:recents-header", contentType = "section-header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -239,7 +248,7 @@ fun SumUpSearchScreen(
                         )
                     }
                 }
-                items(recents.size) { i ->
+                items(recents.size, key = { recentKeys[it] }, contentType = { "recent" }) { i ->
                     val item = recents[i]
                     RecentItemRow(
                         item = item,
@@ -294,13 +303,13 @@ fun SumUpSearchScreen(
             }
         } else {
             // Spotify's completions for what is typed: one tap searches it.
-            if (suggestions.isNotEmpty()) item {
+            if (suggestions.isNotEmpty()) item(key = "search:suggestions", contentType = "suggestions") {
                 androidx.compose.foundation.lazy.LazyRow(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(top = 8.dp),
                 ) {
-                    items(suggestions.size) { i ->
+                    items(suggestions.size, key = { suggestionKeys[it] }, contentType = { "suggestion" }) { i ->
                         val q = suggestions[i]
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -315,13 +324,13 @@ fun SumUpSearchScreen(
                     }
                 }
             }
-            item { SearchFilterChips(filter) { searchViewModel.filter = it } }
+            item(key = "search:filters", contentType = "filters") { SearchFilterChips(filter) { searchViewModel.filter = it } }
             // Loading, nothing found and a failure each say what they are (never an empty page).
-            if (filter != SearchFilter.Profiles && mixed.isEmpty() && results.shows.isEmpty() && results.episodes.isEmpty()) item {
+            if (filter != SearchFilter.Profiles && mixed.isEmpty() && results.shows.isEmpty() && results.episodes.isEmpty()) item(key = "search:status", contentType = "message") {
                 SearchStatus(text, loading, failed) { searchViewModel.retry() }
             }
             if (filter == SearchFilter.Profiles) {
-                items(profiles.size) { i ->
+                items(profiles.size, key = { profileKeys[it] }, contentType = { "profile" }) { i ->
                     val u = profiles[i]
                     SearchProfileRow(u.title, u.images.firstOrNull()?.url) {
                         dismissKeyboard()
@@ -329,7 +338,13 @@ fun SumUpSearchScreen(
                     }
                 }
             }
-            items(mixed.size) { i ->
+            // One row per kind, so the list keeps a slot for each kind it can draw instead of
+            // throwing every row away at each change of kind.
+            items(
+                count = mixed.size,
+                key = { mixedKeys[it] },
+                contentType = { mixed[it].kind },
+            ) { i ->
                 when (val row = mixed[i]) {
                     is SearchRow.Song -> com.music.spotui.ui.components.SwipeToQueue(row.song) {
                         SearchSongRow(row.song, searchViewModel, onPlayed = {
@@ -378,8 +393,8 @@ fun SumUpSearchScreen(
             // ── Podcasts: shows (→ detail) then individual episodes (→ play) ──
             if (com.music.spotui.data.api.Features.PODCASTS && (filter == SearchFilter.Top || filter == SearchFilter.Podcasts)) {
             if (results.shows.isNotEmpty()) {
-                item { SearchSectionHeader(stringResource(R.string.assisted_curation_search_filter_podcasts)) }
-                items(results.shows.size) { i ->
+                item(key = "search:podcasts-header", contentType = "section-header") { SearchSectionHeader(stringResource(R.string.assisted_curation_search_filter_podcasts)) }
+                items(results.shows.size, key = { showKeys[it] }, contentType = { "show" }) { i ->
                     val show = results.shows[i]
                     SearchShowRow(show) {
                         recordRecent(com.music.spotui.data.preferences.RecentItem(
@@ -394,8 +409,8 @@ fun SumUpSearchScreen(
                 }
             }
             if (results.episodes.isNotEmpty()) {
-                item { SearchSectionHeader(stringResource(R.string.assisted_curation_search_filter_episodes)) }
-                items(results.episodes.size) { i ->
+                item(key = "search:episodes-header", contentType = "section-header") { SearchSectionHeader(stringResource(R.string.assisted_curation_search_filter_episodes)) }
+                items(results.episodes.size, key = { episodeKeys[it] }, contentType = { "episode" }) { i ->
                     val ep = results.episodes[i]
                     SearchSongRow(ep, searchViewModel, onPlayed = {
                         recordRecent(ep.toRecentItem())
@@ -403,7 +418,7 @@ fun SumUpSearchScreen(
                 }
             }
             // What extensions add for this search (search.provide), under Spotify's results.
-            if (filter != SearchFilter.Profiles) item {
+            if (filter != SearchFilter.Profiles) item(key = "search:extensions", contentType = "extensions") {
                 com.music.spotui.extensions.ExtensionBlocks(
                     app.myspoti.extensions.Hook.SEARCH, app.myspoti.extensions.Surface.SEARCH,
                     kotlinx.serialization.json.buildJsonObject { put("query", kotlinx.serialization.json.JsonPrimitive(text.trim())) }.toString(),
@@ -423,6 +438,24 @@ sealed class SearchRow {
     data class Album(val album: com.music.spotui.data.entity.AlbumsModel) : SearchRow()
     data class Playlist(val playlist: com.music.spotui.data.entity.LibraryEntry) : SearchRow()
 }
+
+/** What a result row opens, for the mixed list's content types. */
+private val SearchRow.kind: String
+    get() = when (this) {
+        is SearchRow.Song -> "song"
+        is SearchRow.Artist -> "artist"
+        is SearchRow.Album -> "album"
+        is SearchRow.Playlist -> "playlist"
+    }
+
+/** The row's own id: the id the model carries, or its name where the engine sent none. */
+private val SearchRow.key: String
+    get() = when (this) {
+        is SearchRow.Song -> "song:${song.id}"
+        is SearchRow.Artist -> "artist:${artist.id.ifBlank { artist.name }}"
+        is SearchRow.Album -> "album:${album.spotifyId.ifBlank { album.name }}"
+        is SearchRow.Playlist -> "playlist:${playlist.spotifyId.ifBlank { playlist.name }}"
+    }
 
 /** The search filter chips (official labels). Podcasts shows shows + episodes. */
 @Composable
@@ -465,7 +498,7 @@ private fun SearchFilterChips(selected: SearchFilter, onSelect: (SearchFilter) -
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
     ) {
         val filters = SearchFilter.entries.filter { it != SearchFilter.Podcasts || com.music.spotui.data.api.Features.PODCASTS }
-        items(filters.size) { i ->
+        items(filters.size, key = { "chip:${filters[it].name}" }, contentType = { "chip" }) { i ->
             val f = filters[i]
             val on = f == selected
             Box(

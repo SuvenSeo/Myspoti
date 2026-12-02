@@ -303,7 +303,7 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
         }
         // Not a place a row can go: the queued rows are under it.
         if (queuedKeys.isNotEmpty()) {
-            item(key = "heading-queued") {
+            item(key = "heading-queued", contentType = "queue:heading") {
                 QueueHeading(
                     title = stringResource(R.string.next_in_queue),
                     modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
@@ -341,18 +341,28 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
                     handle = Modifier.draggableHandle(onDragStarted = { onDragStarted(k) }, onDragStopped = { onDragStopped(k) }))
             }
         }
-        items(if (autoAt < 0) order else order.subList(0, autoAt), key = { it }) { k -> rowItem(k) }
+        // A heading and a queue row are two different rows: their own content types keep the list
+        // from rebuilding the rows below a heading when the drag passes it.
+        items(
+            items = if (autoAt < 0) order else order.subList(0, autoAt),
+            key = { it },
+            contentType = { k -> if (k == HEADING_NEXT) "queue:heading" else "queue:row" },
+        ) { k -> rowItem(k) }
         if (autoAt >= 0) {
-            item(key = "heading-autoplay") {
+            item(key = "heading-autoplay", contentType = "queue:heading") {
                 QueueHeading(
                     title = stringResource(R.string.queue_autoplay_heading),
                     modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
                 )
             }
-            items(order.subList(autoAt, order.size), key = { it }) { k -> rowItem(k) }
+            items(
+                items = order.subList(autoAt, order.size),
+                key = { it },
+                contentType = { k -> if (k == HEADING_NEXT) "queue:heading" else "queue:row" },
+            ) { k -> rowItem(k) }
         }
         if (!hasCurrent && order.isEmpty()) {
-            item(key = "empty") {
+            item(key = "empty", contentType = "queue:empty") {
                 Text(
                     text = stringResource(R.string.immersive_queue_empty),
                     style = Immersive.Body,

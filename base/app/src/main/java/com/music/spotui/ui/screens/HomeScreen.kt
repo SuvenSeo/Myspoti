@@ -7,6 +7,7 @@ import com.music.spotui.ui.theme.AppAccent
 
 import com.music.spotui.ui.components.SkeletonKind
 import com.music.spotui.ui.components.pressable
+import com.music.spotui.ui.components.uniqueKeys
 
 import androidx.compose.ui.res.stringResource
 
@@ -216,7 +217,7 @@ fun HomeFeedContent(navController: NavController, feed: HomeFeedModel, facet: St
             .background(Color(AppBackground.toArgb()))
     ) {
         // Sticky filter row: content scrolls underneath it, like the official app.
-        stickyHeader {
+        stickyHeader(key = "home:header", contentType = "home:header") {
             // Fade (not a solid band): opaque under the status bar, transparent at the bottom.
             Box(
                 modifier = Modifier
@@ -235,15 +236,19 @@ fun HomeFeedContent(navController: NavController, feed: HomeFeedModel, facet: St
             }
         }
         shortcuts?.let { tiles ->
-            item {
+            item(key = "home:shortcuts", contentType = "home:shortcuts") {
                 HomeShortcutGrid(navController, tiles)
             }
         }
-        items(carousels.size, key = { carouselKeys[it] }) { i ->
+        // The list's one kind of shelf: a content type of its own is what keeps the rows below
+        // and above it from being thrown away at every boundary between blocks.
+        items(carousels.size, key = { carouselKeys[it] }, contentType = { "home:section" }) { i ->
             HomeFeedSection(navController, carousels[i])
         }
         // Sections from extensions (home.sections), after Spotify's own, each under its extension's name.
-        item { com.music.spotui.extensions.ExtensionBlocks(app.myspoti.extensions.Hook.HOME, app.myspoti.extensions.Surface.HOME, "{}") }
+        item(key = "home:extensions", contentType = "home:extensions") {
+            com.music.spotui.extensions.ExtensionBlocks(app.myspoti.extensions.Hook.HOME, app.myspoti.extensions.Surface.HOME, "{}")
+        }
     }
 }
 
@@ -428,16 +433,6 @@ private fun HomeShortcutGrid(navController: NavController, items: List<HomeItem>
     }
 }
 
-/** A key per entry that stays with it while the others around it change: [raw], with a counter on repeats. */
-private fun uniqueKeys(raw: List<String>): List<String> {
-    val seen = HashMap<String, Int>()
-    return raw.map { k ->
-        val n = (seen[k] ?: 0) + 1
-        seen[k] = n
-        if (n == 1) k else "$k#$n"
-    }
-}
-
 @Composable
 private fun HomeFeedSection(navController: NavController, section: HomeSection) {
     // The album or playlist whose card ⋯ was tapped, and its menu (the collection page's own).
@@ -454,7 +449,9 @@ private fun HomeFeedSection(navController: NavController, section: HomeSection) 
     )
     val keys = remember(section) { uniqueKeys(section.items.map { it.name + "|" + it.imageUrl }) }
     LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp, 0.dp)) {
-        items(section.items.size, key = { keys[it] }) { i ->
+        // Cards of different kinds share this row: an album card and an artist card are not the
+        // same composition, so each kind keeps its own slot as the row scrolls.
+        items(section.items.size, key = { keys[it] }, contentType = { section.items[it].cardKind() }) { i ->
             // An album or playlist card carries its own ⋯, so its songs can be queued from Home.
             val item = section.items[i]
             val card = when (item) {
@@ -467,6 +464,14 @@ private fun HomeFeedSection(navController: NavController, section: HomeSection) 
             HomeFeedCard(item, onMore = card?.let { c -> { menuCollection = c } }) { onHomeItemClick(navController, item) }
         }
     }
+}
+
+/** The kind of card a home item draws, for the shelf's content types. */
+private fun HomeItem.cardKind(): String = when (this) {
+    is HomeItem.Album -> "album"
+    is HomeItem.Playlist -> "playlist"
+    is HomeItem.Artist -> "artist"
+    is HomeItem.Show -> if (isEpisode) "episode" else "show"
 }
 
 @OptIn(ExperimentalGlideComposeApi::class)

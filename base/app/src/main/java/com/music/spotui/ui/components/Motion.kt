@@ -16,13 +16,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import app.myspoti.engine.R
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -45,8 +46,11 @@ fun Modifier.pressable(
     onClick: () -> Unit,
 ): Modifier = composed {
     val source = remember { MutableInteractionSource() }
-    val hinted = if (onPressHint == null) Modifier else Modifier.pressHint(onPressHint)
-    hinted.then(pressScale(source, pressedScale)).clickable(source, indication = null, enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+    // The hint and the shrink are set up inside this one block rather than as composed modifiers
+    // of their own: pressable sits on rows, and each extra composition it brings is one more per
+    // row of a list.
+    val hinted = if (onPressHint == null) Modifier else Modifier.hintGesture(onPressHint)
+    hinted.then(pressFeedback(source, pressedScale)).clickable(source, indication = null, enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
 }
 
 /**
@@ -54,10 +58,14 @@ fun Modifier.pressable(
  * touch slop) or taps it: the page behind it starts loading ~100 ms before the
  * click. A touch that turns into a scroll asks for nothing.
  */
-fun Modifier.pressHint(onHint: () -> Unit): Modifier = composed {
+fun Modifier.pressHint(onHint: () -> Unit): Modifier = composed { hintGesture(onHint) }
+
+/** [pressHint]'s gesture, for a caller that already has a composition to set it up in. */
+@Composable
+internal fun Modifier.hintGesture(onHint: () -> Unit): Modifier {
     // The gesture is not restarted when a caller passes a new lambda: a recomposition under a finger keeps the touch.
     val currentOnHint by rememberUpdatedState(onHint)
-    pointerInput(Unit) {
+    return Modifier.pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val slop = viewConfiguration.touchSlop
@@ -76,13 +84,25 @@ fun Modifier.pressHint(onHint: () -> Unit): Modifier = composed {
 
 /** The shrink of [pressable], for a control whose clickable sits further down the chain. */
 fun Modifier.pressScale(source: MutableInteractionSource, pressedScale: Float = 0.9f): Modifier = composed {
+    pressFeedback(source, pressedScale)
+}
+
+/**
+ * The shrink itself. The spring writes the scale inside the layer, so a frame of it redraws the
+ * layer instead of recomposing the row it belongs to, and the pressed state it watches is the
+ * caller's own source, so a pressable control pays for one subscription.
+ */
+@Composable
+internal fun Modifier.pressFeedback(source: MutableInteractionSource, pressedScale: Float): Modifier {
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        if (pressed) pressedScale else 1f,
-        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "press",
-    )
-    graphicsLayer { scaleX = scale; scaleY = scale }
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(pressed, pressedScale) {
+        scale.animateTo(
+            if (pressed) pressedScale else 1f,
+            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        )
+    }
+    return Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
 }
 
 /**
