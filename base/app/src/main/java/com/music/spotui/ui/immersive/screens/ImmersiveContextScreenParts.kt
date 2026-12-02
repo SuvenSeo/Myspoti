@@ -82,6 +82,32 @@ import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.immersive.shell.immersiveTopBarHeight
 import androidx.compose.foundation.layout.offset
 
+// The Apple Music collection page: its wash, its floating circles and its rows.
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import com.music.spotui.data.offline.OfflineStatus
+import com.music.spotui.ui.components.DownloadBadge
+import com.music.spotui.ui.components.GlyphSwap
+import com.music.spotui.ui.components.secondaryClick
+import com.music.spotui.ui.immersive.components.ImmersiveCover
+import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
+import com.music.spotui.ui.immersive.components.ImmersiveSongTitle
+import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.look.MeshGradientBackground
+import com.music.spotui.ui.look.MeshPalette
+import com.music.spotui.ui.look.rememberArtworkColors
+
 /** How long a greyed track is given to start before the app says why it did not. */
 private const val UNAVAILABLE_CHECK_MS = 4_000L
 
@@ -375,6 +401,269 @@ internal fun ImmersiveArtworkBar(
                 modifier = Modifier.immersiveGlassSurface(CircleShape),
                 verticalAlignment = Alignment.CenterVertically,
                 content = actions,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Apple Music collection page (Settings > Display > Apple Music style pages).
+//
+// The reference is the Apple Music app's playlist page on iOS: a square sleeve inset from the
+// screen's edges on a wash of its own colours, three floating glass discs instead of a bar, one
+// white Play capsule between two round buttons, and a list of thumbnails with no rules in it.
+// Every piece here is drawn only while the setting is on; the page this app had is ContextHeader
+// below and is untouched.
+// ---------------------------------------------------------------------------------------------
+
+/** The sleeve's corners on the Apple page: small, so the art meets the wash at its own edge. */
+internal val AppleSleeveShape = RoundedCornerShape(8.dp)
+
+/** The cover of a row on the Apple page: a thumbnail beside the words, not the row's own tile. */
+private val AppleRowCover = 44.dp
+private val AppleRowCoverShape = RoundedCornerShape(5.dp)
+
+/** A row's title and artist, as the Apple Music app sets them: quieter than the page's titles. */
+private val AppleRowTitle = Immersive.Body.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+private val AppleRowSubtitle = Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Immersive.Text.copy(alpha = 0.55f))
+
+/** The wash of a page with no cover of its own (Liked Songs), taken from its sleeve's gradient. */
+private val LikedWash = listOf(Color(0xFF450AF5), Color(0xFF8E8EE5), Color(0xFF4A3FA8), Color(0xFF26195C))
+
+/**
+ * The ground of an Apple Music page: the sleeve's own colours blurred into a wash that runs the
+ * whole height of the page, top to bottom, instead of a full-width cover fading the list to black.
+ *
+ * The same mesh the player draws, so the two pages of one album are lit alike. It drifts once on
+ * arriving and then rests: the page scrolls over it, and re-blurring a full screen every frame
+ * would be the most expensive thing on a list that never changes colour.
+ */
+@Composable
+internal fun ApplePageWash(coverUrl: String?, isLiked: Boolean, tint: Color, modifier: Modifier = Modifier) {
+    val palette = if (isLiked) remember { MeshPalette(LikedWash) } else rememberArtworkColors(coverUrl?.takeIf { it.isNotBlank() })
+    Box(modifier) {
+        MeshGradientBackground(
+            palette = palette,
+            trackKey = coverUrl,
+            // A page rather than a song change: the colours settle in rather than snap, long enough
+            // that the first extraction landing a moment later is a deepening, not a flash.
+            colorFadeMillis = 900,
+            modifier = Modifier.fillMaxSize(),
+        )
+        // The list stands on the wash, so it deepens towards the foot of the page: the sleeve's own
+        // colour, darkened, which keeps white rows legible over a pale cover without the ground
+        // ever turning black.
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0.35f to Color.Transparent, 1f to applePagePage(tint).copy(alpha = 0.72f)),
+            ),
+        )
+    }
+}
+
+/**
+ * A round glass control of the Apple page, for the discs floating over the wash and for the two
+ * either side of the Play capsule. The glass is the app's own material, so a bright sleeve shows
+ * through it exactly as it does through the bars.
+ */
+@Composable
+internal fun AppleGlassCircle(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 46.dp,
+    tint: Color = Immersive.Text,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(size)
+            .immersiveGlassSurface(CircleShape)
+            .immersiveClickable(onClick = onClick),
+    ) {
+        GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(size * 0.46f)) }
+    }
+}
+
+/**
+ * The Apple Music page's top bar, which is no bar at all: the way back in a disc at the top left,
+ * the share and the page's menu in two at the top right, all three over the wash. Once the large
+ * title has gone under them ([collapse] reaches 1) a shadow deepens across the strip and the title
+ * fades in between the discs, the way the app's own page names itself while scrolled.
+ */
+@Composable
+internal fun AppleFloatingBar(
+    title: String,
+    collapse: () -> Float,
+    onBack: () -> Unit,
+    onShare: (() -> Unit)?,
+    onMore: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.fillMaxWidth().holdsPageTouches()) {
+        // Dark only as the title arrives: over the sleeve the discs float on the art itself.
+        Box(
+            Modifier.matchParentSize().graphicsLayer { alpha = collapse() }.background(
+                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)),
+            ),
+        )
+        Box(
+            Modifier
+                .statusBarsPadding()
+                .height(ImmersiveTopBarContentHeight)
+                .fillMaxWidth()
+                .padding(horizontal = 96.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = title,
+                style = Immersive.Headline.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.graphicsLayer { alpha = collapse() },
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(ImmersiveTopBarContentHeight)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            AppleGlassCircle(
+                icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                contentDescription = stringResource(R.string.immersive_shell_back),
+                onClick = onBack,
+                size = 44.dp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (onShare != null) AppleGlassCircle(
+                    icon = Icons.Rounded.IosShare,
+                    contentDescription = stringResource(R.string.context_menu_share),
+                    onClick = onShare,
+                    size = 44.dp,
+                )
+                if (onMore != null) AppleGlassCircle(
+                    icon = Icons.Rounded.MoreHoriz,
+                    contentDescription = stringResource(R.string.content_description_context_menu),
+                    onClick = onMore,
+                    size = 44.dp,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * One song on an Apple Music page: the sleeve's thumbnail (the track's number instead on an
+ * album, which is the one page Apple numbers), the title over the artist, and the ⋯ that opens
+ * the song's menu. No rule under it: every row stands on the wash.
+ *
+ * The playing indication is the page's own: the title in the accent and, over the thumbnail, the
+ * dancing bars — or the bars in place of the number on an album.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun AppleTrackRow(
+    song: SongsModel,
+    playing: Boolean,
+    current: Boolean,
+    onClick: () -> Unit,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier,
+    trackNumber: Int? = null,
+    duration: String? = null,
+    liked: Boolean = false,
+    offline: OfflineStatus? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val haptics = LocalHapticFeedback.current
+    val titleColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (current) Immersive.Accent else Immersive.Text,
+        label = "apple row title",
+    )
+    val subtitle = if (song.album.isNotBlank() && song.singer.isNotBlank()) "${song.singer} · ${song.album}" else song.singer.ifBlank { song.album }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            // A mouse's right click opens the same menu as the long press (DeX, tablets).
+            .secondaryClick(onMore)
+            .combinedClickable(
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onMore()
+                },
+            )
+            // Dimmed when marked "Not interested" or unplayable, as every other list of the look.
+            .alpha(if (song.playable && !com.music.spotui.data.preferences.HiddenSongs.isHidden(song.spotifyTrackId)) 1f else 0.45f)
+            .padding(horizontal = Immersive.Gutter, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (trackNumber != null) {
+            Box(Modifier.size(AppleRowCover), contentAlignment = Alignment.Center) {
+                if (current) Icon(
+                    imageVector = if (playing) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(R.string.immersive_shell_now_playing),
+                    tint = Immersive.Accent,
+                    modifier = Modifier.size(20.dp),
+                ) else Text(
+                    text = "$trackNumber",
+                    style = AppleRowSubtitle.copy(fontSize = 14.sp, color = Immersive.Text.copy(alpha = 0.6f)),
+                    maxLines = 1,
+                )
+            }
+        } else {
+            Box(Modifier.size(AppleRowCover)) {
+                ImmersiveCover(song.coverUri, Modifier.matchParentSize(), AppleRowCoverShape, border = false)
+                if (playing) ImmersivePlayingBars(Modifier.align(Alignment.Center))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            ImmersiveSongTitle(title = song.title, explicit = song.explicit, style = AppleRowTitle, color = titleColor)
+            if (subtitle.isNotBlank()) {
+                Spacer(Modifier.height(1.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (offline != null) {
+                        DownloadBadge(offline, size = 14.dp)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(text = subtitle, style = AppleRowSubtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        trailing?.invoke()
+        if (duration != null) {
+            Spacer(Modifier.width(10.dp))
+            Text(text = duration, style = AppleRowSubtitle, maxLines = 1)
+        }
+        if (liked) {
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                Icons.Rounded.Star,
+                contentDescription = stringResource(R.string.liked_song),
+                tint = Immersive.Accent,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onMore),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.MoreHoriz,
+                contentDescription = stringResource(R.string.immersive_shell_more),
+                tint = Immersive.Text.copy(alpha = 0.6f),
+                modifier = Modifier.size(20.dp),
             )
         }
     }
