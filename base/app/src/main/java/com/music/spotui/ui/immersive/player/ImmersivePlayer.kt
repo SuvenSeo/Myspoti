@@ -140,6 +140,12 @@ private val THUMB_SIZE = 54.dp
 private val HEADER_HEIGHT = 60.dp
 // Covers.large is 640px: the cover is always decoded at that, whatever size the box has right now.
 private const val COVER_DECODE_PX = 640
+/**
+ * The sleeve as the page is drawn from the largest cover anyone publishes for the recording
+ * (data/art/Artwork), which can be 1000-3000 px; 640 would throw that away and show the upscale
+ * again. Only the song on screen is decoded at this size.
+ */
+private const val SLEEVE_DECODE_PX = 1600
 private val ART_TITLE_GAP = 20.dp
 private val ART_BOX_TOP_PAD = 8.dp
 private val DISMISS_STRIP_HEIGHT = 32.dp
@@ -284,6 +290,11 @@ private fun FullBleedImmersivePlayer(
     // into itself, which is why the page behind is recorded on its own here.
     val sleevePage = rememberLayerBackdrop()
     val glassSampled = LocalImmersiveBackdrop.current != null || LocalImmersiveFrostPage.current != null
+    // The sleeve drawn across the page: the largest cover anyone publishes for this recording, the
+    // app's own one until it is found (data/art/Artwork, through rememberSleeveUrl).
+    val sleeveUrl = com.music.spotui.ui.components.rememberSleeveUrl(
+        trackId = state.trackId, title = state.title, artist = state.artist, album = state.album, coverUrl = state.coverUrl,
+    )
     val palette = rememberArtworkColors(state.coverUrl.takeIf { it.isNotBlank() })
     // A crossfade: the colours of the song going out, as they were when it began (the new cover's
     // own come once it is loaded, and rememberArtworkColors keeps the old ones until then).
@@ -374,7 +385,7 @@ private fun FullBleedImmersivePlayer(
         // The sleeve is the page now: cropped to the screen, under both bars, behind every
         // control. The mesh stays behind it as the fill that shows while it steps back.
         PlayerArtwork(
-            state = state, actions = actions, pauseScale = pauseScale, panel = panel,
+            state = state, sleeveUrl = sleeveUrl, actions = actions, pauseScale = pauseScale, panel = panel,
             canvasOpen = { canvasOpen.value }, collapse = { collapse.value },
             onTap = { if (panel != Panel.NONE) panel = Panel.NONE },
         )
@@ -522,6 +533,8 @@ private fun artLuminance(palette: MeshPalette): Float =
 @Composable
 private fun PlayerArtwork(
     state: ImmersivePlayerState,
+    /** The sleeve to draw, at the largest size found for the recording (see rememberSleeveUrl). */
+    sleeveUrl: String,
     actions: ImmersivePlayerActions,
     pauseScale: State<Float>,
     panel: Int,
@@ -549,15 +562,16 @@ private fun PlayerArtwork(
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onTap() },
     ) {
         GlideImage(
-            model = state.coverUrl.takeIf { it.isNotBlank() },
+            model = sleeveUrl.takeIf { it.isNotBlank() },
             contentDescription = stringResource(R.string.fullbleed_artwork_description),
             contentScale = ContentScale.Crop,
             transition = CrossFade,
             loading = placeholder(R.drawable.placeholder),
             failure = placeholder(R.drawable.placeholder),
             modifier = Modifier.fillMaxSize(),
-            // The same decode as the palette's, so the colours and the image share one bitmap.
-            requestBuilderTransform = { it.override(COVER_DECODE_PX) },
+            // The sleeve is the page: decoded at the size the sleeve is (the palette keeps its own
+            // small copy), so a cover found larger than Spotify's 640 is drawn sharp.
+            requestBuilderTransform = { it.override(SLEEVE_DECODE_PX) },
         )
         SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
     }
@@ -684,7 +698,10 @@ private fun RowScope.PlayerCredits(
             val credit = com.music.spotui.ui.components.rememberArtistCredit(state.trackId, state.artist, tint.copy(alpha = 0.75f)) { a -> actions.openArtistRef(a) }
             Text(
                 text = credit ?: androidx.compose.ui.text.AnnotatedString(state.artist),
-                style = Immersive.Title.copy(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Normal),
+                // The Original player's artist line, size and weight included (one look, one
+                // player): 20 sp medium under the title, not a caption. Its line box is the
+                // Original's too, so the header of an open panel measures the same in both.
+                style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = lineH, fontWeight = FontWeight.W500),
                 // Over the sleeve itself the artist can no longer be a whisper: it is
                 // lifted well above the fade's dark.
                 color = tint.copy(alpha = 0.72f),

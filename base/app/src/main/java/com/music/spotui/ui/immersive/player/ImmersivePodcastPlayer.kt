@@ -108,6 +108,8 @@ private val DISMISS_STRIP_HEIGHT = 32.dp
 
 /** The cover is always decoded at the size of the largest cover, whatever the box measures. */
 private const val COVER_DECODE_PX = 640
+/** The sleeve is the page: decoded large enough for the screen, not the 640 the app's own cover is. */
+private const val SLEEVE_DECODE_PX = 1600
 
 /** A podcast skip, in milliseconds. */
 private const val SKIP_MS = 15_000L
@@ -142,6 +144,11 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
     val title = state.title
     val showName = state.artist.ifBlank { np.contextName }
     val cover = Graph.currentSongState.coverUri.value
+    // An episode's cover, at the largest size the CDN serves it. There is no catalogue lookup for a
+    // podcast (an episode is not a recording with an ISRC), so this asks for the big size only.
+    val sleeveUrl = com.music.spotui.ui.components.rememberSleeveUrl(
+        trackId = "", title = title, artist = showName, album = "", coverUrl = state.coverUrl,
+    )
     val episodeId = np.uri.removePrefix("spotify:episode:")
     val uri = "spotify:episode:$episodeId"
     val saved = SongPlayer.library[uri] == true
@@ -178,14 +185,14 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                 .dragToClose(),
         ) {
             GlideImage(
-                model = state.coverUrl.takeIf { it.isNotBlank() },
+                model = sleeveUrl.takeIf { it.isNotBlank() },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 transition = CrossFade,
                 loading = placeholder(R.drawable.placeholder),
                 failure = placeholder(R.drawable.placeholder),
                 modifier = Modifier.fillMaxSize(),
-                requestBuilderTransform = { it.override(COVER_DECODE_PX) },
+                requestBuilderTransform = { it.override(SLEEVE_DECODE_PX) },
             )
         }
     }
@@ -210,10 +217,12 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
             )
             Text(
                 text = showName,
+                // The Original podcast player's show line, size and weight included: the show is
+                // the second line of the page, not a caption under it.
                 style = Immersive.Title.copy(
-                    fontSize = 15.sp,
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.Normal,
+                    fontSize = 20.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.W500,
                 ),
                 color = tint.copy(alpha = 0.72f),
                 maxLines = 1,

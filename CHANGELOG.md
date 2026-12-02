@@ -2,6 +2,13 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 2.9.2
+
+- 🎨 **Player style** (Settings, Display, in both looks): **Original** is the player as it was before 2.9, and it is the default again; **Full bleed** gives the whole screen to the cover. Picking one applies at once.
+- 🔠 **Full bleed is the same player now, not a smaller one.** Its title, artist (the show, for an episode) and transport are the Original's own sizes and weights — the transport is the Original's own, called from the same place, so the two can't drift apart again.
+- 🖼️ **A sharper sleeve.** The full-screen player looks the cover up once per song and draws the largest one that exists (by ISRC at Deezer and Apple, else an exact title, artist and album match), instead of upscaling Spotify's 640 px image. The cover you already have shows immediately and the bigger one replaces it when it arrives; a lookup that isn't sure changes nothing.
+- 🔤 **App font** (Settings, Display): the typeface of the whole app — Manrope, Inter, Cal Sans, Google Sans Flex, or the phone's own. Left unpicked, each look keeps what it had: Manrope in Classic, Inter in Immersive.
+
 ## 2.4.0
 
 - 🎧 **AutoMix**: two decks and a whole-song analysis mix the next song in on the beat, in both players, with a new engine that plans each transition: where the next song comes in, for how long and how the sound changes hands (you can turn it off in Settings). Next can do a real mix too (Settings: Cut, Quick mix or Real mix). Faster analysis, a faster start after leaving the app, a gentler tempo lock, and the speed coming back to normal slowly.

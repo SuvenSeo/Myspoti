@@ -137,6 +137,12 @@ private fun FullBleedPlayerScreen(navController: NavController) {
     val energy by EnergySettings.state.collectAsStateWithLifecycle()
     // Liked state is Spotify's (LibraryAPI), pushed by the engine.
     val isLiked = playerViewModel.likeState
+    // The sleeve the page draws: the app's own cover now, the largest one anyone publishes for
+    // this recording the moment it is found (data/art/Artwork, through rememberSleeveUrl).
+    val sleeveUrl = com.music.spotui.ui.components.rememberSleeveUrl(
+        trackId = SongPlayer.currentTrackId, title = songTitle, artist = songSinger,
+        album = playerViewModel.currentSongAlbum.value, coverUrl = songCoverUri,
+    )
     val titleScope = androidx.compose.runtime.rememberCoroutineScope()
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
@@ -497,7 +503,9 @@ private fun FullBleedPlayerScreen(navController: NavController) {
                             val grow = (1f + (1f - shown) * 0.06f) * beat
                             scaleX = grow; scaleY = grow
                         },
-                    model = app.myspoti.host.android.Covers.large(cover),
+                    // The song on screen is the sleeve that was looked up; a neighbour the swipe
+                    // brings in keeps whichever cover the app already has for it.
+                    model = if (page == 1) sleeveUrl else app.myspoti.host.android.Covers.large(cover),
                     contentScale = ContentScale.Crop,
                     contentDescription = stringResource(R.string.fullbleed_artwork_description))
                 // The song a crossfade fades out, dissolving into this one.

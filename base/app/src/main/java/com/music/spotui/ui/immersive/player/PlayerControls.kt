@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import app.myspoti.engine.R
 import com.music.spotui.ui.components.NowPlayingActionRow
-import com.music.spotui.ui.components.NowPlayingTransport
 import com.music.spotui.ui.components.NowPlayingVolume
 import com.music.spotui.ui.components.PlayerProgress
 import com.music.spotui.ui.components.playerClock
@@ -194,17 +193,18 @@ internal fun PlayerControlsBlock(
 ) {
     Column(Modifier.fillMaxWidth()) {
         PlayerScrubber(state = state, onSeek = actions.seekTo)
-        NowPlayingTransport(
-            isPlaying = state.playing,
-            isLoading = state.buffering,
-            onPrevious = actions.previous,
-            onPlayPause = actions.playPause,
-            onNext = actions.next,
-            modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
-            // The glyphs this player always had: large skips and a large bare play/pause.
-            skipSize = 64.dp,
-            playSize = 88.dp,
-        )
+        // The transport of the Original player, called rather than copied: the same glyphs at the
+        // same sizes, the same spacing. A full-bleed page changes what is behind the controls,
+        // never how big they are.
+        Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)) {
+            OriginalTransportRow(
+                isPlaying = state.playing,
+                isLoading = state.buffering,
+                onPrevious = actions.previous,
+                onPlayPause = actions.playPause,
+                onNext = actions.next,
+            )
+        }
         if (showVolume) {
             NowPlayingVolume(
                 value = { volume.level.value },
