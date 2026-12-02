@@ -7,7 +7,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.widget.RemoteViews
 import app.myspoti.engine.R
 import com.music.spotui.di.SongPlayer
@@ -15,9 +14,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.util.concurrent.TimeUnit
 
 /**
  * Home screen widget (4x1): the current track with previous, play / pause and next.
@@ -40,6 +36,8 @@ class NowPlayingWidget : AppWidgetProvider() {
         private const val ACTION_PREVIOUS = "app.myspoti.widget.PREVIOUS"
         private const val ACTION_TOGGLE = "app.myspoti.widget.TOGGLE"
         private const val ACTION_NEXT = "app.myspoti.widget.NEXT"
+        /** The cover's side: the widget's artwork as this code has always drawn it. */
+        private const val COVER_PX = 160
 
         private data class Shown(val title: String, val artist: String, val coverUrl: String?, val playing: Boolean)
 
@@ -47,7 +45,6 @@ class NowPlayingWidget : AppWidgetProvider() {
         @Volatile private var cover: Bitmap? = null
         @Volatile private var coverUrl: String? = null
         private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        private val http by lazy { OkHttpClient.Builder().callTimeout(10, TimeUnit.SECONDS).build() }
 
         /** The track on screen changed (or its play state): redraw the widgets, if any. */
         fun show(context: Context, title: String, artist: String, coverUrl: String?, playing: Boolean) {
@@ -60,10 +57,11 @@ class NowPlayingWidget : AppWidgetProvider() {
             if (ids.isEmpty()) return
             render(app, manager, ids)
             if (coverUrl != null && coverUrl != this.coverUrl) io.launch {
+                // Glide, not a bare call: its disk cache answers a cover already seen (the same
+                // album, the song before) and it decodes at the widget's size ([COVER_PX]) —
+                // a plain download decoded the 640 px original again for every song.
                 val bmp = runCatching {
-                    http.newCall(Request.Builder().url(coverUrl).build()).execute().use { r ->
-                        BitmapFactory.decodeStream(r.body.byteStream())?.let { Bitmap.createScaledBitmap(it, 160, 160, true) }
-                    }
+                    com.bumptech.glide.Glide.with(app).asBitmap().load(coverUrl).submit(COVER_PX, COVER_PX).get()
                 }.getOrNull() ?: return@launch
                 // A later track may have replaced it meanwhile.
                 if (shown.coverUrl != coverUrl) return@launch

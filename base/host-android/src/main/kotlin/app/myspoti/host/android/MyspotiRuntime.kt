@@ -104,7 +104,10 @@ object MyspotiRuntime {
                 // The account's plan (AccountPlan: Premium turns the ad machinery off), asked while it is not
                 // known, once the page is signed in; forgotten at a sign-out (below). Its log line is the first
                 // thing a refused play (402) needs. No name, no id, only what decides what the account may play.
-                if (spotify.ready.value && runCatching { isSignedIn() }.getOrDefault(false)) {
+                // Signed in from the token in hand ([signedInHint]), not from a fresh one: asking the page
+                // here ran a token.get every 10 s under the lock every API call waits on, 0.3 to 2 s of it
+                // each time, for an answer that only changes at a sign-out or an account switch (which drop it).
+                if (spotify.ready.value && signedInHint() != false) {
                     host.noteSignedIn(fresh = sawSignedOut)
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (AccountPlan.premium.value == null && (planAskedAt == 0L || now - planAskedAt >= PLAN_ASK_GAP_MS)) {
@@ -167,6 +170,14 @@ object MyspotiRuntime {
     suspend fun isSignedIn(): Boolean = !host.loginRequired.value && spotify.isSignedIn()
 
     /**
+     * [isSignedIn] from the token in hand, without asking the page (null while none has been read
+     * yet, which the plan check treats as "ask and find out"). For the 10 s status loop: a fresh
+     * token there was a page round trip under the API's lock, and the answer only changes when a
+     * token is dropped — a sign-out or an account switch, which is exactly when this goes null.
+     */
+    fun signedInHint(): Boolean? = if (host.loginRequired.value) false else spotify.signedInHint()
+
+    /**
      * Waits for a signed-in session (a non-anonymous token) up to [timeoutMs]. The login flow is
      * bounded by this: the page returning to open.spotify.com is not a session, and waiting on
      * it for ever is what left the spinner running (see MainActivity.watchLoginReturn).
@@ -198,6 +209,12 @@ object MyspotiRuntime {
     /** Data saver: frees the page; [resume] loads it again. */
     fun suspendPlayer() = host.unload()
     fun resume() = host.load()
+
+    /**
+     * The app is on screen or left it: the player's watcher stops reading a page with nothing
+     * playing while it is away (it looked every 4 s, screen off, all night, at the same answer).
+     */
+    fun setAppVisible(on: Boolean) { if (isStarted) spotify.player.setAppVisible(on) }
 
     /**
      * The client's device id, kept across launches: a client token is issued per (client, device)
