@@ -68,6 +68,13 @@ object ListenHistory {
     const val MIN_PLAYED_MS = 30_000L
     private var file: File? = null
     private val lock = Any()
+    /** The writes, one at a time and in the order they were asked for (see [record]). */
+    private val writes = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "listen-history").apply { isDaemon = true }
+    }
+
+    /** Every write asked of [writes] so far has been made. */
+    private fun drain() { runCatching { writes.submit {}.get() } }
 
     fun init(context: Context) {
         file = File(context.filesDir, "listen_history.jsonl")
@@ -75,22 +82,28 @@ object ListenHistory {
 
     fun record(listen: Listen) {
         if (listen.playedMs < MIN_PLAYED_MS || listen.title.isBlank()) return
-        val f = file ?: return
-        val line = JSONObject()
-            .put("v", RECORD_VERSION)
-            .put("at", listen.atMs).put("key", listen.key).put("title", listen.title).put("artist", listen.artist)
-            .put("album", listen.album).put("cover", listen.cover).put("ms", listen.playedMs).put("src", listen.source.name)
-            .put("artists", org.json.JSONArray(listen.artists))
-            .put("ctx", listen.context)
-        // Written from the record's own numbers, and left out when they are unknown.
-        listen.durationMs?.let { line.put("dur", it) }
-        listen.completion?.let { line.put("completion", it) }
-        listen.skipped?.let { line.put("skip", it) }
-        listen.episode?.let { line.put("ep", it) }
-        listen.online?.let { line.put("online", it) }
-        synchronized(lock) {
-            f.appendText(line.toString() + "\n")
-            loaded?.let { loaded = it + listen }
+        if (file == null) return
+        // Written off the thread that changes the song (it was a JSON line and a file append in
+        // the middle of a track change), and one write at a time in the order they were asked:
+        // [park], [claim] and [clear] wait for what is already queued, so an append still in
+        // flight at a sign-out cannot land in the next account's file.
+        writes.execute {
+            val f = file ?: return@execute
+            val line = JSONObject()
+                .put("v", RECORD_VERSION)
+                .put("at", listen.atMs).put("key", listen.key).put("title", listen.title).put("artist", listen.artist)
+                .put("album", listen.album).put("cover", listen.cover).put("ms", listen.playedMs).put("src", listen.source.name)
+                .put("artists", org.json.JSONArray(listen.artists))
+                .put("ctx", listen.context)
+            // Written from the record's own numbers, and left out when they are unknown.
+            listen.durationMs?.let { line.put("dur", it) }
+            listen.completion?.let { line.put("completion", it) }
+            listen.skipped?.let { line.put("skip", it) }
+            listen.episode?.let { line.put("ep", it) }
+            listen.online?.let { line.put("online", it) }
+            synchronized(lock) {
+                runCatching { f.appendText(line.toString() + "\n") }.onSuccess { loaded?.let { loaded = it + listen } }
+            }
         }
     }
 
@@ -129,7 +142,10 @@ object ListenHistory {
         list
     }
 
-    fun clear() = synchronized(lock) { loaded = null; file?.delete(); owner()?.delete() }
+    fun clear() {
+        drain()
+        synchronized(lock) { loaded = null; file?.delete(); owner()?.delete() }
+    }
 
     /*
      * The history belongs to the account it was heard on, as the downloads do (OfflineAccounts): on an
@@ -149,29 +165,38 @@ object ListenHistory {
     }
 
     /** Leaving the account [key] (its stamp wins): its history goes aside, the next account starts with none. */
-    fun park(key: String?) = synchronized(lock) {
-        val f = file ?: return@synchronized
-        val owner = ownerKey() ?: key ?: "unclaimed-${System.currentTimeMillis()}"
-        runCatching { if (f.exists()) moveInto(f, parked(owner)!!) }
-        owner()?.delete()
-        loaded = null
+    fun park(key: String?) {
+        drain()
+        synchronized(lock) {
+            val f = file ?: return@synchronized
+            val owner = ownerKey() ?: key ?: "unclaimed-${System.currentTimeMillis()}"
+            runCatching { if (f.exists()) moveInto(f, parked(owner)!!) }
+            owner()?.delete()
+            loaded = null
+        }
     }
 
     /** The account [key] is signed in: its own history is the one shown; one with no owner yet becomes its own. */
-    fun claim(key: String) = synchronized(lock) {
-        val f = file ?: return@synchronized
-        val owner = ownerKey()
-        if (owner == key) return@synchronized
-        runCatching {
-            if (owner != null && f.exists()) moveInto(f, parked(owner)!!)
-            parked(key)?.takeIf { it.exists() }?.let { moveInto(it, f) }
-            owner()?.writeText(key)
+    fun claim(key: String) {
+        drain()
+        synchronized(lock) {
+            val f = file ?: return@synchronized
+            val owner = ownerKey()
+            if (owner == key) return@synchronized
+            runCatching {
+                if (owner != null && f.exists()) moveInto(f, parked(owner)!!)
+                parked(key)?.takeIf { it.exists() }?.let { moveInto(it, f) }
+                owner()?.writeText(key)
+            }
+            loaded = null
         }
-        loaded = null
     }
 
     /** The account [key] is removed from the phone: its history put aside goes with it. */
-    fun forget(key: String) = synchronized(lock) { parked(key)?.delete(); Unit }
+    fun forget(key: String) {
+        drain()
+        synchronized(lock) { parked(key)?.delete(); Unit }
+    }
 
     data class Ranked(val name: String, val subtitle: String, val cover: String, val count: Int, val minutes: Long)
 

@@ -172,6 +172,12 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
      * held, and a song the page moves on to by itself meanwhile is paused (see [onState]).
      */
     @Volatile var playbackHeld: () -> Boolean = { false }
+    /**
+     * The app is on screen (the host keeps this in step, see [setAppVisible]). Nothing plays and
+     * it is not: nothing to hear and nobody to see it, so the watcher stops reading the page and
+     * waits for the page to say something instead ([nudge]).
+     */
+    @Volatile private var appVisible = true
     /** The song last paused by the hold: paused once, so a play the user asks for on it stands. */
     @Volatile private var heldPausedUri: Uri? = null
     /** The page was seen paused during the hold: its pause took, no other song is paused by it. */
@@ -283,6 +289,12 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
      * the watcher starts there, at once on the main dispatcher.
      */
     private val wake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    /**
+     * Wakes the watcher from the wait it keeps while nothing plays and the app is away (see
+     * [watchStalls]): a state from the page, which may be a song starting, or the app coming back.
+     * Kept apart from [wake], whose own wait ends in an ad recovery's pause.
+     */
+    private val nudge = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     init {
         scope.launch {
@@ -561,6 +573,17 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
     }
 
     /**
+     * The app came on screen or left it (the host says which). Either way a watcher waiting on a
+     * page with nothing playing looks at it once: coming back, there is work again; leaving, that
+     * one look is the last it needs (and it finds nothing playing, so it settles into the wait).
+     */
+    fun setAppVisible(on: Boolean) {
+        if (on == appVisible) return
+        appVisible = on
+        nudge.trySend(Unit)
+    }
+
+    /**
      * Reloads and waits for the *new* page's "ready". Reported (2.0.1, log seen): an ad stuck,
      * the page reloaded, and the music stayed off until Play was pressed. The host only asks for
      * the load; that page started 10 s later, and "ready" — still the old page's — was taken for
@@ -767,6 +790,12 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
             // A song plays (or an ad is on): the watcher looks every [WATCH_TICK_MS] to hear a
             // stall in seconds. Nothing plays: there is less to see, so it looks less often.
             val quiet = !_adPlaying.value && _state.value.let { it == null || it.isPaused }
+            // Nothing plays and the app is not on screen: no sound to hear a stall in, no screen to
+            // show one. Before this the page was read every 4 s here — all through a locked night,
+            // each read a player look, a volume ask and, every few, a Connect device list — to find
+            // it the same. What can change it says itself ([nudge]): its own state, an ad, a play
+            // from the notification, or the app coming back.
+            if (quiet && !appVisible) { nudge.receive(); continue }
             // An ad starting wakes it at once: its recovery starts AD_PLAYING_SKIP_MS after it.
             // A stall seen and due sooner is looked at when due: on the plain ticks a song stuck past
             // its end stayed silent 3.5 to 5.5 s for a wait of one, and one paused at its end 8 to 12 s.
@@ -1462,6 +1491,8 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
 
     private fun onState(s: PlayerState?) {
         stateSeq++
+        // A watcher waiting with nothing playing (the app away) is woken: this may be a song.
+        nudge.trySend(Unit)
         // Another song than the one a crossfade is fading out: the ramp up, at once (the
         // watcher's next tick would leave the new song's first second at the faded level).
         if (crossfadeArmed) {

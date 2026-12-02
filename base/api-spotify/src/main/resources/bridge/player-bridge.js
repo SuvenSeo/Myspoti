@@ -314,8 +314,11 @@
   };
 
   // "Is this page Spotify Connect's active device": a full device-list round trip, so it is
-  // read at most once every ACTIVE_CACHE_MS and reused (a transfer happens minutes apart).
-  const ACTIVE_CACHE_MS = 6000;
+  // read at most once every ACTIVE_CACHE_MS and reused (a transfer happens minutes apart). The
+  // watcher asks every 2 s, so the old 6 s spent a device list each time its cache ran out: about
+  // ten a minute, all night. What waits half a minute is only the answer to "was that pause the
+  // account's other device"; the pause itself is read at once.
+  const ACTIVE_CACHE_MS = 30000;
   let activeValue = null, activeAt = 0;
   const activeDevice = async () => {
     const now = Date.now();

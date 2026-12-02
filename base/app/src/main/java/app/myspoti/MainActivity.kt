@@ -369,6 +369,8 @@ class MainActivity : AppCompatActivity() {
         if (com.music.spotui.data.api.UpdateChecker.isBeta || app.myspoti.engine.BuildConfig.DEBUG) app.myspoti.host.android.MainThreadWatch.start()
         super.onStart()
         com.music.spotui.video.MusicVideoController.onForeground()
+        // On screen: the player's watcher has work again even with nothing playing.
+        MyspotiRuntime.setAppVisible(true)
         // The song shown may have been liked or unliked in another app meanwhile.
         com.music.spotui.di.SongPlayer.refreshLikedIfStale()
         // Asked for over adb (TestControlReceiver's "screenon"): One UI ignores the huge
@@ -382,7 +384,11 @@ class MainActivity : AppCompatActivity() {
         // The sign-in is only in memory until the WebView saves it: leaving the app (and being swiped away) must not lose it.
         MyspotiRuntime.host.flushCookies()
         app.myspoti.host.android.MainThreadWatch.stop()
-        if (!isChangingConfigurations) com.music.spotui.video.MusicVideoController.onBackground()
+        // Away: the watcher leaves a page with nothing playing alone until it is back.
+        if (!isChangingConfigurations) {
+            MyspotiRuntime.setAppVisible(false)
+            com.music.spotui.video.MusicVideoController.onBackground()
+        }
     }
 
     override fun onDestroy() {
