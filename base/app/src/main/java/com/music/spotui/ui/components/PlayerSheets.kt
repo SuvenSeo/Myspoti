@@ -134,12 +134,19 @@ fun activeDeviceIcon(): ImageVector {
 }
 
 /**
+ * The source line to draw when nothing is playing through the engine, or null for the engine's
+ * own answer: a screenshot test draws the player with no session (see `ui/harness/ScreenshotsTest`).
+ */
+val LocalPlayingSourceLabel = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
+/**
  * Where the sound comes from while Myspoti's own player plays a song (an extension's stream: its
  * name and the quality it announced; a download; Spotify's codec and bitrate), shown under the
  * output device; "" while a song is being asked for or on another device.
  */
 @Composable
 fun playingSourceLabel(): String {
+    LocalPlayingSourceLabel.current?.let { return it }
     val uri = SongPlayer.nowPlaying.value.uri
     val answers = com.music.spotui.extensions.ExtensionAudio.answers.intValue
     val downloaded = stringResource(R.string.player_source_downloaded)

@@ -1,6 +1,7 @@
 package com.music.spotui.di
 
 import android.app.Application
+import androidx.annotation.VisibleForTesting
 import app.myspoti.host.android.MyspotiRuntime
 import com.music.spotui.data.api.Api
 import com.music.spotui.ui.repository.AppRepository
@@ -9,6 +10,16 @@ import com.music.spotui.ui.repository.AppRepository
 object Graph {
     lateinit var app: Application
         private set
+
+    /**
+     * The application alone, without the engine: the preferences a screen reads at composition
+     * (the look's settings, the player's style) live on it, and a screenshot test has no session
+     * to start. See `ui/harness/ScreenshotsTest`.
+     */
+    @VisibleForTesting
+    internal fun attachForTests(application: Application) {
+        app = application
+    }
 
     fun init(application: Application) {
         app = application

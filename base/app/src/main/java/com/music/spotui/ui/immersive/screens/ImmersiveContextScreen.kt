@@ -787,7 +787,7 @@ private val LikedTint = Color(0xFF4A3FA8)
  * and the round buttons. The artwork behind it is [AlbumBackdrop].
  */
 @Composable
-private fun ContextHeader(
+internal fun ContextHeader(
     navController: NavController,
     p: ContextPageModel,
     artHeight: Dp,
@@ -902,7 +902,7 @@ private fun ContextHeader(
  * rules, so the wash runs the whole page.
  */
 @Composable
-private fun AppleContextHeader(
+internal fun AppleContextHeader(
     navController: NavController,
     p: ContextPageModel,
     art: Dp,
