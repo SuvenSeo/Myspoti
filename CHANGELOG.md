@@ -2,6 +2,13 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 2.9.7
+
+- 🎬 **The mini player arrives and leaves**: it fades and rises 16 dp over 250 ms when a song starts and fades and sinks when it stops, and the bar folds to exactly the right height rather than leaving a gap — the Classic bar's motion, in the Immersive look.
+- 🗂️ **Switching tabs fades the outgoing one** instead of vanishing in one frame, behind the incoming tab, with each tab's scroll position kept.
+- 📋 **Sheets resize** when their content changes (a section opening, a row appearing) instead of cutting to the new height, and the selected tick in a sheet fades and scales in over 150 ms.
+- ♿ All three are instant when "Remove animations" is on.
+
 ## 2.9.6
 
 - 🍎 **The collection page is the Apple Music page now** (Settings, Display, Apple Music style pages): the sleeve is a large inset square that melts into the page's colour, floating glass circles for back, share and the page's menu, the title and publisher centred under it, the white Play capsule between a round shuffle and a round save, the description clamped with MORE, and the numbered or thumbnailed rows below on the wash.
