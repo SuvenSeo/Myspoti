@@ -1,5 +1,7 @@
 package com.music.spotui.ui.immersive.sheets
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -29,7 +31,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.rememberImmersiveOverscrollFactory
+import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
+import com.music.spotui.ui.look.rememberReduceMotion
 
 /**
  * A bottom sheet on the look's glass: [ImmersiveSheetShape] drawn with the shared
@@ -88,6 +92,10 @@ internal fun ImmersiveSheetOnGlass(
         dragHandle = null,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
+        // A sheet whose content grows or shrinks while it is open (a section opened, a row added,
+        // an option turning into a second line) travels to its new height on the look's spring:
+        // the glass edge moves with it, and nothing below it snaps to its new place.
+        val reduceMotion = rememberReduceMotion()
         CompositionLocalProvider(
             LocalImmersiveSheetAccent provides accent,
             LocalOverscrollFactory provides rememberImmersiveOverscrollFactory(),
@@ -102,7 +110,8 @@ internal fun ImmersiveSheetOnGlass(
                             else -> Modifier.heightIn(max = maxHeight)
                         },
                     )
-                    .immersiveGlassSurface(ImmersiveSheetShape),
+                    .immersiveGlassSurface(ImmersiveSheetShape)
+                    .animateContentSize(if (reduceMotion) snap() else ImmersiveMotion.sizeSpring()),
             ) {
                 // Drawn rather than taken from BottomSheetDefaults, whose handle carries 22 dp of
                 // padding each side. Outside the scrolling rows so it stays put as a grab target.

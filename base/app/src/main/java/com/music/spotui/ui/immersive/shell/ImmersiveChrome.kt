@@ -219,7 +219,10 @@ fun ImmersiveBottomChrome(
                 {
                     if (showPill) MinimizedTabPill(tabs.selectedTab, onClick = { chrome?.expand() })
                 },
-                { miniPlayer(Modifier) },
+                // The gap above the bar goes with the capsule rather than being the layout's own:
+                // the room it takes then opens and closes with it, and the bar glides instead of
+                // stepping the last 8 dp once the capsule has gone.
+                { miniPlayer(Modifier.padding(bottom = CHROME_GAP)) },
             ),
             modifier = Modifier
                 .widthIn(max = ImmersiveBarMaxWidth + TAB_INSET * 2)
@@ -237,8 +240,9 @@ fun ImmersiveBottomChrome(
 
             // The tab bar's height whether or not it is still composed, so nothing jumps when it goes.
             val tabHeight = tab?.height ?: pillPx
+            // Includes the gap under the capsule: it collapses with the capsule (see the slot above).
             val miniHeight = mini?.height ?: 0
-            val height = max(max(tabHeight, pillPx), if (miniHeight > 0) tabHeight + gapPx + miniHeight else 0)
+            val height = max(max(tabHeight, pillPx), if (miniHeight > 0) tabHeight + miniHeight else 0)
             layout(width, height) {
                 // At rest the bar is placed plainly, like the mini player: a glass inside a placement
                 // layer (even an identity one) is not sampled correctly. Only while it folds does it
@@ -263,7 +267,9 @@ fun ImmersiveBottomChrome(
                 }
                 mini?.place(
                     x = lerp(0f, inlineX.toFloat(), p).roundToInt(),
-                    y = lerp((height - tabHeight - gapPx - miniHeight).toFloat(), (height - miniHeight).toFloat(), p).roundToInt(),
+                    // Its own height carries the gap under the capsule, so beside the pill it sits
+                    // that much lower: flush with the pill, as the capsule is flush with the bar.
+                    y = lerp((height - tabHeight - miniHeight).toFloat(), (height - miniHeight + gapPx).toFloat(), p).roundToInt(),
                 )
             }
         }

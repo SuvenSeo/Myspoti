@@ -8,9 +8,16 @@
  */
 package com.music.spotui.ui.immersive.sheets
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -273,9 +280,19 @@ fun ImmersiveSheetOption(
             Text(label, style = Immersive.Body.copy(color = if (danger) Immersive.Accent else Immersive.Text))
             if (!detail.isNullOrBlank()) Text(detail, style = Immersive.Subhead)
         }
-        if (selected) {
-            Spacer(Modifier.width(12.dp))
-            Icon(Icons.Rounded.Check, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+        // The tick arrives and leaves on its own beat instead of between two frames: it fades and
+        // scales from the row's line. "Remove animations": it is simply there, as before.
+        val reduceMotion = rememberReduceMotion()
+        val tick = tween<Float>(ImmersiveMotion.FADE_MS)
+        AnimatedVisibility(
+            visible = selected,
+            enter = if (reduceMotion) EnterTransition.None else fadeIn(tick) + scaleIn(tick, initialScale = 0.6f),
+            exit = if (reduceMotion) ExitTransition.None else fadeOut(tick) + scaleOut(tick, targetScale = 0.6f),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(12.dp))
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+            }
         }
     }
 }
