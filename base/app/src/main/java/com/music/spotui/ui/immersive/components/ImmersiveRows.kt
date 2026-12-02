@@ -27,7 +27,9 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -102,13 +104,18 @@ fun ImmersiveSongRow(
     } else {
         song.singer.ifBlank { song.album }
     }
+    // Whether this song is marked "Not interested", for this song alone: the hidden list is written
+    // whenever one is hidden or taken back, and a row that read it plainly redrew for every write.
+    val shown by remember(song.id) {
+        derivedStateOf { song.playable && !com.music.spotui.data.preferences.HiddenSongs.isHidden(song.spotifyTrackId) }
+    }
     RowScaffold(
         title = song.title,
         subtitle = subtitle,
         onClick = onClick,
         onLongClick = onMore,
         // Dimmed too when marked "Not interested": lists skip it, a tap still plays it.
-        modifier = modifier.alpha(if (song.playable && !com.music.spotui.data.preferences.HiddenSongs.isHidden(song.spotifyTrackId)) 1f else 0.45f),
+        modifier = modifier.alpha(if (shown) 1f else 0.45f),
         titleColor = titleColor,
         explicit = song.explicit,
         leading = {
