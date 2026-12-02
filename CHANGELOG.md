@@ -2,6 +2,13 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 2.9.4
+
+- 🍎 **The Full bleed player is the Apple Music player now** (Settings, Display, Player style → Full bleed): the sleeve is a rounded card on the wash of its own colours instead of a picture cropped to the screen, the title and artist sit under it on the page, and the scrubber, the transport on its white disc and the row of round buttons follow beneath — every control a circle or a capsule.
+- 📐 **Roomy by construction**: the card takes the largest square the space between the bars allows, so it is never stretched, and a phone on its side still gets the side-by-side layout.
+- 🎤 **Lyrics and the queue open over the card** as sheets, rather than pulling the sleeve up into a header.
+- The Original style is untouched: this is only the other style's drawing.
+
 ## 2.9.3
 
 - 🍎 **Apple Music style pages** (Settings, Display, off by default): albums, playlists, mixes and Liked Songs drawn the way the Apple Music app draws them — the sleeve full width under the status bar, the page's ground kept in the cover's own colour instead of fading to black, the title and artist over the sleeve's foot, and the play button as a white pill between a round shuffle and a round save.
