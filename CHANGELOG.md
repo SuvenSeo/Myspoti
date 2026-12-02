@@ -2,6 +2,17 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 2.10.0
+
+Another release with no visual change: what the app stops doing.
+
+- ⚡ **A track change no longer redraws the page it happens on.** The collection pages (album, playlist, Liked Songs, and the Classic ones) read the player's state at their root, so every skip, pause and like recomposed the whole page and its rows; they now follow only whether this list is the one playing, and each row follows only its own song. Measured in a harness: an unrelated write that used to recompose 8 of 8 visible rows now recomposes none, and a track change that recomposed the page body no longer does.
+- ⚡ **Lists tell the lazy layout what each row is.** 4 of 155 scrolling containers declared a content type before; the mixed ones (search results, Home feeds, the queue, activity) do now, and keys no longer carry the row's position where an id exists — so a list reuses rows instead of rebuilding them.
+- ⚡ **The player stops reading a page nobody is watching.** A 2 s read of the web page ran forever with the screen off and nothing playing; it now sleeps until the page reports a change or the app comes back, and the Connect device list is read every 30 s instead of every 6.
+- ⚡ **The 10 s token ask is gone** where it did not need to be fresh, so API calls stop queueing behind a page round trip.
+- ⚡ **The widget's cover comes from Glide's cache** instead of a fresh download per song, and **listen history is written off the main thread**.
+- ⚡ Covers: the mini player preloads at 640 px, not the full-size original.
+
 ## 2.9.9
 
 Nothing moves in this one: it is speed.
