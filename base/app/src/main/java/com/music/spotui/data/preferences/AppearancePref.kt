@@ -58,19 +58,31 @@ object DynamicColorPref {
 }
 
 /**
- * "App font": Myspoti's own fonts (Manrope in the Classic look, Inter in the Immersive one, the
- * default) or the phone's system font. No font is bundled for it: the system one is the phone's.
+ * The typeface both looks draw in: one of the app's own (see `ui/theme/Fonts.kt`) or the phone's.
+ * The order is the order of the picker in Settings > Display.
+ */
+enum class AppFont { MANROPE, INTER, CAL_SANS, GOOGLE_SANS_FLEX, SYSTEM }
+
+/**
+ * "App font": the typeface of the whole app, both looks. Until one is picked each look keeps its
+ * own ([current]): Manrope in the Classic look, Inter in the Immersive one. The phone's own font
+ * ([AppFont.SYSTEM]) bundles nothing: it is the phone's.
  */
 object AppFontPref {
-    private const val KEY = "system_font"
+    private const val KEY = "app_font"
+    private const val UNSET = -1
 
-    /** True: the phone's system font everywhere in the app. */
-    var system by mutableStateOf(prefs(com.music.spotui.di.Graph.app).getBoolean(KEY, false))
-        private set
+    /** The font picked in the settings, or null while each look keeps its own. */
+    private var picked by mutableStateOf(
+        AppFont.entries.getOrNull(prefs(com.music.spotui.di.Graph.app).getInt(KEY, UNSET)),
+    )
 
-    fun set(c: Context, value: Boolean) {
-        system = value
-        prefs(c).edit().putBoolean(KEY, value).apply()
+    /** The font [look] draws in now: the pick, or the look's own when nothing is picked. */
+    fun current(look: Look): AppFont = picked ?: if (look == Look.IMMERSIVE) AppFont.INTER else AppFont.MANROPE
+
+    fun set(c: Context, value: AppFont) {
+        picked = value
+        prefs(c).edit().putInt(KEY, value.ordinal).apply()
     }
 }
 

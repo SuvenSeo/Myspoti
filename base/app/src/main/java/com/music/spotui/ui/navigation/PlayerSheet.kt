@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -15,13 +16,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.navigation.NavController
 import com.music.spotui.ui.screens.PlayerScreen
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 
 /**
  * The full player, shown over the pages instead of being one of them, like the official
@@ -36,6 +42,28 @@ object PlayerSheet {
 
     /** The mini player's top edge in the window (px), where the player rises from and goes back to. */
     var miniTop by mutableFloatStateOf(0f)
+
+    /**
+     * How far down the player already is when a pull closed it (px). The close starts from here
+     * instead of from the top, so the sheet carries on from the finger rather than jumping.
+     */
+    var pullDown by mutableFloatStateOf(0f)
+
+    /**
+     * The place the sheet comes to rest when it closes (px down). Worked out once, when the player
+     * opens: the mini player's edge if it is on screen, else the foot of the window. Closing
+     * returns to that same place, so opening and closing are one movement.
+     */
+    var restPx by mutableFloatStateOf(0f)
+}
+
+/**
+ * Keeps [PlayerSheet.miniTop] on the mini player's own top edge while it is composed, and clears
+ * it when the bar leaves the screen: a close must never sink into a bar that is no longer there.
+ */
+fun Modifier.miniPlayerAnchor(): Modifier = composed {
+    DisposableEffect(Unit) { onDispose { PlayerSheet.miniTop = 0f } }
+    onGloballyPositioned { PlayerSheet.miniTop = it.boundsInWindow().top }
 }
 
 /**
@@ -73,30 +101,47 @@ fun PlayerOverlay(navController: NavController) {
     val progress = remember { Animatable(0f) }
     var shown by remember { mutableStateOf(false) }
     val settled = remember { mutableStateOf(false) }
+    var heightPx by remember { mutableIntStateOf(0) }
     // "Remove animations": the player is there, or gone, at once.
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     LaunchedEffect(open) {
         if (open) {
+            val wasShown = shown
             shown = true
             settled.value = false
-            // Two frames for the player's first composition and layout before the clock runs.
-            if (progress.value == 0f) { withFrameNanos { }; withFrameNanos { } }
+            if (!wasShown) {
+                // Laid out first: the rest place is the mini player's edge, known only once the
+                // window has a height. Snapped here and kept, so closing returns to the same place
+                // even if the bar moves or disappears in between.
+                snapshotFlow { heightPx }.first { it > 0 }
+                PlayerSheet.restPx = PlayerSheet.miniTop.takeIf { it > 0f && it < heightPx } ?: heightPx.toFloat()
+                PlayerSheet.pullDown = 0f
+                progress.snapTo(0f)
+                withFrameNanos { }
+            }
             if (reduce) progress.snapTo(1f) else progress.animateTo(1f, tween(OPEN_MS, easing = Decelerate))
             settled.value = true
         } else if (shown) {
             settled.value = false
+            // A pull that closed the player: the sheet continues from where the finger let go
+            // rather than snapping back to the top first.
+            val rest = PlayerSheet.restPx
+            val pulled = PlayerSheet.pullDown
+            PlayerSheet.pullDown = 0f
+            if (rest > 0f && pulled > 0f) progress.snapTo((1f - pulled / rest).coerceIn(0f, 1f))
             if (reduce) progress.snapTo(0f) else progress.animateTo(0f, tween(CLOSE_MS, easing = CloseEasing))
+            // A closed sheet is exactly closed, whatever a cancelled animation left behind.
+            progress.snapTo(0f)
             shown = false
         }
     }
     if (!shown) return
     BackHandler(enabled = open) { PlayerSheet.close() }
-    var heightPx by remember { mutableIntStateOf(0) }
     val reveal = remember { { ((progress.value - 0.25f) / 0.6f).coerceIn(0f, 1f) } }
     Box(
         Modifier.fillMaxSize().onSizeChanged { heightPx = it.height }.graphicsLayer {
             val p = progress.value
-            val from = PlayerSheet.miniTop.takeIf { it > 0f } ?: heightPx.toFloat()
+            val from = PlayerSheet.restPx.takeIf { it > 0f } ?: heightPx.toFloat()
             translationY = (1f - p) * from
             // A layer alpha only over the first part of the way: the open player draws plain.
             alpha = (p / SHEET_FADE).coerceIn(0f, 1f)

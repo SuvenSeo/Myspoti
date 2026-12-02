@@ -1,0 +1,71 @@
+package com.music.spotui.ui.theme
+
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import app.myspoti.engine.R
+import com.music.spotui.data.preferences.AppFont
+
+/*
+ * The app's typefaces: one entry per choice in Settings > Display > App font, all under the SIL
+ * Open Font License 1.1 (base/licenses/). Each is a single variable font file whose "wght" axis
+ * gives every weight in [weights]; the files are the weights and glyphs the app draws, not the
+ * whole upstream cut. Inter also has an optical-size axis, so it is cut twice, as its designer
+ * intends: [AppFamilies.text] at opsz 14, [AppFamilies.display] at opsz 32 for titles. The
+ * others use one cut for both.
+ *
+ * Each family is built on first use, so a font nobody picks is never parsed.
+ */
+
+/** A font's two families: [text] for body copy, [display] for titles. */
+internal class AppFamilies(val text: FontFamily, val display: FontFamily)
+
+/** Every weight the type scales ask for. A font whose axis stops earlier gets its lightest or heaviest cut. */
+private val weights = listOf(400, 500, 600, 700, 800, 900)
+
+@OptIn(ExperimentalTextApi::class)
+private fun variable(res: Int, weight: Int, opticalSize: Float? = null): Font = Font(
+    res,
+    weight = FontWeight(weight),
+    variationSettings = if (opticalSize == null) {
+        FontVariation.Settings(FontVariation.weight(weight))
+    } else {
+        FontVariation.Settings(FontVariation.weight(weight), FontVariation.Setting("opsz", opticalSize))
+    },
+)
+
+private fun family(res: Int, opticalSize: Float? = null) = FontFamily(weights.map { variable(res, it, opticalSize) })
+
+/** Manrope, the app's own: Latin, Cyrillic and Greek, weights 200-800 (900 asks for 800). */
+private val manrope by lazy { AppFamilies(family(R.font.app_sans), family(R.font.app_sans)) }
+
+/** Inter, the Immersive look's own: Latin only. */
+private val inter by lazy { AppFamilies(family(R.font.inter, 14f), family(R.font.inter, 32f)) }
+
+/** Cal Sans, the Google Fonts release: Latin only, weights 400-700 (800 and 900 ask for 700). */
+private val calSans by lazy { AppFamilies(family(R.font.cal_sans), family(R.font.cal_sans)) }
+
+/** Google Sans Flex: Latin only, weights 400-800. */
+private val googleSansFlex by lazy { AppFamilies(family(R.font.google_sans_flex), family(R.font.google_sans_flex)) }
+
+/** The phone's own font: nothing bundled for it. */
+private val system = AppFamilies(FontFamily.Default, FontFamily.Default)
+
+internal fun families(font: AppFont): AppFamilies = when (font) {
+    AppFont.MANROPE -> manrope
+    AppFont.INTER -> inter
+    AppFont.CAL_SANS -> calSans
+    AppFont.GOOGLE_SANS_FLEX -> googleSansFlex
+    AppFont.SYSTEM -> system
+}
+
+/** The name of [font] in the picker. */
+internal val AppFont.nameRes: Int get() = when (this) {
+    AppFont.MANROPE -> R.string.settings_font_manrope
+    AppFont.INTER -> R.string.settings_font_inter
+    AppFont.CAL_SANS -> R.string.settings_font_cal_sans
+    AppFont.GOOGLE_SANS_FLEX -> R.string.settings_font_google_sans_flex
+    AppFont.SYSTEM -> R.string.settings_system_font_title
+}

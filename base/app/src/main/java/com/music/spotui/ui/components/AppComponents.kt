@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.navigation.miniPlayerAnchor
+
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 
@@ -263,8 +265,10 @@ fun MiniPlayer() {
 
     Column(
         modifier = Modifier.pressable(0.96f) { com.music.spotui.ui.navigation.PlayerSheet.show() }
-            // Where the full player rises from and sinks back to.
-            .onGloballyPositioned { com.music.spotui.ui.navigation.PlayerSheet.miniTop = it.boundsInWindow().top }
+            // Where the full player rises from and sinks back to. Forgotten when this card leaves
+            // the screen (a full-screen page, nothing playing): the player then closes off the
+            // window's own foot instead of into a bar that is no longer there.
+            .miniPlayerAnchor()
             .padding(horizontal = 8.dp)
             .clip(RoundedCornerShape(8.dp))
             // Drawn: the colour follows a crossfade frame by frame without recomposing the card.

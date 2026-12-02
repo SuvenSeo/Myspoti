@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -24,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import app.myspoti.engine.R
+import com.music.spotui.data.art.Artwork
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.navigation.PlayerSheet
@@ -150,6 +152,17 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
     }
 
     // The words follow what is heard: the song going out until half way through a crossfade.
+    // The full-screen sleeve: what the app has drawn at once, then the largest size a catalogue
+    // publishes for this recording swapped in when it comes back (Artwork). Spotify's 640 px
+    // filling a phone is an upscale; podcasts keep their own cover, no catalogue carries it.
+    val artLookup = remember(songId, title, singer, album, cover) {
+        if (episode) null else Artwork.lookup(songId.toString().takeIf { songId != 0 } ?: "", title, singer, album)
+    }
+    var sleeve by remember(artLookup, cover) { mutableStateOf(Artwork.cover(artLookup, cover)) }
+    LaunchedEffect(artLookup, cover) {
+        artLookup?.let { lookup -> Artwork.resolve(lookup, cover)?.let { sleeve = it } }
+    }
+
     val blend = com.music.spotui.ui.components.rememberSongBlend()
     val outgoing = blend?.takeIf { it.outgoingWords }
     val mixCue = com.music.spotui.ui.components.rememberMixCue()
@@ -159,7 +172,7 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
         artist = outgoing?.song?.artist ?: singer,
         trackId = com.music.spotui.ui.viewmodel.confirmedTrackIdForDisplay(np.uri, songId),
         album = album,
-        coverUrl = app.myspoti.host.android.Covers.large(cover),
+        coverUrl = sleeve,
         playing = playing,
         buffering = buffering,
         positionMs = remember(outgoing) { outgoing?.let { o -> { o.positionMs() } } ?: { SongPlayer.getCurrentPosition() } },

@@ -4,15 +4,44 @@
  * sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/theme/ArtworkPalette.kt at edc1e6f.
  * Modified for Myspoti, 2026-10.
  *
- * Changes: the scrubber, transport, volume row, round glyph discs and the bottom row. Quality
- * badges, Automix, lossless, the output/party capsule and the autoplay toggle are left out;
- * the glyphs are Material Icons Rounded; the pale player tint is read from the cover colours
- * the mesh backdrop already extracted, and the part of the palette code made of colours
- * published by a streaming service is dropped.
+ * Changes: the scrubber, the transport, the volume and the row at the foot. Quality badges,
+ * Automix, lossless, the output/party capsule and the autoplay toggle are left out; the glyphs
+ * are Material Icons Rounded; the pale player tint is read from the cover colours the mesh
+ * backdrop already extracted, and the part of the palette code made of colours published by a
+ * streaming service is dropped. 2.9.1: the glass plate and the capsule of segments are gone — the
+ * page is the sleeve and the controls lie on its own fade, so nothing is boxed at all.
  */
 package com.music.spotui.ui.immersive.player
 
 import com.music.spotui.ui.components.zoneOn
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.ColorUtils
+import app.myspoti.engine.R
+import com.music.spotui.ui.components.NowPlayingActionRow
+import com.music.spotui.ui.components.NowPlayingTransport
+import com.music.spotui.ui.components.NowPlayingVolume
+import com.music.spotui.ui.components.PlayerProgress
+import com.music.spotui.ui.components.playerClock
+import com.music.spotui.ui.components.rememberFrameClock
+import com.music.spotui.ui.look.MeshPalette
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
@@ -27,14 +56,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -54,39 +78,24 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.core.graphics.ColorUtils
-import app.myspoti.engine.R
 import com.music.spotui.di.Haptics
 import com.music.spotui.ui.immersive.Immersive
-import com.music.spotui.ui.look.MeshPalette
 import com.music.spotui.ui.look.ThinSlider
 import com.music.spotui.ui.components.RepeatIcons
-import com.music.spotui.ui.components.rememberFrameClock
 import kotlin.math.roundToInt
 
 /**
  * The colour every secondary line and glyph in the player is set in: the cover's own colour
- * lifted pale rather than a translucent white. White wherever nothing provides it. The title,
- * transport, seek and volume bars stay white on purpose.
+ * lifted pale rather than a translucent white. White wherever nothing provides it. The title and
+ * the controls stay white on purpose.
  */
 internal val LocalPlayerTint = compositionLocalOf { Color.White }
 
@@ -95,6 +104,15 @@ private const val PLAYER_TINT_MAX_SATURATION = 0.40f
 
 /** Below this a swatch is black, white or grey to the eye, whatever hue HSL assigns it. */
 private const val TINT_MIN_CHROMA = 0.08f
+
+/** The player's side margin, under the sleeve's words and controls. */
+internal val PLAYER_GUTTER = 24.dp
+
+/**
+ * How wide the player's content is ever allowed to get: a volume slider stretched across a
+ * tablet isn't a bigger player, just a coarser one.
+ */
+internal val PLAYER_MAX_WIDTH = 560.dp
 
 /**
  * The pale tint of [palette]'s first colour that is actually visible (real chroma), or white for
@@ -111,8 +129,115 @@ internal fun playerTintOf(palette: MeshPalette): Color {
     return Color(ColorUtils.HSLToColor(hsl))
 }
 
+/**
+ * The seek bar, with elapsed and remaining either side of it. The playhead is read per tick, in
+ * the bar's draw and in the two times, so a tick redraws the bar and recomposes only the times,
+ * not the player the bar sits in.
+ */
+@Composable
+internal fun PlayerScrubber(
+    state: ImmersivePlayerState,
+    onSeek: (Long) -> Unit,
+    /** h:mm:ss for an episode, m:ss for a song. */
+    format: (Long) -> String = ::playerClock,
+) {
+    val scrub = rememberPlayerScrub(state.title, state.positionMs, state.durationMs)
+    // As many ticks as the bar has pixels to move, as the Classic player's: ~5 a second on a long song.
+    val frame = rememberFrameClock(state.playing && !state.buffering, fps = 15)
+    PlayerProgress(
+        fraction = {
+            frame.value // redraw each frame
+            scrub.shown(state.positionMs(), state.durationMs)
+        },
+        // The drag's own value goes to the labels too: the clock follows the thumb, not the song.
+        positionMs = { (scrub.shown(state.positionMs(), state.durationMs) * state.durationMs).toLong() },
+        durationMs = state.durationMs,
+        playing = state.playing,
+        loading = state.buffering && !scrub.scrubbing,
+        onDrag = scrub::drag,
+        onRelease = { scrub.release { onSeek((it * (state.seekLengthMs?.invoke() ?: state.durationMs)).toLong()) } },
+        // A crossfade: the times go from the outgoing song to the new one half way, with the
+        // credits, dimmed through the switch rather than jumping at full strength.
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = state.blend?.let { 0.3f + 0.7f * it.wordsAlpha() } ?: 1f },
+        // AutoMix: the mix's stretch in the accent from the moment it is planned, beating while it plays.
+        mixZone = { state.mixCue?.zoneOn(state.durationMs, incomingShown = state.blend?.outgoingWords == false) },
+        mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
+        format = format,
+        // The clocks at this player's own size (the look's caption), not a smaller one.
+        timeSize = 12.sp,
+        timeAlpha = 0.55f,
+    )
+    com.music.spotui.ui.components.PlaybackSpeedNote(
+        LocalPlayerTint.current.copy(alpha = 0.8f),
+        com.music.spotui.ui.immersive.Immersive.Accent,
+        Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally),
+    )
+}
+
+/**
+ * Scrubber, transport, volume, the row at the foot and the extensions' buttons: the controls under
+ * the credits. Nothing is boxed here — the sleeve's own fade is the ground a control needs.
+ */
+@Composable
+internal fun PlayerControlsBlock(
+    state: ImmersivePlayerState,
+    actions: ImmersivePlayerActions,
+    volume: PlayerVolume,
+    lyricsOpen: Boolean,
+    queueOpen: Boolean,
+    showVolume: Boolean,
+    onToggleLyrics: () -> Unit,
+    onToggleQueue: () -> Unit,
+    onOpenDevices: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        PlayerScrubber(state = state, onSeek = actions.seekTo)
+        NowPlayingTransport(
+            isPlaying = state.playing,
+            isLoading = state.buffering,
+            onPrevious = actions.previous,
+            onPlayPause = actions.playPause,
+            onNext = actions.next,
+            modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
+            // The glyphs this player always had: large skips and a large bare play/pause.
+            skipSize = 64.dp,
+            playSize = 88.dp,
+        )
+        if (showVolume) {
+            NowPlayingVolume(
+                value = { volume.level.value },
+                onDrag = volume::drag,
+                onRelease = volume::release,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            )
+        }
+        val buttons = com.music.spotui.data.preferences.PlayerButtonsPref.on
+        if (buttons) NowPlayingActionRow(
+            lyricsOpen = lyricsOpen,
+            queueOpen = queueOpen,
+            onLyrics = onToggleLyrics,
+            onDevices = onOpenDevices,
+            onQueue = onToggleQueue,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).padding(horizontal = 2.dp),
+        )
+        // Buttons from extensions (player.buttons), under the player's own controls.
+        val extTrack = androidx.compose.runtime.remember(state.title, state.artist) { com.music.spotui.extensions.Extensions.currentTrack() }
+        com.music.spotui.extensions.MirrorIndicator()
+        com.music.spotui.extensions.ExtensionPlayerButtons(extTrack)
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+/*
+ * The Original player's controls (Settings > Display, Player style > Original): the scrubber with
+ * its two clocks, the transport row, the volume row and the compact row at the foot, as the
+ * Immersive look had them before 2.9 — the round glyphs and the capsule of segments included.
+ */
+
 /** m:ss. */
-internal fun formatTime(ms: Long): String {
+internal fun originalFormatTime(ms: Long): String {
     val total = (ms.coerceAtLeast(0L) / 1000L).toInt()
     return "%d:%02d".format(total / 60, total % 60)
 }
@@ -123,7 +248,7 @@ internal fun formatTime(ms: Long): String {
  * not the player the bar sits in.
  */
 @Composable
-internal fun PlayerScrubber(
+internal fun OriginalScrubber(
     state: ImmersivePlayerState,
     onSeek: (Long) -> Unit,
 ) {
@@ -142,7 +267,7 @@ internal fun PlayerScrubber(
             mixZone = { state.mixCue?.zoneOn(state.durationMs, incomingShown = state.blend?.outgoingWords == false) },
             mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
         )
-        ScrubTimes(frame, scrub, state)
+        OriginalScrubTimes(frame, scrub, state)
         com.music.spotui.ui.components.PlaybackSpeedNote(LocalPlayerTint.current.copy(alpha = 0.8f), com.music.spotui.ui.immersive.Immersive.Accent,
             Modifier.align(Alignment.CenterHorizontally).offset(y = (-4).dp))
     }
@@ -150,7 +275,7 @@ internal fun PlayerScrubber(
 
 /** The elapsed and remaining times under the seek bar, read per tick of [frame]. */
 @Composable
-private fun ScrubTimes(frame: State<Long>, scrub: PlayerScrub, state: ImmersivePlayerState) {
+private fun OriginalScrubTimes(frame: State<Long>, scrub: PlayerScrub, state: ImmersivePlayerState) {
     frame.value
     val shown = scrub.shown(state.positionMs(), state.durationMs)
     Row(
@@ -163,12 +288,12 @@ private fun ScrubTimes(frame: State<Long>, scrub: PlayerScrub, state: ImmersiveP
         val duration = state.durationMs.coerceAtLeast(0L)
         val elapsed = (shown * duration).toLong()
         Text(
-            text = formatTime(elapsed),
+            text = originalFormatTime(elapsed),
             style = Immersive.Caption,
             color = LocalPlayerTint.current.copy(alpha = 0.55f),
         )
         Text(
-            text = "-" + formatTime(duration - elapsed),
+            text = "-" + originalFormatTime(duration - elapsed),
             style = Immersive.Caption,
             color = LocalPlayerTint.current.copy(alpha = 0.55f),
         )
@@ -221,17 +346,17 @@ internal fun CircleGlyph(
 }
 
 /** The skip glyphs' touch box, beside the larger play button. */
-private val PLAYER_SKIP_TOUCH_SIZE = 64.dp
+private val ORIGINAL_SKIP_TOUCH_SIZE = 64.dp
 
 /**
  * The skip glyphs are drawn a little flatter than they are wide, so the pair reads lower and
  * longer next to the play button without losing any width.
  */
-private const val PLAYER_SKIP_HEIGHT_SCALE = 0.85f
+private const val ORIGINAL_SKIP_HEIGHT_SCALE = 0.85f
 
 /** Previous, play/pause, next: bare glyphs, no backgrounds. */
 @Composable
-internal fun TransportRow(
+internal fun OriginalTransportRow(
     isPlaying: Boolean,
     /** While the stream resolves and buffers, the play glyph would be a lie. */
     isLoading: Boolean,
@@ -247,12 +372,12 @@ internal fun TransportRow(
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TransportGlyph(
+        OriginalTransportGlyph(
             icon = Icons.Rounded.SkipPrevious,
             contentDescription = stringResource(R.string.immersive_player_previous),
             size = 64.dp,
-            touchSize = PLAYER_SKIP_TOUCH_SIZE,
-            heightScale = PLAYER_SKIP_HEIGHT_SCALE,
+            touchSize = ORIGINAL_SKIP_TOUCH_SIZE,
+            heightScale = ORIGINAL_SKIP_HEIGHT_SCALE,
             onClick = onPrevious,
         )
         // The spinner and the button hand over in a short fade, not in one frame.
@@ -263,7 +388,7 @@ internal fun TransportRow(
                 CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(38.dp))
             }
         } else {
-            TransportGlyph(
+            OriginalTransportGlyph(
                 icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 contentDescription = stringResource(if (isPlaying) R.string.immersive_player_pause else R.string.immersive_player_play),
                 size = playSize,
@@ -272,12 +397,12 @@ internal fun TransportRow(
             )
         }
         }
-        TransportGlyph(
+        OriginalTransportGlyph(
             icon = Icons.Rounded.SkipNext,
             contentDescription = stringResource(R.string.immersive_player_next),
             size = 64.dp,
-            touchSize = PLAYER_SKIP_TOUCH_SIZE,
-            heightScale = PLAYER_SKIP_HEIGHT_SCALE,
+            touchSize = ORIGINAL_SKIP_TOUCH_SIZE,
+            heightScale = ORIGINAL_SKIP_HEIGHT_SCALE,
             onClick = onNext,
         )
     }
@@ -288,7 +413,7 @@ internal fun TransportRow(
  * the icon itself shaves the corners off wide glyphs.
  */
 @Composable
-private fun TransportGlyph(
+private fun OriginalTransportGlyph(
     icon: ImageVector,
     contentDescription: String,
     size: Dp,
@@ -324,7 +449,7 @@ private fun TransportGlyph(
 
 /** The volume bar between its two speaker glyphs. */
 @Composable
-internal fun VolumeRow(volume: PlayerVolume) {
+internal fun OriginalVolumeRow(volume: PlayerVolume) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -354,26 +479,26 @@ internal fun VolumeRow(volume: PlayerVolume) {
     }
 }
 
-private val BOTTOM_ACTION_SIZE = 44.dp
+private val ORIGINAL_BOTTOM_ACTION_SIZE = 44.dp
 // Three segments (shuffle, repeat, devices) have to fit between the glyphs on a 320dp screen.
-private val PILL_SEGMENT_WIDTH = 56.dp
-private val PILL_ICON_SIZE = 24.dp
+private val ORIGINAL_PILL_SEGMENT_WIDTH = 56.dp
+private val ORIGINAL_PILL_ICON_SIZE = 24.dp
 
 /** How long the capsule takes to cross from the middle of the row to the lyrics glyph's place as the queue opens, and back. */
-private const val PILL_SLIDE_MS = com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS
+private const val ORIGINAL_PILL_SLIDE_MS = com.music.spotui.ui.immersive.motion.ImmersiveMotion.MEDIUM_MS
 
 /** How wide a capsule of [segments] comes out, dividers included. */
-private fun pillWidth(segments: Int): Dp = PILL_SEGMENT_WIDTH * segments + 1.dp * (segments - 1)
+private fun originalPillWidth(segments: Int): Dp = ORIGINAL_PILL_SEGMENT_WIDTH * segments + 1.dp * (segments - 1)
 
 /**
  * A row of controls joined into one capsule. The join is a hairline rather than a gap, which is
  * what makes several controls read as a single object.
  */
 @Composable
-private fun Pill(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+private fun OriginalPill(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(
         modifier = Modifier
-            .height(BOTTOM_ACTION_SIZE)
+            .height(ORIGINAL_BOTTOM_ACTION_SIZE)
             .clip(CircleShape)
             .background(LocalPlayerTint.current.copy(alpha = 0.12f))
             .animateContentSize(
@@ -385,7 +510,7 @@ private fun Pill(content: @Composable androidx.compose.foundation.layout.RowScop
 }
 
 @Composable
-private fun PillDivider() {
+private fun OriginalPillDivider() {
     Box(
         Modifier
             .width(1.dp)
@@ -395,17 +520,17 @@ private fun PillDivider() {
 }
 
 @Composable
-private fun PillSegment(
+private fun OriginalPillSegment(
     contentDescription: String,
     onClick: () -> Unit,
     icon: ImageVector,
     highlighted: Boolean = false,
-    width: Dp = PILL_SEGMENT_WIDTH,
+    width: Dp = ORIGINAL_PILL_SEGMENT_WIDTH,
 ) {
     Box(
         modifier = Modifier
             .width(width)
-            .height(BOTTOM_ACTION_SIZE)
+            .height(ORIGINAL_BOTTOM_ACTION_SIZE)
             .background(if (highlighted) LocalPlayerTint.current.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -424,7 +549,7 @@ private fun PillSegment(
                 animationSpec = tween(durationMillis = 200),
                 label = "pillSegmentIcon",
             ) { current ->
-                Icon(imageVector = current, contentDescription = null, tint = tint, modifier = Modifier.size(PILL_ICON_SIZE))
+                Icon(imageVector = current, contentDescription = null, tint = tint, modifier = Modifier.size(ORIGINAL_PILL_ICON_SIZE))
             }
         }
     }
@@ -432,7 +557,7 @@ private fun PillSegment(
 
 /** One of the bottom row's round glyphs (lyrics, queue); lit while its panel is up. */
 @Composable
-private fun BottomGlyph(
+private fun OriginalBottomGlyph(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
@@ -440,7 +565,7 @@ private fun BottomGlyph(
 ) {
     Box(
         modifier = Modifier
-            .size(BOTTOM_ACTION_SIZE)
+            .size(ORIGINAL_BOTTOM_ACTION_SIZE)
             .clip(CircleShape)
             .background(if (highlighted) LocalPlayerTint.current.copy(alpha = 0.20f) else Color.Transparent)
             .clickable(
@@ -469,13 +594,9 @@ private fun BottomGlyph(
  * up; with "Shuffle and repeat in the player" off it holds devices alone, as in 2.1.0 (the
  * queue panel keeps the modes). With the queue up the lyrics glyph steps aside and the capsule
  * slides over into its place, leaving the queue glyph, lit, as the way back.
- *
- * With "Show lyrics and queue buttons in the player" off both glyphs are gone and their actions
- * live in the player's menu; the capsule keeps its own setting, and with that off too the row is
- * not there at all, so nothing is left holding a gap.
  */
 @Composable
-internal fun PlayerActionRow(
+internal fun OriginalActionRow(
     lyricsOpen: Boolean,
     queueOpen: Boolean,
     shuffleEnabled: Boolean,
@@ -490,17 +611,17 @@ internal fun PlayerActionRow(
 ) {
     val modes = com.music.spotui.data.preferences.PlayerModesPref.on
     val capsule = com.music.spotui.data.preferences.PlayerCapsulePref.shown
+    // "Show lyrics and queue buttons in the player": off, the two glyphs leave this row too (the
+    // menu has the same two actions), so the setting means the same thing in both styles.
     val buttons = com.music.spotui.data.preferences.PlayerButtonsPref.on
-    if (!buttons && !capsule) return
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val widestRow = BOTTOM_ACTION_SIZE * 2 + pillWidth(if (modes) 3 else 2)
-        // Without the glyphs there is no edge to line up with: the capsule is simply centred.
+        val widestRow = ORIGINAL_BOTTOM_ACTION_SIZE * 2 + originalPillWidth(if (modes) 3 else 2)
         val edgeInset = if (buttons) ((maxWidth - widestRow) / 4).coerceAtLeast(0.dp) else 0.dp
         // 0 with the capsule centred between lyrics and queue, 1 with it moved over to where the
         // lyrics glyph sits. Read only while placing, so the slide relays out the row and recomposes nothing.
         val toStart = animateFloatAsState(
             targetValue = if (queueOpen && buttons) 1f else 0f,
-            animationSpec = tween(PILL_SLIDE_MS, easing = FastOutSlowInEasing),
+            animationSpec = tween(ORIGINAL_PILL_SLIDE_MS, easing = FastOutSlowInEasing),
             label = "playerBottomPillSlide",
         )
         Box(
@@ -514,7 +635,7 @@ internal fun PlayerActionRow(
                 exit = fadeOut(tween(120)),
                 modifier = Modifier.align(Alignment.CenterStart),
             ) {
-                BottomGlyph(
+                OriginalBottomGlyph(
                     icon = Icons.Rounded.Lyrics,
                     contentDescription = stringResource(if (lyricsOpen) R.string.immersive_player_lyrics_close else R.string.immersive_player_lyrics),
                     // Lyrics and the queue are two things to show in one place, so opening either
@@ -534,9 +655,9 @@ internal fun PlayerActionRow(
                     }
                 },
             ) {
-                Pill {
+                OriginalPill {
                     if (modes) {
-                        PillSegment(
+                        OriginalPillSegment(
                             icon = if (smartEnabled) Icons.Rounded.AutoAwesome else Icons.Rounded.Shuffle,
                             contentDescription = stringResource(
                                 when {
@@ -548,8 +669,8 @@ internal fun PlayerActionRow(
                             onClick = onToggleShuffle,
                             highlighted = shuffleEnabled,
                         )
-                        PillDivider()
-                        PillSegment(
+                        OriginalPillDivider()
+                        OriginalPillSegment(
                             icon = when (repeatMode) {
                                 ImmersiveRepeat.ONE -> Icons.Rounded.RepeatOne
                                 ImmersiveRepeat.ONCE -> RepeatIcons.once
@@ -564,20 +685,20 @@ internal fun PlayerActionRow(
                             onClick = onCycleRepeat,
                             highlighted = repeatMode != ImmersiveRepeat.OFF,
                         )
-                        PillDivider()
+                        OriginalPillDivider()
                     }
-                    PillSegment(
+                    OriginalPillSegment(
                         icon = Icons.Rounded.Devices,
                         contentDescription = stringResource(R.string.immersive_player_devices),
                         onClick = onOpenDevices,
                         highlighted = deviceActive,
                         // Devices alone fills the width of two, as in 2.1.0.
-                        width = if (modes) PILL_SEGMENT_WIDTH else pillWidth(2),
+                        width = if (modes) ORIGINAL_PILL_SEGMENT_WIDTH else originalPillWidth(2),
                     )
                 }
             }
             if (buttons) Box(Modifier.align(Alignment.CenterEnd)) {
-                BottomGlyph(
+                OriginalBottomGlyph(
                     icon = Icons.AutoMirrored.Rounded.QueueMusic,
                     contentDescription = stringResource(if (queueOpen) R.string.immersive_player_queue_close else R.string.immersive_player_queue),
                     onClick = onToggleQueue,
@@ -587,3 +708,4 @@ internal fun PlayerActionRow(
         }
     }
 }
+

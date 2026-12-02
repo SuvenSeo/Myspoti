@@ -17,6 +17,7 @@ import app.myspoti.api.Track
 import app.myspoti.api.best
 import app.myspoti.engine.R
 import app.myspoti.host.android.MyspotiRuntime
+import com.music.spotui.data.art.Artwork
 import com.music.spotui.data.entity.AlbumsModel
 import com.music.spotui.data.entity.ArtistOverviewModel
 import com.music.spotui.data.entity.ArtistTrackUi
@@ -160,7 +161,11 @@ class Api constructor(
 
     // ── Mapping ──
 
-    private fun cover(images: List<Image>) = images.best(300)?.url.orEmpty()
+    // The largest variant Spotify publishes (640 px for an album cover, 300 for some episodes),
+    // not the 300 px one the lists used to take: the song that plays is drawn full screen, and a
+    // 300 px cover blown up to a phone's width is mush. Rows decode it down to their own size, so
+    // the larger file costs no memory away from the player.
+    private fun cover(images: List<Image>) = images.best(640)?.url.orEmpty()
     private fun big(images: List<Image>) = images.best(640)?.url.orEmpty()
 
     fun songOf(t: Track): SongsModel {
@@ -198,7 +203,9 @@ class Api constructor(
             title = t.name.take(128),
             album = t.album?.name.orEmpty(),
             singer = singer,
-            coverUri = cover(t.album?.images.orEmpty()),
+            // The sleeve: 640 px is Spotify's ceiling, so a track whose larger art a catalogue
+            // published is drawn from that instead (Artwork looks one up when the song plays).
+            coverUri = Artwork.cover(Artwork.lookup(id, t.name, singer, t.album?.name.orEmpty()), cover(t.album?.images.orEmpty())),
             url = SongPlayer.buildSpotifyPlayQuery(id, t.name, singer),
             spotifyTrackId = id,
             explicit = t.explicit,

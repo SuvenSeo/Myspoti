@@ -63,6 +63,7 @@ import com.music.spotui.ui.components.titleMarquee
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.navigation.PlayerSheet
+import com.music.spotui.ui.navigation.miniPlayerAnchor
 import com.music.spotui.ui.viewmodel.PlayerViewModel
 import kotlin.math.abs
 
@@ -101,8 +102,8 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .height(MINI_HEIGHT)
-            // Where the Classic sheet rises from; kept up to date for the pages that read it.
-            .onGloballyPositioned { PlayerSheet.miniTop = it.boundsInWindow().top }
+            // Where the full player rises from and sinks back to; cleared with this capsule.
+            .miniPlayerAnchor()
             .miniPlayerGestures()
             .immersiveGlassSurface(shape, interactionSource = capsuleSource)
             .clip(shape)

@@ -4,6 +4,7 @@ import com.music.spotui.data.preferences.TransitionPref.Mode as TransitionMode
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.AppMuted
+import com.music.spotui.ui.theme.nameRes
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -436,6 +438,7 @@ fun SettingsScreen(navController: NavController) {
                 checked = com.music.spotui.data.preferences.PlayerButtonsPref.on,
                 onChecked = { com.music.spotui.data.preferences.PlayerButtonsPref.set(ctx, it) },
             )
+            PlayerStyleRow()
             OptionRow(
                 label = stringResource(R.string.settings_solid_nav_title),
                 detail = stringResource(R.string.settings_solid_nav_detail),
@@ -462,12 +465,7 @@ fun SettingsScreen(navController: NavController) {
                 onChecked = { com.music.spotui.data.preferences.DynamicColorPref.set(ctx, it) },
             )
             if (!com.music.spotui.data.preferences.DynamicColorPref.active) AccentRow(com.music.spotui.data.preferences.Look.CLASSIC)
-            OptionRow(
-                label = stringResource(R.string.settings_system_font_title),
-                detail = stringResource(R.string.settings_system_font_detail),
-                checked = com.music.spotui.data.preferences.AppFontPref.system,
-                onChecked = { com.music.spotui.data.preferences.AppFontPref.set(ctx, it) },
-            )
+            FontRow()
             LookRow()
             OrientationRow()
             LanguageRow()
@@ -641,6 +639,56 @@ private fun AccentRow(look: com.music.spotui.data.preferences.Look) {
                         .then(if (selected) Modifier.border(3.dp, AppText, CircleShape) else Modifier)
                         .clickable { com.music.spotui.data.api.SupportReminder.setAccent(ctx, look, a) },
                 )
+            }
+        }
+    }
+}
+
+/**
+ * "App font" (both looks): the typeface the whole app is drawn in. The sheet shows every choice
+ * in itself, name and a sample line, with the one in use marked; a tap applies it at once, with
+ * no restart (see ui/theme/Fonts.kt).
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun FontRow() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val current = com.music.spotui.data.preferences.AppFontPref.current(com.music.spotui.data.preferences.LookPref.look)
+    var picking by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clickable { picking = true }.padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Text(stringResource(R.string.settings_font_title), color = AppText, fontSize = 16.sp)
+        Text(stringResource(current.nameRes), color = AppMuted, fontSize = 12.sp)
+    }
+    if (picking) androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = { picking = false },
+        containerColor = tone(0xFF282828),
+    ) {
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            item {
+                Text(stringResource(R.string.settings_font_title), color = AppText, fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                Text(stringResource(R.string.settings_font_footer), color = AppMuted, fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp))
+            }
+            items(com.music.spotui.data.preferences.AppFont.entries.size) { i ->
+                val font = com.music.spotui.data.preferences.AppFont.entries[i]
+                val selected = font == current
+                val family = com.music.spotui.ui.theme.families(font).text
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable {
+                        picking = false
+                        if (!selected) com.music.spotui.data.preferences.AppFontPref.set(ctx, font)
+                    }.padding(horizontal = 20.dp, vertical = 8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(font.nameRes), color = if (selected) com.music.spotui.ui.theme.AppAccent else AppText,
+                            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = family)
+                        Text(stringResource(R.string.settings_font_sample), color = AppMuted, fontSize = 13.sp,
+                            fontFamily = family, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (selected) Icon(Icons.Default.Check, null, tint = com.music.spotui.ui.theme.AppAccent)
+                }
             }
         }
     }
@@ -838,6 +886,36 @@ private fun AutoMixCacheRow() {
                 }
             },
         ) { Text(stringResource(R.string.settings_automix_cache_clear), color = com.music.spotui.ui.theme.AppAccent) }
+    }
+}
+
+/**
+ * "Player style": the player as it was (Original) or the sleeve as the page (Full bleed). The
+ * player reads it as state, so the open player is redrawn the moment a chip is tapped.
+ */
+@Composable
+private fun PlayerStyleRow() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val style = com.music.spotui.data.preferences.PlayerStylePref.style
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Text(stringResource(R.string.settings_player_style_title), color = AppText, fontSize = 16.sp)
+        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+            for ((value, label) in listOf(
+                com.music.spotui.data.preferences.PlayerStyle.ORIGINAL to R.string.settings_player_style_original,
+                com.music.spotui.data.preferences.PlayerStyle.FULL_BLEED to R.string.settings_player_style_full_bleed,
+            )) {
+                val selected = style == value
+                Text(
+                    stringResource(label),
+                    color = if (selected) Color.Black else AppText, fontSize = 14.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(50))
+                        .background(if (selected) com.music.spotui.ui.theme.AppAccent else tone(0xFF2A2A2A))
+                        .clickable { com.music.spotui.data.preferences.PlayerStylePref.set(ctx, value) }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        }
+        Text(stringResource(R.string.settings_player_style_detail), color = AppMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The player's style (Settings > Display): the player as it was, or the sleeve as the page. -->
+<resources>
+    <string name="settings_player_style_title">Player style</string>
+    <string name="settings_player_style_original">Original</string>
+    <string name="settings_player_style_full_bleed">Full bleed</string>
+    <string name="settings_player_style_detail">Full bleed gives the whole screen to the cover. Original is the player as it was before.</string>
+</resources>

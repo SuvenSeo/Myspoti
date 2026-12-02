@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -168,6 +169,8 @@ internal fun LazyListScope.immersiveBlock(key: String, content: @Composable () -
 /**
  * One row of a group: an optional [icon], the [title] with a [detail] line, a [value] at the end
  * and a chevron when it opens something. [trailing] replaces the value and the chevron.
+ * [titleStyle] and [detailStyle] replace the row's own text styles, for a row that shows a font in
+ * itself (Settings > Display > App font).
  */
 @Composable
 internal fun ImmersiveGroupRow(
@@ -182,6 +185,8 @@ internal fun ImmersiveGroupRow(
     detailColor: Color = Immersive.TextSecondary,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    titleStyle: TextStyle? = null,
+    detailStyle: TextStyle? = null,
 ) {
     val tint = if (destructive) Immersive.Destructive else Immersive.Text
     Row(
@@ -197,9 +202,13 @@ internal fun ImmersiveGroupRow(
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = Immersive.Body.copy(color = tint), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = titleStyle ?: Immersive.Body, color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!detail.isNullOrBlank()) {
-                Text(detail, style = Immersive.Caption.copy(color = detailColor), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (detailStyle != null) {
+                    Text(detail, style = detailStyle, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                } else {
+                    Text(detail, style = Immersive.Caption.copy(color = detailColor), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         if (trailing != null) {

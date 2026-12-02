@@ -68,12 +68,12 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     val scope = rememberCoroutineScope()
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     var heightPx by remember { mutableIntStateOf(0) }
-    // How far down the sheet is (px): 0 open, [restPx] away when it is down.
+    // How far down the sheet is (px): 0 open, the rest place away when it is down.
     val offset = remember { Animatable(0f) }
-    // Where the sheet comes to rest on its way down: the mini player's top edge, which the capsule
-    // publishes (PlayerSheet.miniTop), so the player grows out of the bar it replaces, as iOS's
-    // does. The foot of the window when that edge is not known (no capsule on screen).
-    fun restPx(): Float = PlayerSheet.miniTop.takeIf { it > 0f && it < heightPx } ?: heightPx.toFloat()
+    // Where the sheet comes to rest: the mini player's top edge, recorded once as the player
+    // opens (PlayerSheet.restPx), so it grows out of the bar it replaces and returns to that same
+    // place — even if the bar moves or goes away while the player is up.
+    fun restPx(): Float = PlayerSheet.restPx.takeIf { it > 0f } ?: heightPx.toFloat()
     var shown by remember { mutableStateOf(false) }
     // Invisible until it has been put under the capsule: no frame of it at rest before the rise.
     var primed by remember { mutableStateOf(false) }
@@ -89,6 +89,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
             if (!wasShown) {
                 settled.value = false
                 snapshotFlow { heightPx }.first { it > 0 }
+                PlayerSheet.restPx = PlayerSheet.miniTop.takeIf { it > 0f && it < heightPx } ?: heightPx.toFloat()
                 offset.snapTo(restPx())
                 primed = true
             }
@@ -99,8 +100,11 @@ fun ImmersivePlayerOverlay(navController: NavController) {
             val velocity = closeVelocity.coerceAtLeast(0f)
             closeVelocity = 0f
             offset.animateTo(restPx(), slideSpec(reduce), initialVelocity = velocity)
+            // A closed sheet is exactly closed, whatever a finger or a cancelled animation left.
+            offset.snapTo(restPx())
             shown = false
             primed = false
+            held = Float.NaN
         }
     }
     if (!shown) return
@@ -158,7 +162,10 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                     clip = true
                     shape = PlayerCardShape
                 }
-                alpha = if (primed) 1f else 0f
+                // Gone by the time it reaches the bar: the last quarter of the slide dissolves
+                // into the page and the capsule, instead of a strip of sleeve being cut off there.
+                val rest = restPx().coerceAtLeast(1f)
+                alpha = if (!primed) 0f else (1f - (y / rest - 0.75f) / 0.25f).coerceIn(0f, 1f)
             }
             // Nothing under the player may take a touch the player leaves alone.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},

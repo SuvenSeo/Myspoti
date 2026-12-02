@@ -2,33 +2,22 @@ package com.music.spotui.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import app.myspoti.engine.R
+import com.music.spotui.data.preferences.AppFont
+import com.music.spotui.data.preferences.AppFontPref
+import com.music.spotui.data.preferences.Look
 
 /**
- * UI typeface: Manrope (SIL Open Font License 1.1, licenses/Manrope-OFL.txt), a free
- * geometric sans close to the official app's look. One variable font file, each weight
- * picked through its "wght" axis (200 to 800: the heaviest cut asks for 900 and gets 800).
- * It has Latin, Cyrillic and Greek glyphs. The Figtree it replaced had no Cyrillic, so Android
- * drew those letters with the system font and a Russian or Ukrainian interface jumped between
- * two typefaces (issue #62).
+ * The Classic look's typeface: whatever Settings > Display > App font holds, Manrope
+ * (SIL Open Font License 1.1, licenses/Manrope-OFL.txt) by default ([families] builds every
+ * choice). Manrope is a free geometric sans close to the official app's look, with Latin,
+ * Cyrillic and Greek glyphs: the Figtree it replaced had no Cyrillic, so Android drew those
+ * letters with the system font and a Russian or Ukrainian interface jumped between two
+ * typefaces (issue #62).
  */
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-private fun sans(weight: Int) = Font(
-    R.font.app_sans,
-    weight = FontWeight(weight),
-    variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(
-        androidx.compose.ui.text.font.FontVariation.weight(weight),
-    ),
-)
-
-private val ownSans = FontFamily(sans(400), sans(500), sans(600), sans(700), sans(800), sans(900))
-
-/** The app's font: Manrope, or the phone's system font when chosen in the settings (AppFontPref). */
-val AppSans: FontFamily get() = if (com.music.spotui.data.preferences.AppFontPref.system) FontFamily.Default else ownSans
+val AppSans: FontFamily get() = families(AppFontPref.current(Look.CLASSIC)).text
 
 // Kept as an alias so existing references (Theme.kt etc.) don't break.
 val Montserrat: FontFamily get() = AppSans
@@ -48,7 +37,13 @@ private fun typography(family: FontFamily): Typography {
     )
 }
 
-private val ownTypography by lazy { typography(ownSans) }
-private val systemTypography by lazy { typography(FontFamily.Default) }
+// The scale of the font in use, made once: a screen at rest never rebuilds it, and reading the
+// font reads the setting, so a screen drawn with the scale redraws when the choice changes.
+private class CachedScale(val font: AppFont, val value: Typography)
+@Volatile private var scale: CachedScale? = null
 
-val Typography: Typography get() = if (com.music.spotui.data.preferences.AppFontPref.system) systemTypography else ownTypography
+val Typography: Typography get() {
+    val font = AppFontPref.current(Look.CLASSIC)
+    scale?.takeIf { it.font == font }?.let { return it.value }
+    return typography(families(font).text).also { scale = CachedScale(font, it) }
+}

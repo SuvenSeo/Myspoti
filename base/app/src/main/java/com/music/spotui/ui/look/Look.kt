@@ -6,10 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import app.myspoti.engine.R
 import com.music.spotui.data.preferences.Look
 import com.music.spotui.data.preferences.LookPref
 
@@ -23,31 +20,16 @@ fun ProvideLook(content: @Composable () -> Unit) {
 }
 
 /**
- * The Immersive look's typeface: Inter (SIL Open Font License 1.1, licenses/Inter-OFL.txt), the
- * free face closest to the system one of the player it follows, cut down to Latin. One variable
- * file with a weight axis and an optical-size axis: text sizes use its "Text" cut (opsz 14),
- * titles from 20sp up its "Display" cut (opsz 32), tighter and finer, as that face does.
+ * Body text, captions, buttons: the font picked in Settings > Display > App font, Inter by
+ * default. Its "Text" cut (opsz 14) at these sizes, its "Display" cut for titles
+ * ([ImmersiveDisplay]), as that face does. See ui/theme/Fonts.kt for every choice.
  */
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-private fun inter(weight: Int, opticalSize: Float) = Font(
-    R.font.inter,
-    weight = FontWeight(weight),
-    variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(
-        androidx.compose.ui.text.font.FontVariation.weight(weight),
-        androidx.compose.ui.text.font.FontVariation.Setting("opsz", opticalSize),
-    ),
-)
+val ImmersiveSans: FontFamily
+    get() = com.music.spotui.ui.theme.families(com.music.spotui.data.preferences.AppFontPref.current(Look.IMMERSIVE)).text
 
-private val weights = listOf(400, 500, 600, 700, 800)
-
-private val interText = FontFamily(weights.map { inter(it, 14f) })
-private val interDisplay = FontFamily(weights.map { inter(it, 32f) })
-
-/** Body text, captions, buttons (the phone's system font when chosen in the settings: AppFontPref). */
-val ImmersiveSans: FontFamily get() = if (com.music.spotui.data.preferences.AppFontPref.system) FontFamily.Default else interText
-
-/** Titles, the player's title and the lyrics (20sp and up); the system font as [ImmersiveSans]. */
-val ImmersiveDisplay: FontFamily get() = if (com.music.spotui.data.preferences.AppFontPref.system) FontFamily.Default else interDisplay
+/** Titles, the player's title and the lyrics (20sp and up). */
+val ImmersiveDisplay: FontFamily
+    get() = com.music.spotui.ui.theme.families(com.music.spotui.data.preferences.AppFontPref.current(Look.IMMERSIVE)).display
 
 /**
  * The phone's "Remove animations" setting, read once at the root (see App) for both looks.

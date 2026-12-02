@@ -768,6 +768,14 @@
     <string name="settings_dynamic_color_title">Dynamic colors (Material You)</string>
     <string name="settings_dynamic_color_detail">The Classic look\'s accent comes from your wallpaper. The Immersive look keeps the colors of the playing cover.</string>
     <string name="settings_system_font_title">System font</string>
+    <string name="settings_font_title">App font</string>
+    <string name="settings_font_detail">The typeface both looks are drawn in.</string>
+    <string name="settings_font_manrope">Manrope</string>
+    <string name="settings_font_inter">Inter</string>
+    <string name="settings_font_cal_sans">Cal Sans</string>
+    <string name="settings_font_google_sans_flex">Google Sans Flex</string>
+    <string name="settings_font_sample">The quick brown fox jumps over the lazy dog</string>
+    <string name="settings_font_footer">Cal Sans, Google Sans Flex and Inter have Latin letters only: Cyrillic and Greek text falls back to your phone\'s font. Manrope has all three.</string>
     <string name="settings_system_font_detail">Shows the app\'s text in your phone\'s font instead of Myspoti\'s own</string>
     <string name="settings_download_lyrics_title">Download lyrics with songs</string>
     <string name="settings_download_lyrics_detail">A downloaded song keeps its lyrics, shown without a connection</string>

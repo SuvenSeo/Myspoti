@@ -107,12 +107,38 @@ The frosted bars of the Immersive look (Gradle dependency `dev.chrisbanes.haze:h
 used as a library (unmodified) for dragging the rows of the Immersive queue. Licence text in
 `base/licenses/Apache-2.0.txt`.
 
+## Manrope — SIL Open Font License 1.1
+https://github.com/googlefonts/manrope
+
+The app's default typeface (`base/app/src/main/res/font/app_sans.ttf`), Copyright 2018 The
+Manrope Project Authors. Latin, Cyrillic and Greek, weight axis 200-800. Licence text in
+`base/licenses/Manrope-OFL.txt`.
+
 ## Inter — SIL Open Font License 1.1
 https://github.com/rsms/inter
 
-The Immersive look's typeface (`base/app/src/main/res/font/inter.ttf`), Copyright 2020 The Inter
-Project Authors. Cut down to Latin with its weight axis only. Licence text in
-`base/licenses/Inter-OFL.txt`.
+The Immersive look's default typeface and one of the fonts in Settings > Display > App font
+(`base/app/src/main/res/font/inter.ttf`), Copyright 2020 The Inter Project Authors. Cut down to
+Latin, with its weight and optical-size axes. Licence text in `base/licenses/Inter-OFL.txt`.
+
+## Cal Sans — SIL Open Font License 1.1
+https://github.com/calcom/sans
+
+One of the fonts in Settings > Display > App font (`base/app/src/main/res/font/cal_sans.ttf`),
+Copyright 2021 The Cal Sans Project Authors, taken from the Google Fonts release in that repository
+(`fonts/calsans-google-fonts/variable/CalSans[GEOM,SHRP,YTAS,opsz,wght].ttf`). Cut down to Latin,
+weights 400-700, with its novelty axes (GEOM, SHRP, YTAS) and its optical size fixed at their
+defaults. Licence text in `base/licenses/CalSans-OFL.txt`.
+
+## Google Sans Flex — SIL Open Font License 1.1
+https://github.com/googlefonts/googlesans-flex
+
+One of the fonts in Settings > Display > App font
+(`base/app/src/main/res/font/google_sans_flex.ttf`), Copyright 2015 The Google Sans Flex Authors.
+The build is the Google Fonts release in `google/fonts` under `ofl/googlesansflex`
+(`GoogleSansFlex[ROND,opsz,slnt,wdth,wght].ttf`), cut down to Latin, weights 400-800, with its
+ROND, slnt, wdth and optical-size axes fixed at their defaults. Licence text in
+`base/licenses/GoogleSansFlex-OFL.txt`.
 
 ## Chromium `cast_channel.proto` — BSD-3-Clause
 https://chromium.googlesource.com/chromium/src/+/main/components/cast_channel/proto/cast_channel.proto

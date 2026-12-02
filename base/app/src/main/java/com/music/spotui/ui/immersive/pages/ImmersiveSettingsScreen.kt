@@ -4,8 +4,10 @@ import com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog
 import com.music.spotui.data.preferences.TransitionPref.Mode as TransitionMode
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,6 +38,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,7 +64,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
@@ -77,10 +83,12 @@ import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.screens.installedRoute
 import com.music.spotui.ui.screens.shareDiagnosticReport
 import com.music.spotui.ui.screens.SourcesSetupBlock
+import com.music.spotui.ui.theme.families
+import com.music.spotui.ui.theme.nameRes
 import kotlinx.coroutines.launch
 
 /** Where the Immersive Settings are: the list of categories, one category, or a choice inside it. */
-private enum class SettingsPage { Root, Playback, Sources, Lyrics, StreamingWifi, StreamingCell, Crossfade, Downloads, DownloadQuality, Storage, Data, Display, Look, Rotation, Language, LyricsLanguage, App, Accounts }
+private enum class SettingsPage { Root, Playback, Sources, Lyrics, StreamingWifi, StreamingCell, Crossfade, Downloads, DownloadQuality, Storage, Data, Display, Look, Font, Rotation, Language, LyricsLanguage, App, Accounts }
 
 private val StreamingChoices = listOf(
     Triple(StreamingQuality.AUTO, R.string.quality_streaming_auto, R.string.quality_streaming_auto_detail),
@@ -151,6 +159,7 @@ fun ImmersiveSettingsScreen(navController: NavController) {
             SettingsPage.Data -> DataPage(back)
             SettingsPage.Display -> DisplayPage(open, back)
             SettingsPage.Look -> LookPage(back)
+            SettingsPage.Font -> FontPage(back)
             SettingsPage.Rotation -> RotationPage(back)
             SettingsPage.Language -> LanguagePage(back)
             SettingsPage.LyricsLanguage -> LyricsLanguagePage(back)
@@ -911,8 +920,11 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     onChecked = { com.music.spotui.data.preferences.DynamicColorPref.set(ctx, it) }, detail = stringResource(R.string.settings_dynamic_color_detail))
             }
             row {
-                ImmersiveSwitchRow(stringResource(R.string.settings_system_font_title), checked = com.music.spotui.data.preferences.AppFontPref.system,
-                    onChecked = { com.music.spotui.data.preferences.AppFontPref.set(ctx, it) }, detail = stringResource(R.string.settings_system_font_detail))
+                ImmersiveGroupRow(
+                    stringResource(R.string.settings_font_title),
+                    value = stringResource(com.music.spotui.data.preferences.AppFontPref.current(look).nameRes),
+                    chevron = true, onClick = { open(SettingsPage.Font) },
+                )
             }
         }
         immersiveGroup("display") {
@@ -978,6 +990,7 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                 ImmersiveSwitchRow(stringResource(R.string.settings_player_buttons_title), checked = com.music.spotui.data.preferences.PlayerButtonsPref.on,
                     onChecked = { com.music.spotui.data.preferences.PlayerButtonsPref.set(ctx, it) }, detail = stringResource(R.string.settings_player_buttons_detail))
             }
+            row { PlayerStyleRow() }
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
                 row {
                     ImmersiveSwitchRow(stringResource(R.string.settings_player_capsule_title), checked = com.music.spotui.data.preferences.PlayerCapsulePref.on,
@@ -1100,6 +1113,39 @@ private fun AccentRow(look: com.music.spotui.data.preferences.Look) {
                         .then(if (selected) Modifier.border(3.dp, Immersive.Text, CircleShape) else Modifier)
                         .clickable { com.music.spotui.data.api.SupportReminder.setAccent(ctx, look, a) },
                 )
+            }
+        }
+    }
+}
+
+/**
+ * "App font" (both looks): each choice is drawn in itself, name and a sample line, with the one in
+ * use ticked. A tap applies it at once, with no restart (see ui/theme/Fonts.kt).
+ */
+@Composable
+private fun FontPage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    val current = com.music.spotui.data.preferences.AppFontPref.current(com.music.spotui.data.preferences.LookPref.look)
+    val reduce = rememberReduceMotion()
+    ImmersivePage(title = stringResource(R.string.settings_font_title), onBack = back) {
+        immersiveGroup("fonts", footerRes = R.string.settings_font_footer) {
+            com.music.spotui.data.preferences.AppFont.entries.forEach { font ->
+                val family = families(font).text
+                row {
+                    val tick by animateColorAsState(
+                        if (font == current) Immersive.Accent else Color.Transparent,
+                        animationSpec = if (reduce) snap() else com.music.spotui.ui.immersive.motion.ImmersiveMotion.placementSpring(),
+                        label = "font check",
+                    )
+                    ImmersiveGroupRow(
+                        title = stringResource(font.nameRes),
+                        detail = stringResource(R.string.settings_font_sample),
+                        onClick = { com.music.spotui.data.preferences.AppFontPref.set(ctx, font) },
+                        titleStyle = Immersive.Body.copy(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
+                        detailStyle = Immersive.Caption.copy(fontFamily = family),
+                        trailing = { Icon(Icons.Rounded.Check, null, tint = tick, modifier = Modifier.size(22.dp)) },
+                    )
+                }
             }
         }
     }
@@ -1267,5 +1313,59 @@ private fun AccountsPage(back: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------- Player style
+
+/**
+ * "Player style": the player as it was (Original) or the sleeve as the page (Full bleed), in the
+ * look's own segmented row. The player reads it as state, so it is redrawn the moment a step is
+ * tapped.
+ */
+@Composable
+private fun PlayerStyleRow() {
+    val ctx = LocalContext.current
+    val style = com.music.spotui.data.preferences.PlayerStylePref.style
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(stringResource(R.string.settings_player_style_title), style = Immersive.Body)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Immersive.Separator),
+        ) {
+            for ((step, label) in listOf(
+                com.music.spotui.data.preferences.PlayerStyle.ORIGINAL to R.string.settings_player_style_original,
+                com.music.spotui.data.preferences.PlayerStyle.FULL_BLEED to R.string.settings_player_style_full_bleed,
+            )) {
+                val selected = style == step
+                val name = stringResource(label)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (selected) Immersive.Text.copy(alpha = 0.16f) else Color.Transparent)
+                        .clickable { com.music.spotui.data.preferences.PlayerStylePref.set(ctx, step) }
+                        .heightIn(min = 40.dp),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    Text(
+                        name,
+                        style = Immersive.Subhead.copy(
+                            color = if (selected) Immersive.Text else Immersive.TextSecondary,
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Text(
+            stringResource(R.string.settings_player_style_detail),
+            style = Immersive.Caption.copy(color = Immersive.TextTertiary),
+            modifier = Modifier.padding(top = 8.dp),
+        )
     }
 }
