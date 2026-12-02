@@ -86,7 +86,7 @@ fun LoginHelpDialog(onClose: () -> Unit) {
                 var native by remember {
                     mutableStateOf(
                         ctx.getSharedPreferences("settings_prefs", android.content.Context.MODE_PRIVATE)
-                            .getBoolean("login_native_ua", false),
+                            .getBoolean("login_native_ua", true),
                     )
                 }
                 Spacer(Modifier.height(14.dp))

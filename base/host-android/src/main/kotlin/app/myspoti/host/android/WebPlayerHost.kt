@@ -127,7 +127,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
      * browser it has never seen is a better bet than the same desktop string every install uses.
      */
     private fun loginUsesNativeIdentity(): Boolean =
-        context.getSharedPreferences("settings_prefs", Context.MODE_PRIVATE).getBoolean("login_native_ua", false)
+        context.getSharedPreferences("settings_prefs", Context.MODE_PRIVATE).getBoolean("login_native_ua", true)
     val userAgent: String get() = fingerprint.userAgent
 
     init {
