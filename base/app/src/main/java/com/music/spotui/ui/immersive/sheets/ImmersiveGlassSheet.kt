@@ -35,8 +35,15 @@ import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
  * A bottom sheet on the look's glass: [ImmersiveSheetShape] drawn with the shared
  * `immersiveGlassSurface`, so it takes whatever the glass looks like (Liquid Glass, the frost, or
  * the fallback below Android 12), with the grab handle on it. The sheet opens and settles on
- * Material's own spring-anchored drag. The content brings its own rows and insets (the Classic
- * sheets' contents work unchanged on it).
+ * Material's own spring-anchored drag. The content brings its own rows, its own scrolling and its
+ * insets (the Classic sheets' contents work unchanged on it).
+ *
+ * The sheet never scrolls the content itself: almost every content here already scrolls (a
+ * `verticalScroll` column, a list), and two scrollers nested in the same direction is not a layout
+ * Compose can measure — it throws "Vertically scrollable component was measured with an infinity
+ * maximum height constraints" and takes the app down with it. Only the song sheets, whose rows are
+ * plain and come with no scroll of their own, take the sheet's scroll ([ImmersiveSheetOnGlass]
+ * with `scrollable = true`); this one keeps that out of reach.
  *
  * The material is the whole ground: a sheet is never painted with a colour of its own, so the page
  * behind it reads through and it is the same object as the tab bar and the mini player.
@@ -48,7 +55,7 @@ fun ImmersiveGlassSheet(
     sheetState: SheetState = rememberModalBottomSheetState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    ImmersiveSheetOnGlass(onDismiss = onDismiss, sheetState = sheetState, content = content)
+    ImmersiveSheetOnGlass(onDismiss = onDismiss, sheetState = sheetState, scrollable = false, content = content)
 }
 
 /**

@@ -82,7 +82,11 @@ object MessageStore {
         }
         // Read off the main thread: the screens show the inbox as it lands.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            // The account is read first (a few seconds offline at most), so the inbox on screen is its own.
+            // This account's file is claimed first, from what is on disk: waiting for the account
+            // id before it left the inbox empty - and the bell's badge at zero - for up to eight
+            // seconds on a cold start, which the screens drew as "No messages yet".
+            runCatching { claimLocked() }
+            // The account is read next (a few seconds offline at most), so the inbox on screen is its own.
             runCatching { com.music.spotui.data.api.ProfileCache.awaitId(ctx, 8_000) }
             runCatching { claimLocked() }
             runCatching { backfill(ctx) }
