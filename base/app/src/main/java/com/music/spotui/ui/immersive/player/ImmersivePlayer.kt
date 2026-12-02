@@ -374,6 +374,16 @@ private fun AppleMusicPlayer(
                 // 73 % of the screen's width tall, as the capture measures it (295 pt of 402):
                 // a square-ish crop that runs under both bars and leaves the foot to the words.
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    // The sheet's own grabber: 60 x 4 pt, centred, 69 pt down - below the status bar,
+                    // over the sleeve, tinted by the picture under it rather than white.
+                    Box(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 69.dp)
+                            .size(width = 60.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.30f)),
+                    )
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -458,16 +468,28 @@ private fun AppleMusicPlayer(
                                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.openArtist() },
                             )
                         }
-                        if (!state.adPlaying) StarAction(liked = state.liked, onClick = actions.toggleLike, size = 26.dp)
-                        Spacer(Modifier.width(14.dp))
-                        if (navController != null && state.song != null) Icon(
-                            imageVector = Icons.Rounded.MoreHoriz,
-                            contentDescription = stringResource(R.string.immersive_player_more),
-                            tint = Color.White,
-                            modifier = Modifier
-                                .size(30.dp)
+                        if (!state.adPlaying) Box(
+                            Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            StarAction(liked = state.liked, onClick = actions.toggleLike, size = 22.dp)
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        if (navController != null && state.song != null) Box(
+                            Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.08f))
                                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showMenu = true },
-                        )
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreHoriz,
+                                contentDescription = stringResource(R.string.immersive_player_more),
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     PlayerScrubber(state = state, onSeek = actions.seekTo)

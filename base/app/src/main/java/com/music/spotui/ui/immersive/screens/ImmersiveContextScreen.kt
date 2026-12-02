@@ -114,6 +114,7 @@ import com.music.spotui.ui.immersive.components.ImmersiveButton
 import com.music.spotui.ui.components.GlyphSwap
 import com.music.spotui.ui.immersive.components.ImmersiveCircleButton
 import com.music.spotui.ui.immersive.components.ImmersiveCover
+import com.music.spotui.ui.immersive.motion.immersiveCoverFlight
 import com.music.spotui.ui.immersive.components.ImmersiveExplicitBadge
 import com.music.spotui.ui.immersive.components.ImmersiveListRow
 import com.music.spotui.ui.immersive.components.ImmersiveMessageState
@@ -950,7 +951,15 @@ internal fun AppleContextHeader(
         ) {
             if (isLiked) LikedSleeve(Modifier.matchParentSize(), AppleSleeveShape)
             // No hairline: the art is meant to meet the wash at its edge, not be framed by it.
-            else ImmersiveCover(p.coverUri, Modifier.matchParentSize(), AppleSleeveShape, border = false)
+            // The sleeve a card was tapped on lands here: the same key the card carried.
+            else ImmersiveCover(
+                p.coverUri,
+                Modifier.matchParentSize().immersiveCoverFlight(
+                    com.music.spotui.ui.immersive.motion.ImmersiveCoverFlight.key(p.uri),
+                ),
+                AppleSleeveShape,
+                border = false,
+            )
         }
         Spacer(Modifier.height(18.dp))
         Text(

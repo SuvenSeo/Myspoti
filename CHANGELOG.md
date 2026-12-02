@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 2.9.9
+
+- 📸 **The artwork you tap grows into the page**: tapping an album, a playlist, Liked Songs or an artist anywhere in the Immersive look carries that cover into the destination's header on a spring — about half way in 190 ms, the header's full width by 420 ms, settled by 480 ms — with the page's own content fading in underneath instead of the page sliding in over it.
+- 🧪 **A screenshot harness in the repo** (`tools/screenshots.sh`): eight Immersive screens drawn on the computer with no phone, plus `tools/screenshot-metrics.py`, which measures a render — where the artwork starts and ends, whether it reaches the edges, where the play control sits. Every screen in this release was checked this way before it shipped.
+- ♿ A tap carries nothing and the page transition is a plain one when "Remove animations" is on.
+
 ## 2.9.8
 
 - 🍏 **The Full bleed player rebuilt from a pixel measurement of the real screen**, not from an impression: the sleeve sharp to the very top edge with no card and no corner, its foot progressively dissolving into a blurred copy of itself that becomes the page; title 20 sp semibold and artist 20 sp at 58% white at 33 pt from the edge with the star and the ⋯ beside them; a 7 pt scrubber with 11 pt times; three bare transport glyphs 107 pt apart, the play glyph 1.77× the skips; a 10 pt volume line; three bare glyphs at the foot and the output device named under them.

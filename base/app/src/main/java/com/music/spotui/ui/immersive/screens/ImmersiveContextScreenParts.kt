@@ -102,6 +102,7 @@ import com.music.spotui.ui.components.DownloadBadge
 import com.music.spotui.ui.components.GlyphSwap
 import com.music.spotui.ui.components.secondaryClick
 import com.music.spotui.ui.immersive.components.ImmersiveCover
+import com.music.spotui.ui.immersive.motion.immersiveCoverFlight
 import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
 import com.music.spotui.ui.immersive.components.ImmersiveSongTitle
 import com.music.spotui.ui.immersive.components.immersiveClickable
@@ -263,6 +264,8 @@ internal fun ImmersiveRowDivider(inset: Dp) {
 @Composable
 internal fun AlbumBackdrop(
     coverUrl: String?,
+    /** The page's own uri: the key a card's artwork was tapped with, for the flight into this page. */
+    uri: String = "",
     tint: Color,
     isLiked: Boolean,
     artHeight: Dp,
@@ -297,7 +300,10 @@ internal fun AlbumBackdrop(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     transition = CrossFade,
-                    modifier = Modifier.matchParentSize(),
+                    // The sleeve a card was tapped on lands here, on the page this app always had.
+                    modifier = Modifier.matchParentSize().immersiveCoverFlight(
+                        com.music.spotui.ui.immersive.motion.ImmersiveCoverFlight.key(uri),
+                    ),
                 )
             }
             // Dark over the status bar for the bar's controls, clear across the art, then the page

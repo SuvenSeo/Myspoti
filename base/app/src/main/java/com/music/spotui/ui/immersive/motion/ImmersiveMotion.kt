@@ -157,7 +157,7 @@ object ImmersiveMotion {
          * layout, on the `ImmersiveCover` sleeve) before they can join this set. Until then their
          * cards are tagged but no page takes them, and a tap keeps the push it always had.
          */
-        private val coverRoutes = setOf(Routes.Artist.route)
+        private val coverRoutes = setOf(Routes.Artist.route, Routes.Album.route, Routes.Playlist.route, Routes.Liked.route)
 
         private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
             initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes

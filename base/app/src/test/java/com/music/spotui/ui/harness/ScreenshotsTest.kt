@@ -322,7 +322,7 @@ class ScreenshotsTest {
         ) {
             val art = if (apple) appleSleeve(maxWidth, maxHeight) else albumSleeve(maxWidth, maxHeight)
             if (apple) ApplePageWash(page.coverUri, isLiked = false, tint = tint, modifier = Modifier.matchParentSize())
-            else AlbumBackdrop(page.coverUri, tint, isLiked = false, artHeight = art, listState = listState, Modifier.matchParentSize())
+            else AlbumBackdrop(coverUrl = page.coverUri, tint = tint, isLiked = false, artHeight = art, listState = listState, modifier = Modifier.matchParentSize())
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = Immersive.BottomChrome),
