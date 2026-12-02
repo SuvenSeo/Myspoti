@@ -2,6 +2,7 @@ package com.music.spotui.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.music.spotui.ui.immersive.components.immersiveClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -330,10 +331,11 @@ private fun TransportGlyph(
             .size(touchSize)
             .clip(CircleShape)
             .then(if (disc) Modifier.background(Color.White) else Modifier)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+            // Press feedback on the transport: the glyph takes the finger's press and springs back.
+            .immersiveClickable(pressedScale = 0.88f, onClick = {
                 Haptics.click()
                 onClick()
-            },
+            }),
         contentAlignment = Alignment.Center,
     ) {
         GlyphSwap(icon) { glyph ->

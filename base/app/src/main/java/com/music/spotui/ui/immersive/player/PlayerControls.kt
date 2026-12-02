@@ -14,6 +14,7 @@
 package com.music.spotui.ui.immersive.player
 
 import com.music.spotui.ui.components.zoneOn
+import com.music.spotui.ui.immersive.components.immersiveClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -424,13 +425,12 @@ private fun OriginalTransportGlyph(
     Box(
         modifier = Modifier
             .size(touchSize)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {
+            // A transport button answers the finger: it shrinks under it and springs back, as every
+            // other control of this look does. No ripple.
+            .immersiveClickable(pressedScale = 0.88f, onClick = {
                 Haptics.click()
                 onClick()
-            },
+            }),
         contentAlignment = Alignment.Center,
     ) {
         // Play and pause swap as in the Classic player (the skip glyphs never change).

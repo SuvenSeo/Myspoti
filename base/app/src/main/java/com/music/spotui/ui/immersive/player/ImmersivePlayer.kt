@@ -13,6 +13,12 @@
  */
 package com.music.spotui.ui.immersive.player
 
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import com.music.spotui.ui.immersive.components.immersiveClickable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.ui.graphics.Brush
@@ -337,26 +343,12 @@ private fun AppleMusicPlayer(
         PlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
         CompositionLocalProvider(LocalPlayerTint provides tint) {
-            Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-                // Top: the way out, on its own, as the Apple Music app has it.
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().height(CLOSE_STRIP_HEIGHT).padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PlayerCloseChevron {
-                        if (panel != Panel.NONE) panel = Panel.NONE else actions.close()
-                    }
-                }
-
-                // ---- The sleeve: a card, square, as big as the room between the bars allows ----
+            Column(Modifier.fillMaxSize()) {
+                // ---- The sleeve: the page's top, edge to edge under both bars ----
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val side = minOf(maxWidth - PLAYER_GUTTER * 2, maxHeight - 16.dp).coerceAtLeast(96.dp)
                     Box(
                         Modifier
-                            .align(Alignment.Center)
-                            .size(side)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.Black)
+                            .fillMaxSize()
                             .dragToClose()
                             .swipeToChangeTrack(enabled = panel == Panel.NONE, actions = actions)
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
@@ -371,9 +363,10 @@ private fun AppleMusicPlayer(
                             loading = placeholder(R.drawable.placeholder),
                             failure = placeholder(R.drawable.placeholder),
                             modifier = Modifier.fillMaxSize().graphicsLayer {
+                                // The pause steps the sleeve back a touch; a Canvas opens over it.
                                 val shown = 1f - canvasOpen.value
                                 alpha = shown
-                                val scale = (pauseScale.value + (1f - pauseScale.value) * canvasOpen.value) * (1f + 0.02f * (state.mixPulse?.level() ?: 0f))
+                                val scale = pauseScale.value * (1f + 0.02f * (state.mixPulse?.level() ?: 0f))
                                 scaleX = scale
                                 scaleY = scale
                             },
@@ -386,15 +379,38 @@ private fun AppleMusicPlayer(
                             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = canvasOpen.value },
                         )
                         com.music.spotui.ui.components.SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
+                        // The sleeve's foot dissolves into the page's wash, so the words below sit on
+                        // one ground with it rather than on a picture that stops at a line.
+                        Box(
+                            Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(
+                                    0.52f to Color.Transparent,
+                                    0.72f to Color.Black.copy(alpha = 0.18f),
+                                    0.88f to Color.Black.copy(alpha = 0.42f),
+                                    1.00f to Color.Black.copy(alpha = 0.55f),
+                                ),
+                            ),
+                        )
+                        // The sheet's handle, on the sleeve, as the Apple Music app draws it.
+                        Box(
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .padding(top = 8.dp)
+                                .size(width = 36.dp, height = 5.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.32f)),
+                        )
                     }
                 }
 
-                // ---- The words, then the controls, on one column of the page ----
+                // ---- The words and the controls, under the sleeve, on the same wash ----
                 Column(
                     Modifier
                         .widthIn(max = PLAYER_MAX_WIDTH + PLAYER_GUTTER * 2)
                         .fillMaxWidth()
-                        .padding(horizontal = PLAYER_GUTTER),
+                        .padding(horizontal = PLAYER_GUTTER)
+                        .navigationBarsPadding(),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PlayerCredits(
@@ -404,35 +420,48 @@ private fun AppleMusicPlayer(
                             onSourceLong = { showNerd = true },
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(6.dp))
                     PlayerScrubber(state = state, onSeek = actions.seekTo)
-                    // The transport, on the white disc the modern players give it: every control
-                    // here is a circle or a capsule.
+                    // The transport: bare glyphs, the largest thing under the words, as the Apple
+                    // Music app has them. No disc behind the play button.
                     com.music.spotui.ui.components.NowPlayingTransport(
                         isPlaying = state.playing,
                         isLoading = state.buffering,
                         onPrevious = actions.previous,
                         onPlayPause = actions.playPause,
                         onNext = actions.next,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-                        skipSize = 40.dp,
-                        playSize = 36.dp,
-                        playDisc = true,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+                        skipSize = 34.dp,
+                        playSize = 40.dp,
                     )
                     if (com.music.spotui.data.preferences.PlayerVolumePref.on) com.music.spotui.ui.components.NowPlayingVolume(
                         value = { volume.level.value },
                         onDrag = volume::drag,
                         onRelease = volume::release,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
                     )
-                    if (com.music.spotui.data.preferences.PlayerButtonsPref.on) com.music.spotui.ui.components.NowPlayingActionRow(
-                        lyricsOpen = lyricsOpen,
-                        queueOpen = queueOpen,
-                        onLyrics = { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS },
-                        onDevices = { showDevices = true },
-                        onQueue = { panel = if (queueOpen) Panel.NONE else Panel.QUEUE },
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                    )
+                    if (com.music.spotui.data.preferences.PlayerButtonsPref.on) Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Three round glass buttons at the foot of the page: the lyrics, the output
+                        // and the queue, each a circle with the page showing through it.
+                        AppleFootButton(
+                            icon = Icons.Rounded.Lyrics,
+                            contentDescription = stringResource(if (lyricsOpen) R.string.immersive_player_lyrics_close else R.string.immersive_player_lyrics),
+                            highlighted = lyricsOpen,
+                        ) { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS }
+                        AppleFootButton(
+                            icon = Icons.Rounded.Cast,
+                            contentDescription = stringResource(R.string.immersive_player_devices),
+                        ) { showDevices = true }
+                        AppleFootButton(
+                            icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                            contentDescription = stringResource(if (queueOpen) R.string.immersive_player_queue_close else R.string.immersive_player_queue),
+                            highlighted = queueOpen,
+                        ) { panel = if (queueOpen) Panel.NONE else Panel.QUEUE }
+                    }
                     com.music.spotui.extensions.MirrorIndicator()
                     Spacer(Modifier.height(10.dp))
                 }
@@ -472,6 +501,35 @@ private fun AppleMusicPlayer(
             onOpenLyrics = { panel = Panel.LYRICS },
             lyricsOpen = lyricsOpen,
             nowPlaying = true,
+        )
+    }
+}
+
+/**
+ * One of the three round buttons at the foot of the Full bleed player: a glass circle, the page
+ * showing through it, lit while what it opens is open.
+ */
+@Composable
+private fun AppleFootButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    highlighted: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = if (highlighted) 0.22f else 0.10f))
+            .immersiveClickable(pressedScale = 0.9f, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = if (highlighted) 1f else 0.82f),
+            modifier = Modifier.size(22.dp),
         )
     }
 }
