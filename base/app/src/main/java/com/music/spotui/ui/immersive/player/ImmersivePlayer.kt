@@ -875,7 +875,7 @@ private fun rememberImmersiveCanvas(state: ImmersivePlayerState): String? {
  * the fade's progress, read here so only the backdrop follows it frame by frame, not the player.
  */
 @Composable
-private fun PlayerBackdrop(palette: MeshPalette, outgoing: MeshPalette, blend: SongBlend?, trackKey: String) {
+internal fun PlayerBackdrop(palette: MeshPalette, outgoing: MeshPalette, blend: SongBlend?, trackKey: String) {
     MeshGradientBackground(
         palette = if (blend == null) palette else lerp(outgoing, palette, blend.progress()),
         trackKey = trackKey,

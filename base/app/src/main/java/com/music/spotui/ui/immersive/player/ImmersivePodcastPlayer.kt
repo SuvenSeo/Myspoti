@@ -106,6 +106,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 private val TITLE_HEIGHT = 60.dp
 private val DISMISS_STRIP_HEIGHT = 32.dp
 
+/** The sleeve's card: a rounded square on the wash of its own colours. */
+private val ART_CARD_CORNER = RoundedCornerShape(12.dp)
+private val ART_TOP_PAD = 8.dp
+private val ART_TITLE_GAP = 20.dp
+/** The room under the card for the episode, its show and the source line. */
+private val CREDITS_HEIGHT = 96.dp
+
 /** The cover is always decoded at the size of the largest cover, whatever the box measures. */
 private const val COVER_DECODE_PX = 640
 /** The sleeve is the page: decoded large enough for the screen, not the 640 the app's own cover is. */
@@ -134,8 +141,8 @@ fun ImmersivePodcastPlayer(navController: NavController) {
 @OptIn(ExperimentalGlideComposeApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun FullBleedPodcastPlayer(navController: NavController) {
-    // The sleeve fills the screen, under both bars: they are painted over it while this player
-    // is up, and put back by the effect when it leaves.
+    // The sleeve's colours wash the page and the sleeve itself is a square card on them, as
+    // Apple's player draws an album: nothing but the wash runs under the system bars.
     com.music.spotui.ui.components.ClearSystemBars()
     val bridge = rememberImmersivePlayer(navController)
     val state = bridge.state
@@ -172,7 +179,9 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
         if (showId.isNotBlank()) navController.navigate(showRoute(showId, showName))
     }
 
-    val coverArt: @Composable (Modifier) -> Unit = { outside ->
+    // The sleeve as a card: a rounded square, lifted a little off the wash it is made of, never
+    // stretched or cropped to whatever box the pane has.
+    val sleeve: @Composable (Modifier) -> Unit = { outside ->
         Box(
             outside
                 .graphicsLayer {
@@ -180,8 +189,11 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                     val scale = if (reduce) 1f else pauseScale.value
                     scaleX = scale
                     scaleY = scale
+                    shadowElevation = 14.dp.toPx()
+                    shape = ART_CARD_CORNER
+                    clip = true
                 }
-                .background(Color.Black)
+                .background(Color.Black.copy(alpha = 0.18f))
                 .dragToClose(),
         ) {
             GlideImage(
@@ -206,8 +218,8 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
             Text(
                 text = title,
                 style = Immersive.Title.copy(fontSize = 22.sp, lineHeight = 26.sp),
-                // Over the sleeve a long episode title wraps to two lines and stops, rather than
-                // crawling: there is no row above it to push off the screen anyway.
+                // Under the card a long episode title wraps to two lines and stops, rather than
+                // crawling: the card above it keeps its size either way.
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clickable(
@@ -218,7 +230,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
             Text(
                 text = showName,
                 // The Original podcast player's show line, size and weight included: the show is
-                // the second line of the page, not a caption under it.
+                // the second line of the block, not a caption under it.
                 style = Immersive.Title.copy(
                     fontSize = 20.sp,
                     lineHeight = 22.sp,
@@ -296,19 +308,12 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-        // Wider than tall (a phone on its side, a tablet): the cover beside the controls.
+        // Wider than tall (a phone on its side, a tablet): the card beside the controls.
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
-        MeshGradientBackground(palette = palette, trackKey = state.coverUrl)
-        if (!landscape) {
-            // The episode's sleeve is the page here: square artwork is cropped to fill, never
-            // stretched, and it runs under both bars.
-            coverArt(Modifier.fillMaxSize())
-            // The episode's own foot: its blurred continuation under the words, as the songs have.
-            com.music.spotui.ui.components.ArtworkFade(state.coverUrl)
-        }
+        PlayerBackdrop(palette, palette, blend = null, trackKey = state.coverUrl)
         CompositionLocalProvider(LocalPlayerTint provides tint) {
             if (landscape) Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                // No handle over the sleeve: the cover and the credits take the pull, and the
+                // No handle over the card: the sleeve and the credits take the pull, and the
                 // chevron is the way out.
                 Box(Modifier.fillMaxWidth().height(44.dp)) { PlayerCloseChevron { actions.close() } }
                 Row(
@@ -317,7 +322,8 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        coverArt(Modifier.fillMaxSize())
+                        // Square, the shorter side of the pane: the sleeve keeps its shape here too.
+                        sleeve(Modifier.size(minOf(maxWidth, maxHeight)))
                     }
                     // Scrolls if a small window cannot hold the right-hand side: no control is out of reach.
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
@@ -346,13 +352,33 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                     }
                 }
             } else Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-                // No handle over the sleeve: the artwork and the credits take the pull, and the
+                // No handle over the card: the sleeve and the credits take the pull, and the
                 // chevron is the way out.
                 Box(Modifier.fillMaxWidth().statusBarsPadding().height(44.dp)) { PlayerCloseChevron { actions.close() } }
 
-                Spacer(Modifier.weight(1f))
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val contentWidth = minOf(maxWidth - PLAYER_GUTTER * 2, PLAYER_MAX_WIDTH)
+                    // The largest square the room between the chevron and the controls holds, and
+                    // never wider than the content: the cover is whole, not a tall crop of itself.
+                    val art = minOf(contentWidth, maxHeight - ART_TOP_PAD - ART_TITLE_GAP - CREDITS_HEIGHT).coerceAtLeast(96.dp)
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(top = ART_TOP_PAD),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        sleeve(Modifier.size(art))
+                        Spacer(Modifier.height(ART_TITLE_GAP))
+                        // The episode and its show under the card, the source line under those.
+                        Row(
+                            modifier = Modifier.width(contentWidth).heightIn(min = TITLE_HEIGHT).dragToClose(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            credits()
+                        }
+                    }
+                }
 
-                // The episode and its show sit over the sleeve's foot, the controls under them.
+                // ---- Bottom: scrubber, podcast transport, speed / sleep / devices / queue ----
                 Column(
                     modifier = Modifier
                         .widthIn(max = PLAYER_MAX_WIDTH + PLAYER_GUTTER * 2)
@@ -360,39 +386,6 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                         .padding(horizontal = PLAYER_GUTTER)
                         .align(Alignment.CenterHorizontally),
                 ) {
-                    // Where the episode plays from: a tap opens the show.
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { openShow() },
-                    ) {
-                        Text(
-                            stringResource(R.string.podcast_playing_from),
-                            style = Immersive.Caption,
-                            color = tint.copy(alpha = 0.65f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            showName,
-                            style = Immersive.BodyStrong.copy(fontSize = 14.sp, lineHeight = 18.sp),
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.titleMarquee(),
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    // The episode and its show, the star of the saved episodes and the episode's menu.
-                    Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = TITLE_HEIGHT).dragToClose(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        credits()
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    // ---- Scrubber, podcast transport, speed / sleep / devices / queue ----
                     controls()
                 }
             }
