@@ -116,7 +116,7 @@ token, and no token may be embedded.
   podcast player's show line matches too. The full-screen sleeve is resolved through
   `data/art/Artwork.kt` by `ui/components/SleeveArtwork.kt` (`rememberSleeveUrl`), which
   draws the app's own cover on the first frame and swaps in the largest catalogue cover
-  when the lookup returns; the sleeve decodes at 1600 px instead of 640. The app font
+  when the lookup returns; the sleeve decodes at 2048 px instead of 640. The app font
   picker (Manrope / Inter / Cal Sans / Google Sans Flex / system) also ships here.
 
 ## Known open work
