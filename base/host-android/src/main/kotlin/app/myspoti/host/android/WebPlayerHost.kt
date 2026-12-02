@@ -908,10 +908,28 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
      * page then runs as it already does whenever the app is in the background or the screen is
      * off, which is how most listening happens.
      */
+    /** Set while the page's first build is waiting for the app's first frames. */
+    private var buildScheduled = false
+
     fun attach(container: ViewGroup, visible: Boolean) = main.post {
         this.container = container
         lastVisible = visible
-        // The page is built here, on the first attach, and not with the host (see [page]).
+        // The page is built here, on the first attach, and not with the host (see [page]). Built a
+        // beat later: creating the first WebView in the process (Chromium's own start-up, the relays)
+        // lands in the same frame as the app's first draw otherwise, and that is cold-start time the
+        // user waits through before seeing anything.
+        if (page == null && !buildScheduled) {
+            buildScheduled = true
+            main.postDelayed({ buildScheduled = false; attachNow() }, FIRST_PAGE_DELAY_MS)
+            return@post
+        }
+        attachNow()
+    }
+
+    /** Puts the page in [container] where [lastVisible] says, building it the first time. */
+    private fun attachNow() {
+        val visible = lastVisible
+        val container = this.container ?: return
         val built = page == null
         val v = page ?: createView().also { page = it }
         // A <select> (the birth month on Spotify's sign-up page) opens its list as a dialog, which
@@ -994,6 +1012,9 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         private const val SIGNED_IN_KEY = "signed_in_since"
         private const val PLAYER_HOST = "open.spotify.com"
         private const val PAGE_LOAD_TIMEOUT_MS = 25_000L
+
+        /** How long the app's first frames get before the page is built over them. */
+        private const val FIRST_PAGE_DELAY_MS = 120L
         private const val DRM_WATCH_MS = 10_000L
         private const val DRM_REBUILDS_MAX = 2
         private const val DRM_REBUILD_WINDOW_MS = 600_000L

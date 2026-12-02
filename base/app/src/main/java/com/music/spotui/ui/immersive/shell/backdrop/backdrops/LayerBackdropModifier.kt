@@ -85,7 +85,9 @@ private class LayerBackdropNode(
     ) {
         if (pass == androidx.compose.ui.input.pointer.PointerEventPass.Initial) {
             activeUntil = android.os.SystemClock.uptimeMillis() + ACTIVE_MS
-            wake(settle = false)
+            // A finger down is what starts the page moving: moves and ups arrive dozens of times a
+            // second and each woke the loop again for another four seconds.
+            if (pointerEvent.changes.any { it.pressed && it.previousPressed.not() }) wake(settle = false)
         }
     }
 
@@ -197,11 +199,15 @@ private class LayerBackdropNode(
     }
 }
 
-/** How long a page that just arrived keeps redrawing the glass as it fills in. */
-private const val SETTLE_MS = 3_000L
+/**
+ * How long a page that just arrived keeps redrawing the glass as it fills in. Three seconds of full
+ * rate recording after every page change was most of what a scroll through the Immersive look cost:
+ * the glass has settled well before that, and what is left of the fade is imperceptible behind it.
+ */
+private const val SETTLE_MS = 600L
 
 /** How often, once settled, the glass is redrawn over what the page shows now while it is used. */
 private const val REFRESH_MS = 200L
 
 /** How long after arriving, or after a touch, the page counts as being used. */
-private const val ACTIVE_MS = 15_000L
+private const val ACTIVE_MS = 4_000L

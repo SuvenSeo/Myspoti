@@ -80,6 +80,18 @@ internal fun sessionCheck(answer: Result<Boolean>): SessionCheck = answer.fold(
  * The page comes to the front only to sign in, on Spotify's own login pages.
  */
 class MainActivity : AppCompatActivity() {
+
+    /**
+     * The system is short of memory: the image caches give back what they hold. Nothing in the app
+     * asked before, so Glide kept its bitmaps through every trim until the process was killed.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            runCatching { com.bumptech.glide.Glide.get(applicationContext).clearMemory() }
+        }
+    }
+
     private lateinit var root: FrameLayout
     private var signedIn by mutableStateOf(false)
     private var showingLogin by mutableStateOf(false)

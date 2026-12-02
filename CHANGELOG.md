@@ -2,6 +2,15 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 2.9.9
+
+Nothing moves in this one: it is speed.
+
+- ⚡ **The Immersive look records its glass far less.** Every page re-recorded itself offscreen at full rate for three seconds after arriving and for fifteen seconds after every touch, and every move of a finger restarted that. It now settles in 0.6 s, counts as in use for 4 s, and only a finger going down restarts it. This is the biggest single smoothness win in the app.
+- ⚡ **A WebView is no longer built in the first frame.** The player page (Chromium's own start-up included) used to be created in the same frame as the app's first draw; it now waits 120 ms, so the first screen appears sooner.
+- ⚡ **Image memory is given back.** The app never asked Glide to release anything when the system ran low: now it does, on any low-memory trim.
+- ⚡ **Dates are formatted once, not per row**: three lists compiled a date formatter inside every row they drew.
+
 ## 2.9.8
 
 - ↩️ **The player and the pages are the 2.9.7 ones again.** The 2.9.8 rebuild of the Full bleed player, the rebuilt collection page, the mini-player morph and the panel sheet, and the 2.9.9 cover flight are all out; this build is 2.9.7's code. A version has to move forward for an update to install, which is why it carries the 2.9.8 name.

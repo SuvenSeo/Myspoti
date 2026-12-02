@@ -226,7 +226,7 @@ fun episodeDateLabel(iso: String): String {
     if (iso.isBlank()) return ""
     return runCatching {
         val date = java.time.LocalDate.parse(iso.take(10))
-        date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.getDefault()))
+        date.format(com.music.spotui.ui.components.Dates.dayMonth)
     }.getOrDefault("")
 }
 

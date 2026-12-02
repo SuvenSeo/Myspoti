@@ -92,13 +92,13 @@ internal fun messageDayLabel(day: LocalDate): String {
     return when (day) {
         today -> stringResource(R.string.recents_today)
         today.minusDays(1) -> stringResource(R.string.recents_yesterday)
-        else -> day.format(DateTimeFormatter.ofPattern(if (day.year == today.year) "d MMM" else "d MMM yyyy", Locale.getDefault()))
+        else -> day.format(if (day.year == today.year) com.music.spotui.ui.components.Dates.dayMonth else com.music.spotui.ui.components.Dates.dayMonthYear)
     }
 }
 
 /** The time of day a message arrived, over its card. */
 internal fun messageTime(atMs: Long): String =
-    Instant.ofEpochMilli(atMs).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))
+    Instant.ofEpochMilli(atMs).atZone(ZoneId.systemDefault()).format(com.music.spotui.ui.components.Dates.hourMinute)
 
 /**
  * "Messages", behind the bell on Home, as Spotify's own: a feed of cards, newest first, grouped by
