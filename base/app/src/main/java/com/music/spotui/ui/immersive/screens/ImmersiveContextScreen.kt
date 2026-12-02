@@ -217,7 +217,8 @@ internal fun albumSleeve(maxWidth: Dp, maxHeight: Dp): Dp = maxWidth.coerceAtMos
  * The side of the Apple Music page's sleeve: a square inset from the screen's edges (about 86% of
  * its width), and no taller than half the window so the title under it is on the first screen.
  */
-internal fun appleSleeve(maxWidth: Dp, maxHeight: Dp): Dp = (maxWidth * 0.86f).coerceAtMost(maxHeight * 0.5f)
+internal fun appleSleeve(maxWidth: Dp, maxHeight: Dp, playlist: Boolean = false): Dp =
+    (maxWidth * if (playlist) 0.934f else 0.691f).coerceAtMost(maxHeight * 0.52f)
 
 /**
  * Nothing is known of the page yet: the artwork's own place and the track list stand as shimmer.
@@ -937,7 +938,16 @@ internal fun AppleContextHeader(
     ) {
         // Clear of the discs floating over the page: the sleeve starts where the bar would end.
         Spacer(Modifier.height(immersiveTopContentPadding()))
-        Box(Modifier.size(art)) {
+        Box(
+            Modifier
+                .size(art)
+                .then(
+                    // A playlist's sleeve bleeds to the edges of the page and melts into the tint; an
+                    // album's is a crisp card with a hairline rim, as the capture shows the two.
+                    if (p.type == "playlist" || p.type == "liked" || p.isBlend) Modifier
+                    else Modifier.shadow(10.dp, AppleSleeveShape),
+                ),
+        ) {
             if (isLiked) LikedSleeve(Modifier.matchParentSize(), AppleSleeveShape)
             // No hairline: the art is meant to meet the wash at its edge, not be framed by it.
             else ImmersiveCover(p.coverUri, Modifier.matchParentSize(), AppleSleeveShape, border = false)
@@ -945,7 +955,7 @@ internal fun AppleContextHeader(
         Spacer(Modifier.height(18.dp))
         Text(
             text = p.name,
-            style = Immersive.LargeTitle.copy(fontSize = 28.sp, lineHeight = 34.sp),
+            style = Immersive.LargeTitle.copy(fontSize = 22.sp, lineHeight = 28.sp, color = LocalAppleInk.current),
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -957,17 +967,20 @@ internal fun AppleContextHeader(
         if (p.tracks.isNotEmpty()) {
             val thisPlaying = isThisContext && playing
             Spacer(Modifier.height(20.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 AppleGlassCircle(
                     icon = if (shuffled && smart) Icons.Rounded.AutoAwesome else Icons.Rounded.Shuffle,
                     contentDescription = stringResource(R.string.immersive_shell_shuffle),
                     onClick = onShuffle,
                     tint = if (shuffled) Immersive.Accent else Immersive.Text,
+                    size = 58.dp,
                 )
+                Spacer(Modifier.width(14.dp))
                 ApplePlayPill(playing = thisPlaying, onClick = onPlay)
+                Spacer(Modifier.width(15.dp))
                 if (p.type == "liked") {
                     // Nothing to add or save on Liked Songs, but the capsule stays the middle of three.
-                    Spacer(Modifier.size(46.dp))
+                    Spacer(Modifier.size(58.dp))
                 } else {
                     AppleGlassCircle(
                         // The plus of the Apple Music page: what it adds is the page itself, and a
@@ -976,6 +989,7 @@ internal fun AppleContextHeader(
                         contentDescription = stringResource(if (saved) R.string.immersive_detail_unsave else R.string.immersive_detail_save),
                         onClick = onToggleSaved,
                         tint = if (saved) Immersive.Accent else Immersive.Text,
+                        size = 58.dp,
                     )
                 }
             }
@@ -1085,23 +1099,30 @@ private fun PageDownloadButton(p: ContextPageModel, onAskRemoveDownloads: () -> 
  */
 @Composable
 private fun ApplePlayPill(playing: Boolean, onClick: () -> Unit) {
+    // The measured capsule: 159 x 58 pt, a 29 pt radius, filled with the page's opposite (black on
+    // a pale page, white on a dark one) and never tinted with the accent.
+    val ink = com.music.spotui.ui.immersive.screens.LocalAppleInk.current
     Row(
         modifier = Modifier
-            .width(132.dp)
-            .height(46.dp)
+            .width(159.dp)
+            .height(58.dp)
             .clip(CircleShape)
-            .background(Color.White)
+            .background(ink)
             .immersiveClickable(onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlyphSwap(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow) {
-            Icon(it, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+            Icon(it, contentDescription = null, tint = if (ink == Color.Black) Color.White else Color.Black, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(8.dp))
         Text(
             text = stringResource(if (playing) R.string.immersive_detail_pause else R.string.collection_play),
-            style = Immersive.BodyStrong.copy(color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+            style = Immersive.BodyStrong.copy(
+                color = if (ink == Color.Black) Color.White else Color.Black,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
             maxLines = 1,
         )
     }

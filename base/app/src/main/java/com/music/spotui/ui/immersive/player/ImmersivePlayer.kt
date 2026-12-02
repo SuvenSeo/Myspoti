@@ -13,6 +13,10 @@
  */
 package com.music.spotui.ui.immersive.player
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.blur
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -339,16 +343,41 @@ private fun AppleMusicPlayer(
         if (landscape) {
             FullBleedImmersivePlayer(state, actions, modifier, navController)
         } else {
+        // The lyrics and the queue rise as a sheet over this player, taking it back a step, rather
+        // than crossfading over it: the host is the player's parent, so the sleeve and the Canvas
+        // keep one composition through the movement.
+        ImmersivePanelHost(
+            panel = panel,
+            onClose = { panel = Panel.NONE },
+            panelContent = { shown ->
+                val inset = PaddingValues(start = PLAYER_GUTTER, end = PLAYER_GUTTER, top = 56.dp, bottom = 12.dp)
+                when (shown) {
+                    Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), inset)
+                    Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), inset)
+                    else -> Box(Modifier.fillMaxSize())
+                }
+            },
+        ) {
         // The wash: the cover's colours behind everything, dark enough for white words over it.
         PlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
         CompositionLocalProvider(LocalPlayerTint provides tint) {
-            Column(Modifier.fillMaxSize()) {
-                // ---- The sleeve: the page's top, edge to edge under both bars ----
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            // The Apple Music now-playing page, measured from a capture of the real screen: the
+            // sleeve sharp at the top, no card and no corner on it, dissolving into a blurred copy
+            // of itself that is the page; the words and the controls sunk to the foot.
+            Box(Modifier.fillMaxSize()) {
+                // The page: the sleeve again, scaled past the edges and blurred, so the colour
+                // behind the controls is the cover's own and never a flat tint.
+                AppleWash(sleeveUrl, modifier = Modifier.fillMaxSize())
+
+                // ---- The sleeve: the top of the page, edge to edge ----
+                // 73 % of the screen's width tall, as the capture measures it (295 pt of 402):
+                // a square-ish crop that runs under both bars and leaves the foot to the words.
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
                     Box(
                         Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
+                            .height(maxWidth * 0.735f)
                             .dragToClose()
                             .swipeToChangeTrack(enabled = panel == Panel.NONE, actions = actions)
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
@@ -363,7 +392,6 @@ private fun AppleMusicPlayer(
                             loading = placeholder(R.drawable.placeholder),
                             failure = placeholder(R.drawable.placeholder),
                             modifier = Modifier.fillMaxSize().graphicsLayer {
-                                // The pause steps the sleeve back a touch; a Canvas opens over it.
                                 val shown = 1f - canvasOpen.value
                                 alpha = shown
                                 val scale = pauseScale.value * (1f + 0.02f * (state.mixPulse?.level() ?: 0f))
@@ -379,111 +407,132 @@ private fun AppleMusicPlayer(
                             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = canvasOpen.value },
                         )
                         com.music.spotui.ui.components.SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
-                        // The sleeve's foot dissolves into the page's wash, so the words below sit on
-                        // one ground with it rather than on a picture that stops at a line.
-                        Box(
-                            Modifier.fillMaxSize().background(
-                                Brush.verticalGradient(
-                                    0.52f to Color.Transparent,
-                                    0.72f to Color.Black.copy(alpha = 0.18f),
-                                    0.88f to Color.Black.copy(alpha = 0.42f),
-                                    1.00f to Color.Black.copy(alpha = 0.55f),
-                                ),
-                            ),
-                        )
-                        // The sheet's handle, on the sleeve, as the Apple Music app draws it.
+                        // The sharp picture stops being sharp rather than ending on a line: its foot
+                        // dissolves into the blurred page under it over the last quarter of the card.
                         Box(
                             Modifier
-                                .align(Alignment.TopCenter)
-                                .statusBarsPadding()
-                                .padding(top = 8.dp)
-                                .size(width = 36.dp, height = 5.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.32f)),
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = 1f - canvasOpen.value }
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.62f to Color.Transparent,
+                                        0.86f to Color.Black.copy(alpha = 0.55f),
+                                        1.00f to Color.Black,
+                                    ),
+                                ),
                         )
                     }
                 }
 
-                // ---- The words and the controls, under the sleeve, on the same wash ----
+                // ---- The words and the controls, at the foot ----
+                // Measured from the capture: 33 pt from the sides, the title's row, the scrubber
+                // 7 pt tall with the times under it, three bare glyphs 107 pt apart, the volume
+                // line, the three foot glyphs and the output caption under them.
                 Column(
                     Modifier
-                        .widthIn(max = PLAYER_MAX_WIDTH + PLAYER_GUTTER * 2)
+                        .align(Alignment.BottomCenter)
+                        .widthIn(max = PLAYER_MAX_WIDTH + APPLE_GUTTER * 2)
                         .fillMaxWidth()
-                        .padding(horizontal = PLAYER_GUTTER)
-                        .navigationBarsPadding(),
+                        .padding(horizontal = APPLE_GUTTER)
+                        .navigationBarsPadding()
+                        .padding(bottom = 18.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        PlayerCredits(
-                            state = state, actions = actions, tint = tint, scrolls = true, collapse = { 0f },
-                            onMore = if (navController != null && state.song != null) ({ showMenu = true }) else null,
-                            onSource = { showQuality = true },
-                            onSourceLong = { showNerd = true },
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = if (state.adPlaying) stringResource(R.string.immersive_player_ad) else state.title,
+                                style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.openAlbum() },
+                            )
+                            if (!state.adPlaying) Text(
+                                text = state.artist,
+                                style = Immersive.Body.copy(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal),
+                                color = Color.White.copy(alpha = 0.58f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.openArtist() },
+                            )
+                        }
+                        if (!state.adPlaying) StarAction(liked = state.liked, onClick = actions.toggleLike, size = 26.dp)
+                        Spacer(Modifier.width(14.dp))
+                        if (navController != null && state.song != null) Icon(
+                            imageVector = Icons.Rounded.MoreHoriz,
+                            contentDescription = stringResource(R.string.immersive_player_more),
+                            tint = Color.White,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showMenu = true },
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(12.dp))
                     PlayerScrubber(state = state, onSeek = actions.seekTo)
-                    // The transport: bare glyphs, the largest thing under the words, as the Apple
-                    // Music app has them. No disc behind the play button.
+                    // What plays, in the line the capture gives a quality badge: small, centred and
+                    // dim, between the scrubber and the transport.
+                    val source = com.music.spotui.ui.components.playingSourceLabel()
+                    if (source.isNotBlank() && com.music.spotui.data.preferences.PlayerSourceLinePref.shown) Text(
+                        text = source,
+                        style = Immersive.Caption.copy(fontSize = 11.sp, color = Color.White.copy(alpha = 0.35f)),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showQuality = true },
+                    )
+                    Spacer(Modifier.height(6.dp))
                     com.music.spotui.ui.components.NowPlayingTransport(
                         isPlaying = state.playing,
                         isLoading = state.buffering,
                         onPrevious = actions.previous,
                         onPlayPause = actions.playPause,
                         onNext = actions.next,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
-                        skipSize = 34.dp,
-                        playSize = 40.dp,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        skipSize = 30.dp,
+                        playSize = 46.dp,
                     )
-                    if (com.music.spotui.data.preferences.PlayerVolumePref.on) com.music.spotui.ui.components.NowPlayingVolume(
-                        value = { volume.level.value },
-                        onDrag = volume::drag,
-                        onRelease = volume::release,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
-                    )
+                    if (com.music.spotui.data.preferences.PlayerVolumePref.on) {
+                        Spacer(Modifier.height(4.dp))
+                        AppleVolumeRow(volume)
+                    }
+                    Spacer(Modifier.height(10.dp))
                     if (com.music.spotui.data.preferences.PlayerButtonsPref.on) Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Three round glass buttons at the foot of the page: the lyrics, the output
-                        // and the queue, each a circle with the page showing through it.
-                        AppleFootButton(
+                        // Bare glyphs at the foot, as the capture shows them: no discs behind them.
+                        AppleFootGlyph(
                             icon = Icons.Rounded.Lyrics,
                             contentDescription = stringResource(if (lyricsOpen) R.string.immersive_player_lyrics_close else R.string.immersive_player_lyrics),
                             highlighted = lyricsOpen,
                         ) { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS }
-                        AppleFootButton(
+                        AppleFootGlyph(
                             icon = Icons.Rounded.Cast,
                             contentDescription = stringResource(R.string.immersive_player_devices),
                         ) { showDevices = true }
-                        AppleFootButton(
+                        AppleFootGlyph(
                             icon = Icons.AutoMirrored.Rounded.QueueMusic,
                             contentDescription = stringResource(if (queueOpen) R.string.immersive_player_queue_close else R.string.immersive_player_queue),
                             highlighted = queueOpen,
                         ) { panel = if (queueOpen) Panel.NONE else Panel.QUEUE }
                     }
+                    if (state.deviceName != null) Text(
+                        text = state.deviceName,
+                        style = Immersive.Caption.copy(fontSize = 13.sp, color = Color.White.copy(alpha = 0.45f)),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    )
                     com.music.spotui.extensions.MirrorIndicator()
-                    Spacer(Modifier.height(10.dp))
                 }
             }
-
-            // ---- The lyrics or the queue, over the card ----
-            androidx.compose.animation.Crossfade(
-                targetState = panel,
-                animationSpec = tween(250),
-                modifier = Modifier.fillMaxSize(),
-                label = "applePanel",
-            ) { shown ->
-                if (shown == Panel.NONE) Box(Modifier.fillMaxSize())
-                else {
-                    Box(Modifier.fillMaxSize().background(Immersive.Page.copy(alpha = 0.94f))) {
-                        val inset = PaddingValues(start = PLAYER_GUTTER, end = PLAYER_GUTTER, top = 56.dp, bottom = 12.dp)
-                        when (shown) {
-                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), inset)
-                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), inset)
-                        }
-                    }
-                }
             }
         }
         }
@@ -530,6 +579,106 @@ private fun AppleFootButton(
             contentDescription = null,
             tint = Color.White.copy(alpha = if (highlighted) 1f else 0.82f),
             modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+/** The player's side margin, as the capture measures it: 33 pt on a 402 pt screen. */
+private val APPLE_GUTTER = 33.dp
+
+/**
+ * The page behind the Apple Music player: the sleeve again, larger than the screen and blurred, so
+ * the colour under the words is the cover's own. Composer's blur needs Android 12; below it the
+ * sleeve is drawn with its colours dimmed instead, which keeps the page in their key.
+ */
+@OptIn(ExperimentalGlideComposeApi::class)
+@Composable
+private fun AppleWash(sleeveUrl: String, modifier: Modifier = Modifier) {
+    Box(modifier.background(Color.Black)) {
+        if (sleeveUrl.isNotBlank()) {
+            GlideImage(
+                model = sleeveUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                transition = CrossFade,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = 1.3f
+                        scaleY = 1.3f
+                        alpha = 0.75f
+                    }
+                    .then(
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S)
+                            Modifier.blur(58.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded)
+                        else Modifier,
+                    ),
+                requestBuilderTransform = { it.override(COVER_DECODE_PX) },
+            )
+        }
+        // Dimmed only where the words and the controls sit, never over the sleeve: the picture above
+        // keeps its own brightness, as it does on the real screen.
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0.35f to Color.Transparent,
+                    0.60f to Color.Black.copy(alpha = 0.30f),
+                    1.00f to Color.Black.copy(alpha = 0.55f),
+                ),
+            ),
+        )
+    }
+}
+
+/** The volume line of the Apple Music player: a thin capsule with a small speaker at each end. */
+@Composable
+private fun AppleVolumeRow(volume: PlayerVolume) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            Icons.AutoMirrored.Rounded.VolumeDown,
+            contentDescription = stringResource(R.string.immersive_player_volume_down),
+            tint = Color.White.copy(alpha = 0.55f),
+            modifier = Modifier.size(12.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        com.music.spotui.ui.look.ThinSlider(
+            value = volume.level.value,
+            onValueChange = volume::drag,
+            onValueChangeFinished = volume::release,
+            idleHeight = 6.dp,
+            activeHeight = 9.dp,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(10.dp))
+        Icon(
+            Icons.AutoMirrored.Rounded.VolumeUp,
+            contentDescription = stringResource(R.string.immersive_player_volume_up),
+            tint = Color.White.copy(alpha = 0.55f),
+            modifier = Modifier.size(14.dp),
+        )
+    }
+}
+
+/** One of the three bare glyphs at the foot of the Apple Music player. */
+@Composable
+private fun AppleFootGlyph(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    highlighted: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .immersiveClickable(pressedScale = 0.9f, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = if (highlighted) 1f else 0.78f),
+            modifier = Modifier.size(21.dp),
         )
     }
 }

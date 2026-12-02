@@ -2,6 +2,13 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 2.9.8
+
+- 🍏 **The Full bleed player rebuilt from a pixel measurement of the real screen**, not from an impression: the sleeve sharp to the very top edge with no card and no corner, its foot progressively dissolving into a blurred copy of itself that becomes the page; title 20 sp semibold and artist 20 sp at 58% white at 33 pt from the edge with the star and the ⋯ beside them; a 7 pt scrubber with 11 pt times; three bare transport glyphs 107 pt apart, the play glyph 1.77× the skips; a 10 pt volume line; three bare glyphs at the foot and the output device named under them.
+- 🍏 **The collection page rebuilt the same way**: an album's sleeve is a crisp inset card at 69% of the width with a soft shadow, a playlist's bleeds at 93% and melts into the tint; one 44 pt back circle plus a capsule holding share and the page's menu; the Play capsule 159 × 58 with 29 pt corners, filled with the page's opposite — black on a pale page, white on a dark one — between a 58 pt shuffle and a 58 pt add; rows at 56 pt pitch.
+- 🎬 **The mini player morphs into the player**: the player grows from the capsule's artwork to the window on a 500 ms spring while the capsule fades, and shrinks back on close.
+- 🎬 **Lyrics and the queue rise as a sheet** over the player, taking it back 6%, instead of crossfading over it.
+
 ## 2.9.7
 
 - 🎬 **The mini player arrives and leaves**: it fades and rises 16 dp over 250 ms when a song starts and fades and sinks when it stops, and the bar folds to exactly the right height rather than leaving a gap — the Classic bar's motion, in the Immersive look.

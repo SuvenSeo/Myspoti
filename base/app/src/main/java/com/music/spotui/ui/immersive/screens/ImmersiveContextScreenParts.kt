@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -460,6 +461,16 @@ internal fun ApplePageWash(coverUrl: String?, isLiked: Boolean, tint: Color, mod
         )
     }
 }
+
+/**
+ * The page's ink: white on a dark page, black on a pale one. Apple Music never tints its words; it
+ * picks the one of these two that the artwork's colour can carry, and the play capsule is filled
+ * with the ink so it always reads as the page's opposite.
+ */
+internal val LocalAppleInk = androidx.compose.runtime.staticCompositionLocalOf { Color.White }
+
+/** The ink for a page washed in [tint]. */
+internal fun appleInkFor(tint: Color): Color = if (tint.luminance() > 0.5f) Color.Black else Color.White
 
 /**
  * A round glass control of the Apple page, for the discs floating over the wash and for the two
