@@ -49,8 +49,6 @@ import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
 import com.music.spotui.ui.components.spotifyImageUrl
 import com.music.spotui.ui.immersive.Immersive
-import com.music.spotui.ui.immersive.motion.ImmersiveCoverFlight
-import com.music.spotui.ui.immersive.motion.immersiveCoverFlight
 
 /**
  * Width of a card in the compact carousels (home shelves, library shelves, an artist's releases).
@@ -176,8 +174,6 @@ fun ImmersiveShelf(
  *
  * @param playing bars over the cover and the title in the accent.
  * @param onLongClick the card's menu; null for none.
- * @param sharedKey the cover this card hands to the page it opens ([ImmersiveCoverFlight.key]):
- *   the artwork leaves from here when that page is the one being opened.
  */
 @Composable
 fun ImmersiveShelfCard(
@@ -191,7 +187,6 @@ fun ImmersiveShelfCard(
     onLongClick: (() -> Unit)? = null,
     /** Drawn over the cover (a "new episode" dot). */
     badge: (@Composable BoxScope.() -> Unit)? = null,
-    sharedKey: String? = null,
 ) {
     Column(
         modifier = modifier.immersiveClickable(onClick = onClick, onLongClick = onLongClick),
@@ -200,7 +195,7 @@ fun ImmersiveShelfCard(
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             ImmersiveCover(
                 imageUrl,
-                Modifier.fillMaxSize().immersiveCoverFlight(sharedKey),
+                Modifier.fillMaxSize(),
                 if (round) CircleShape else Immersive.CoverMedium,
             )
             if (playing) ImmersivePlayingBars(Modifier.align(Alignment.Center))
@@ -237,7 +232,6 @@ fun ImmersiveShelfCard(
  * so the next one peeks in.
  *
  * @param playing bars over the artwork and the title in the accent.
- * @param sharedKey the cover this card would hand to the page it opens ([ImmersiveCoverFlight.key]).
  */
 @Composable
 @OptIn(ExperimentalGlideComposeApi::class)
@@ -249,7 +243,6 @@ fun ImmersiveLargeAlbumCard(
     modifier: Modifier = Modifier,
     playing: Boolean = false,
     onLongClick: (() -> Unit)? = null,
-    sharedKey: String? = null,
 ) {
     val model = spotifyImageUrl(imageUrl)
     Box(
@@ -258,9 +251,7 @@ fun ImmersiveLargeAlbumCard(
             .aspectRatio(ImmersiveHeroCardRatio)
             .clip(Immersive.Card)
             .background(Immersive.Raised)
-            .immersiveThumbnailBorder(Immersive.Card)
-            // The whole card flies, caption included: it is the plate the page's header replaces.
-            .immersiveCoverFlight(sharedKey),
+            .immersiveThumbnailBorder(Immersive.Card),
     ) {
         if (model != null) {
             GlideImage(

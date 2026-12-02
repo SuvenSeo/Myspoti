@@ -82,8 +82,6 @@ import com.music.spotui.ui.immersive.components.SectionHeader
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.immersiveFeedSkeleton
 import com.music.spotui.ui.immersive.components.immersiveHeroCardWidth
-import com.music.spotui.ui.immersive.motion.ImmersiveCoverFlight
-import com.music.spotui.ui.immersive.motion.immersiveCoverFlight
 import com.music.spotui.ui.immersive.shell.ImmersiveFloatingHeader
 import com.music.spotui.ui.immersive.shell.LocalImmersiveFrostPage
 import com.music.spotui.ui.immersive.shell.LocalImmersiveBackdrop
@@ -417,9 +415,6 @@ private fun prefetchHomeItem(item: HomeItem) {
 }
 
 private fun onHomeItemClick(navController: NavController, item: HomeItem) {
-    // The cover rides into the page it opens (see ImmersiveCoverFlight); a show has no flight, its
-    // page draws a different shape of header.
-    item.coverKey()?.let(ImmersiveCoverFlight::launch)
     when (item) {
         is HomeItem.Album -> navController.navigate(albumRoute(item.name, item.artists.ifBlank { item.subtitle }, item.id))
         is HomeItem.Artist -> navController.navigate(artistRoute(item.name, item.id))
@@ -432,15 +427,6 @@ private fun onHomeItemClick(navController: NavController, item: HomeItem) {
             else if (item.id.isNotBlank()) navController.navigate(playlistRoute(item.id, item.name))
             else navController.navigate(albumRoute(item.name))
     }
-}
-
-/**
- * The key of this card's artwork, or null when a tap carries nothing: the pages a card can fly into
- * are the ones whose header is the thing's own cover, and a show's is not.
- */
-private fun HomeItem.coverKey(): String? = when {
-    this is HomeItem.Show -> null
-    else -> contextUri().takeIf { it.isNotEmpty() }?.let(ImmersiveCoverFlight::key)
 }
 
 /** The uri of the thing this card opens, to tell whether it is what is playing. */
@@ -502,7 +488,6 @@ private fun HeroSection(navController: NavController, section: HomeSection, play
                             .immersiveGlassSurface(Immersive.Card)
                             .padding(HomeCardInset),
                         playing = item.isPlayingIn(playingContext.value),
-                        sharedKey = item.coverKey(),
                     )
                 }
             }
@@ -530,7 +515,6 @@ private fun ShelfSection(navController: NavController, section: HomeSection, pla
                     .padding(HomeCardInset),
                 round = item is HomeItem.Artist,
                 playing = item.isPlayingIn(playingContext.value),
-                sharedKey = item.coverKey(),
                 badge = if (item is HomeItem.Show && !item.isEpisode) ({
                     com.music.spotui.ui.components.NewEpisodeDot(item.id, Immersive.Accent, Modifier.align(Alignment.TopEnd).padding(8.dp))
                 }) else null,
@@ -566,8 +550,7 @@ private fun ShortcutGrid(navController: NavController, items: List<HomeItem>, pl
                             url = item.imageUrl,
                             // Inset, so the plate's rim runs all the way round it instead of
                             // vanishing under the cover at the tile's own edge.
-                            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).size(48.dp)
-                                .immersiveCoverFlight(item.coverKey()),
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).size(48.dp),
                             shape = Immersive.CoverSmall,
                             border = false,
                         )

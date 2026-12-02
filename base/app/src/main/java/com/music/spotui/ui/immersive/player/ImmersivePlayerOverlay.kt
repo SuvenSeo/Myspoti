@@ -4,10 +4,9 @@
  * sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerDock.kt at edc1e6f.
  * Modified for Myspoti, 2026-10.
  *
- * Changes: only the player's motion is kept: it opens and closes on one critically damped spring
- * (stiffness 195) and a pull down carries the finger's speed into it. The Material sheet window and
- * the window animations are left out; the player grows out of the capsule's artwork and back into
- * it instead of sliding over it, which the dock's own copy could not do.
+ * Changes: only the sheet's motion is kept: it opens and closes on one critically damped spring
+ * (stiffness 195) and a pull down carries the finger's speed into it. The Material sheet window,
+ * the window animations and the cover docking into the mini player are left out.
  */
 package com.music.spotui.ui.immersive.player
 
@@ -30,10 +29,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.immersive.shell.LocalImmersiveBackdrop
@@ -47,47 +45,18 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** A release faster than this (px/s) decides the player on its own, either way. */
+/** A release faster than this (px/s) decides the sheet on its own, either way. */
 private const val FLING_VELOCITY = 1_000f
 
-/** The smallest the player may start: a share of the window, for when there is no artwork to come out of. */
-private const val MORPH_FROM_MIN = 0.04f
-
-/** The share of the opening over which the player fades in, there in the artwork before it grows. */
-private const val MORPH_FADE = 0.18f
-
-/**
- * The capsule's artwork in the window (px): the square the player grows out of and sinks back
- * into. With no capsule on screen — the player opened from a notification or a link — the player
- * comes up from the foot of the screen instead, as it did before there was a morph.
- */
-internal fun artRect(width: Float, height: Float, art: Rect = PlayerSheet.miniArt): Rect {
-    if (art.width > 0f && art.height > 0f) return art
-    val side = width * 0.10f
-    return Rect(width / 2f - side / 2f, height - side * 2f, width / 2f + side / 2f, height - side)
-}
-
-/** The player's layer as it comes out of the capsule's artwork: uniform scale, the same corner. */
-internal data class PlayerMorph(val scale: Float, val x: Float, val y: Float)
-
-/**
- * How much of the window the player covers, and where its top-left corner is, at [p] (0 in the
- * capsule's artwork, 1 the whole screen). The player's own top-left corner is its sleeve, so the
- * artwork travels from the thumbnail to the screen on this one scale and this one corner.
- */
-internal fun playerMorph(p: Float, art: Rect, width: Float): PlayerMorph {
-    val from = (art.width / width.coerceAtLeast(1f)).coerceIn(MORPH_FROM_MIN, 1f)
-    return PlayerMorph(scale = from + (1f - from) * p, x = art.left * (1f - p), y = art.top * (1f - p))
-}
+private val PlayerCardShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
 private fun slideSpec(reduce: Boolean) = com.music.spotui.ui.immersive.motion.ImmersiveMotion.slideSpring(reduce)
 
 /**
  * The Immersive look's player over the pages, a drop-in for [com.music.spotui.ui.navigation.PlayerOverlay]:
- * driven by [PlayerSheet] (`open`, `show()`, `close()`), it grows out of the mini player's artwork
- * on a spring when opened and back into it when closed, follows a pull down and closes with the
- * finger's speed, closes on the back button and on any navigation. A podcast episode gets
- * [ImmersivePodcastPlayer].
+ * driven by [PlayerSheet] (`open`, `show()`, `close()`), it rises on a spring when opened, follows
+ * a pull down and closes with the finger's speed, closes on the back button and on any navigation.
+ * A podcast episode gets [ImmersivePodcastPlayer].
  */
 @Composable
 fun ImmersivePlayerOverlay(navController: NavController) {
@@ -99,17 +68,16 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     val scope = rememberCoroutineScope()
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     var heightPx by remember { mutableIntStateOf(0) }
-    // How far out the player is (PlayerSheet.progress): 0 in the capsule's artwork, 1 the whole
-    // screen. The capsule reads the same number, so opening is one movement and not two.
-    val progress = PlayerSheet.progress
-    // How far a pull down has to go before it is the whole way back: the capsule's top edge,
-    // recorded once as the player opens (PlayerSheet.restPx) so the finger's travel keeps its
-    // meaning even if the bar moves or goes away while the player is up.
+    // How far down the sheet is (px): 0 open, the rest place away when it is down.
+    val offset = remember { Animatable(0f) }
+    // Where the sheet comes to rest: the mini player's top edge, recorded once as the player
+    // opens (PlayerSheet.restPx), so it grows out of the bar it replaces and returns to that same
+    // place — even if the bar moves or goes away while the player is up.
     fun restPx(): Float = PlayerSheet.restPx.takeIf { it > 0f } ?: heightPx.toFloat()
     var shown by remember { mutableStateOf(false) }
-    // Invisible until it has been put in the capsule's artwork: no frame of it at rest before the rise.
+    // Invisible until it has been put under the capsule: no frame of it at rest before the rise.
     var primed by remember { mutableStateOf(false) }
-    // The finger's hold on the player, as the progress it has pulled it back to, or NaN when none.
+    // The finger's hold on the sheet, or NaN when it has none.
     var held by remember { mutableFloatStateOf(Float.NaN) }
     var closeVelocity by remember { mutableFloatStateOf(0f) }
     val settled = remember { mutableStateOf(false) }
@@ -122,18 +90,18 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                 settled.value = false
                 snapshotFlow { heightPx }.first { it > 0 }
                 PlayerSheet.restPx = PlayerSheet.miniTop.takeIf { it > 0f && it < heightPx } ?: heightPx.toFloat()
-                progress.snapTo(0f)
+                offset.snapTo(restPx())
                 primed = true
             }
-            progress.animateTo(1f, slideSpec(reduce))
+            offset.animateTo(0f, slideSpec(reduce))
             settled.value = true
         } else if (shown) {
             settled.value = false
             val velocity = closeVelocity.coerceAtLeast(0f)
             closeVelocity = 0f
-            progress.animateTo(0f, slideSpec(reduce), initialVelocity = velocity)
-            // A closed player is exactly closed, whatever a finger or a cancelled animation left.
-            progress.snapTo(0f)
+            offset.animateTo(restPx(), slideSpec(reduce), initialVelocity = velocity)
+            // A closed sheet is exactly closed, whatever a finger or a cancelled animation left.
+            offset.snapTo(restPx())
             shown = false
             primed = false
             held = Float.NaN
@@ -154,32 +122,28 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         object : PlayerSheetDrag {
             override fun drag(delta: Float) {
                 if (!PlayerSheet.open.value) return
-                if (held.isNaN()) held = progress.value
-                // Down to the capsule and no further: past it the player would be smaller than the
-                // artwork it came out of.
-                held = (held - delta / restPx()).coerceIn(0f, 1f)
+                if (held.isNaN()) held = offset.value
+                // Down to the capsule and no further: past it the player would leave the bar behind.
+                held = (held + delta).coerceIn(0f, restPx())
             }
 
             override fun release(velocity: Float) {
                 if (held.isNaN()) return
                 val from = held
-                // A pull is a close when it is shrinking fast (down is positive, so a shrinking
-                // player is a negative speed), or has gone most of the way.
-                val speed = -velocity / restPx()
                 val close = when {
                     velocity >= FLING_VELOCITY -> true
                     velocity <= -FLING_VELOCITY -> false
-                    else -> from < 0.5f
+                    else -> from > restPx() / 2f
                 }
                 scope.launch {
-                    progress.snapTo(from)
+                    offset.snapTo(from)
                     held = Float.NaN
                     if (close) {
-                        // The finger's own speed goes into the spring: the player carries on as it was moving.
-                        closeVelocity = speed
+                        // The finger's own speed goes into the spring: the sheet carries on as it was moving.
+                        closeVelocity = velocity
                         PlayerSheet.close()
                     } else {
-                        progress.animateTo(1f, slideSpec(reduce), initialVelocity = speed)
+                        offset.animateTo(0f, slideSpec(reduce), initialVelocity = velocity)
                     }
                 }
             }
@@ -191,17 +155,17 @@ fun ImmersivePlayerOverlay(navController: NavController) {
             .fillMaxSize()
             .onSizeChanged { heightPx = it.height }
             .graphicsLayer {
-                val p = if (held.isNaN()) progress.value else held
-                // Out of the capsule's artwork and back into it, with nothing sliding over anything.
-                val morph = playerMorph(p, artRect(size.width, size.height), size.width)
-                scaleX = morph.scale
-                scaleY = morph.scale
-                transformOrigin = TransformOrigin(0f, 0f)
-                translationX = morph.x
-                translationY = morph.y
-                // Invisible until it is in the artwork, then faded in there: no frame of the player
-                // at rest, and the thumbnail's cover is not swapped for the sleeve's crop in one frame.
-                alpha = if (!primed) 0f else (p / MORPH_FADE).coerceIn(0f, 1f)
+                val y = if (held.isNaN()) offset.value else held
+                translationY = y
+                // The player rises as a card with rounded top corners, square once it is home.
+                if (y > 0.5f) {
+                    clip = true
+                    shape = PlayerCardShape
+                }
+                // Gone by the time it reaches the bar: the last quarter of the slide dissolves
+                // into the page and the capsule, instead of a strip of sleeve being cut off there.
+                val rest = restPx().coerceAtLeast(1f)
+                alpha = if (!primed) 0f else (1f - (y / rest - 0.75f) / 0.25f).coerceIn(0f, 1f)
             }
             // Nothing under the player may take a touch the player leaves alone.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},

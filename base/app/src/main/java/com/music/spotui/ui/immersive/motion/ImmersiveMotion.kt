@@ -1,7 +1,6 @@
 package com.music.spotui.ui.immersive.motion
 
 import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -20,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavBackStackEntry
 import com.music.spotui.ui.look.rememberReduceMotion
@@ -83,24 +81,6 @@ object ImmersiveMotion {
     private const val PAGE_MS = 380
 
     /**
-     * How long the page under a flying cover takes to fade in, and the page it left to fade out:
-     * shorter than a slide, since the cover is what the eye is following and the page is only
-     * filling in around it.
-     */
-    private const val COVER_MS = 260
-    private const val COVER_OUT_MS = 180
-
-    /**
-     * The cover growing out of its card into the page's header: a soft spring of about half a
-     * second, damped enough to land without bouncing, which is the weight the artwork has when it
-     * is the largest thing on the screen. Under "reduce motion" there is no flight at all (the
-     * cover is never tagged, see `immersiveCoverFlight`), so no still version is needed here.
-     */
-    fun coverBounds(): BoundsTransform = BoundsTransform { _, _ ->
-        spring(dampingRatio = 0.85f, stiffness = 130f, visibilityThreshold = Rect(1f, 1f, 1f, 1f))
-    }
-
-    /**
      * The mini player's arrival over the tab bar and its departure: one beat for both, and for
      * the room it takes up, so the two never drift apart.
      */
@@ -138,75 +118,26 @@ object ImmersiveMotion {
      * Page transitions: the slides here, the fades run by the page itself ([PageFade], see
      * MyNavHost's `page`), so the Liquid Glass sampling a page fades with it frame by frame
      * instead of jumping once the transition is over.
-     *
-     * A page a card opens is the exception: it does not slide in, its artwork arrives from the card
-     * and the page fades in around it ([coverRoutes], `ImmersiveCoverFlight`).
      */
     object Pages {
         private val tabRoutes = setOf(Routes.Home.route, Routes.Search.route, Routes.Library.route)
 
-        /**
-         * The pages a card's artwork can land on, by the first segment of their route: a push into
-         * one of them, or a pop out of one, is the container transform (a fade of the page around a
-         * flying cover, [ImmersiveCoverFlight]) instead of a slide.
-         *
-         * A page belongs here once its header wears the artwork's key. The artist page does (its
-         * backdrop's photo); the album, playlist and Liked Songs pages do not yet: their sleeve
-         * is drawn by `AlbumBackdrop` inside ImmersiveContextScreen, and it needs one
-         * `immersiveCoverFlight(ImmersiveCoverFlight.key(p.uri))` on that image (and, for the Apple
-         * layout, on the `ImmersiveCover` sleeve) before they can join this set. Until then their
-         * cards are tagged but no page takes them, and a tap keeps the push it always had.
-         */
-        private val coverRoutes = setOf(Routes.Artist.route, Routes.Album.route, Routes.Playlist.route, Routes.Liked.route)
-
         private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
             initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes
 
-        private fun NavBackStackEntry.opensCover() =
-            destination.route?.substringBefore('/')?.substringBefore('?') in coverRoutes
-
-        /**
-         * A card is being carried into (or out of) a cover page: the pages around it have to get
-         * out of the way so the artwork can cross from one to the other, instead of the card
-         * being dragged across the screen under its own flying copy.
-         *
-         * [fromSource] reads the page being left (a pop out of a cover page) rather than the one
-         * being entered: a pop's target is the tab underneath, which opens nothing.
-         */
-        private fun AnimatedContentTransitionScope<NavBackStackEntry>.isCoverFlight(fromSource: Boolean) =
-            ImmersiveCoverFlight.cover != null &&
-                if (fromSource) initialState.opensCover() else targetState.opensCover()
-
         fun enter(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
             val still = reduce || isTabSwitch()
-            val flight = !still && isCoverFlight(fromSource = false)
-            PageFade.enterMs = when {
-                still -> FADE_MS
-                // The cover is already in the air; only what is under it has to arrive.
-                flight -> COVER_MS
-                else -> PAGE_MS / 2
-            }
-            when {
-                flight -> fadeIn(tween(COVER_MS))
-                // Tabs cross-fade over FADE_MS; without an enter transition, Compose detaches the
-                // outgoing tab immediately (#172).
-                still -> fadeIn(tween(FADE_MS))
-                else -> slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset(1, 1))) { it }
-            }
+            PageFade.enterMs = if (still) FADE_MS else PAGE_MS / 2
+            // Tabs cross-fade over FADE_MS; without an enter transition, Compose detaches the outgoing tab immediately (#172).
+            if (still) fadeIn(tween(FADE_MS)) else slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset(1, 1))) { it }
         }
 
         fun exit(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
             val tab = isTabSwitch()
-            val flight = !reduce && !tab && isCoverFlight(fromSource = false)
-            PageFade.exitMs = when {
-                reduce || tab -> FADE_MS
-                flight -> COVER_OUT_MS
-                else -> PAGE_MS
-            }
+            PageFade.exitMs = if (reduce || tab) FADE_MS else PAGE_MS
             when {
                 // "Remove animations": the page is gone in the same frame, as before.
                 reduce -> ExitTransition.None
-                flight -> fadeOut(tween(COVER_OUT_MS))
                 // Tabs cross-fade: the outgoing one leaves over the same beat the incoming one
                 // arrives on, instead of vanishing between two frames (#172, the other half).
                 tab -> fadeOut(tween(FADE_MS))
@@ -216,32 +147,16 @@ object ImmersiveMotion {
 
         fun popEnter(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
             val still = reduce || isTabSwitch()
-            val flight = !still && isCoverFlight(fromSource = true)
-            PageFade.enterMs = when {
-                still -> FADE_MS
-                flight -> COVER_OUT_MS
-                else -> PAGE_MS
-            }
-            when {
-                flight -> fadeIn(tween(COVER_OUT_MS))
-                // Tabs cross-fade over FADE_MS; without an enter transition, Compose detaches the
-                // outgoing tab immediately (#172).
-                still -> fadeIn(tween(FADE_MS))
-                else -> slideInHorizontally(tween(PAGE_MS)) { -it / 3 }
-            }
+            PageFade.enterMs = if (still) FADE_MS else PAGE_MS
+            // Tabs cross-fade over FADE_MS; without an enter transition, Compose detaches the outgoing tab immediately (#172).
+            if (still) fadeIn(tween(FADE_MS)) else slideInHorizontally(tween(PAGE_MS)) { -it / 3 }
         }
 
         fun popExit(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
             val tab = isTabSwitch()
-            val flight = !reduce && !tab && isCoverFlight(fromSource = true)
-            PageFade.exitMs = when {
-                reduce || tab -> FADE_MS
-                flight -> COVER_MS
-                else -> PAGE_MS / 2
-            }
+            PageFade.exitMs = if (reduce || tab) FADE_MS else PAGE_MS / 2
             when {
                 reduce -> ExitTransition.None
-                flight -> fadeOut(tween(COVER_MS))
                 tab -> fadeOut(tween(FADE_MS))
                 else -> slideOutHorizontally(tween(PAGE_MS)) { it }
             }

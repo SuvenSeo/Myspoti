@@ -68,7 +68,6 @@ import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.PlayerSheet
 import com.music.spotui.ui.navigation.miniPlayerAnchor
-import com.music.spotui.ui.navigation.miniPlayerArtAnchor
 import com.music.spotui.ui.viewmodel.PlayerViewModel
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -83,9 +82,6 @@ private val TRACK_SWIPE_THRESHOLD = 72.dp
 
 /** How far the capsule travels as it arrives and as it leaves: enough to read as a rise, not a hop. */
 private val MINI_RISE = 16.dp
-
-/** The share of the player's opening over which the capsule hands its artwork over and goes. */
-private const val HAND_OVER = 0.22f
 
 /**
  * The floating capsule over the pages: cover, title and artist, play/pause and next. A tap (or a
@@ -127,9 +123,6 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 .height(MINI_HEIGHT)
                 // Where the full player rises from and sinks back to; cleared with this capsule.
                 .miniPlayerAnchor()
-                // Gone as the player takes over from this artwork: the player grows out of it, so
-                // the bar it grew from must not stay drawn beside it.
-                .graphicsLayer { alpha = 1f - (PlayerSheet.progress.value / HAND_OVER).coerceIn(0f, 1f) }
                 .miniPlayerGestures()
                 .immersiveGlassSurface(shape, interactionSource = capsuleSource)
                 .clip(shape)
@@ -137,14 +130,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .size(40.dp)
-                    // The player grows out of this square and back into it (ImmersivePlayerOverlay).
-                    .miniPlayerArtAnchor()
-                    .clip(RoundedCornerShape(ART_CORNER))
-                    .background(Color.Black.copy(alpha = 0.18f)),
-            ) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(ART_CORNER)).background(Color.Black.copy(alpha = 0.18f))) {
                 GlideImage(
                     model = cover.takeIf { it.isNotBlank() },
                     contentDescription = null,

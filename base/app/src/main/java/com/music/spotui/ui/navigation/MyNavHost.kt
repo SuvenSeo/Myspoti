@@ -53,21 +53,7 @@ fun MyNavHost(
     navHostController: NavHostController,
     modifier: Modifier = Modifier,
 ) {
-    // The one layout both pages of a card transform are drawn in: the Immersive look grows a
-    // card's artwork into the page it opens (see ImmersiveCoverFlight), which needs a scope holding
-    // the two pages at once. Always wrapped, in both looks: a look switch would otherwise rebuild
-    // the graph and the back stack.
-    androidx.compose.animation.SharedTransitionLayout(modifier = modifier) {
-        androidx.compose.runtime.CompositionLocalProvider(
-            com.music.spotui.ui.immersive.motion.LocalSharedTransitionLayout provides this,
-        ) {
-            NavGraph(navHostController)
-        }
-    }
-}
 
-@Composable
-private fun NavGraph(navHostController: NavHostController) {
     val context = LocalContext.current
     val startDestination = Routes.Home.route
     // The look (Settings > Display) is read through State objects: the graph builder and the
@@ -79,7 +65,7 @@ private fun NavGraph(navHostController: NavHostController) {
     NavHost(
         navController = navHostController,
         startDestination = startDestination,
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier,
         // Pages: a short shift with a fade-through, tabs fade in, the player and queue rise
         // from the bottom (see navEnter). The fades put a page in an offscreen layer for
         // their 0.1-0.2 s: the owner's call, a page change read as a hard block without them.
@@ -385,7 +371,6 @@ private fun NavGraphBuilder.page(
         }
     }
     val immersive = isImmersive()
-    val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     // Immersive: the page runs its own fade (ImmersiveMotion.PageFade) and hands it to the Liquid
     // Glass recording it, which then fades with it on every frame of the transition.
     val fade = if (!immersive) null else scope.transition.animateFloat(
@@ -396,19 +381,9 @@ private fun NavGraphBuilder.page(
         label = "pageFade",
     ) { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
     val alpha = androidx.compose.runtime.remember(fade) { { fade?.value ?: 1f } }
-    // The card transform only exists where a page can be left and entered: not in the Classic look,
-    // and not under "reduce motion", where a page change is a cut and nothing starts from a card.
-    // Null makes `immersiveCoverFlight` a no-op, so the pages keep their own transitions.
-    val sharedLayout = com.music.spotui.ui.immersive.motion.LocalSharedTransitionLayout.current
-    val coverScene = androidx.compose.runtime.remember(sharedLayout, scope, immersive, reduce) {
-        if (sharedLayout != null && immersive && !reduce) {
-            com.music.spotui.ui.immersive.motion.ImmersiveCoverScene(sharedLayout, scope)
-        } else null
-    }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalPageSettled provides settled,
         com.music.spotui.ui.immersive.shell.backdrop.backdrops.LocalBackdropSourceAlpha provides alpha,
-        com.music.spotui.ui.immersive.motion.LocalImmersiveCoverScene provides coverScene,
     ) {
         // Large windows: detail pages (album, playlist, artist, settings…) keep a readable width,
         // centred, instead of rows 2000 px wide; the tab pages and grids use the whole width

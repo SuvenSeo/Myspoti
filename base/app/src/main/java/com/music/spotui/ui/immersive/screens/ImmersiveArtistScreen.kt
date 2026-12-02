@@ -73,8 +73,6 @@ import com.music.spotui.ui.immersive.components.ImmersiveShelf
 import com.music.spotui.ui.immersive.components.ImmersiveShelfCard
 import com.music.spotui.ui.immersive.components.SectionHeader
 import com.music.spotui.ui.immersive.components.immersiveDetailSkeleton
-import com.music.spotui.ui.immersive.motion.ImmersiveCoverFlight
-import com.music.spotui.ui.immersive.motion.immersiveCoverFlight
 import com.music.spotui.ui.immersive.shell.ImmersiveBarAction
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
@@ -295,8 +293,6 @@ private fun ArtistOverviewContent(
             artHeight = artHeight,
             listState = listState,
             modifier = Modifier.matchParentSize(),
-            // A tapped artist card's circle grows into this photo (see ImmersiveCoverFlight).
-            photoModifier = Modifier.immersiveCoverFlight(ImmersiveCoverFlight.key("spotify:artist:${overview.id}")),
         )
         LazyColumn(
             state = listState,

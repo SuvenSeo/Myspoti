@@ -3,7 +3,6 @@ package com.music.spotui.ui.navigation
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
@@ -42,20 +40,8 @@ object PlayerSheet {
     fun show() { open.value = true }
     fun close() { open.value = false }
 
-    /**
-     * How far the player is out (0 down, 1 open), in one place so everything that moves with it
-     * reads the same number: the player itself, and the capsule it grows out of and back into.
-     */
-    val progress = Animatable(0f, Float.VectorConverter)
-
     /** The mini player's top edge in the window (px), where the player rises from and goes back to. */
     var miniTop by mutableFloatStateOf(0f)
-
-    /**
-     * The capsule's artwork in the window (px): the one thing the player grows out of and back
-     * into, so opening and closing are the same movement. Empty while the capsule is off screen.
-     */
-    var miniArt by mutableStateOf(Rect.Zero)
 
     /**
      * How far down the player already is when a pull closed it (px). The close starts from here
@@ -78,15 +64,6 @@ object PlayerSheet {
 fun Modifier.miniPlayerAnchor(): Modifier = composed {
     DisposableEffect(Unit) { onDispose { PlayerSheet.miniTop = 0f } }
     onGloballyPositioned { PlayerSheet.miniTop = it.boundsInWindow().top }
-}
-
-/**
- * Keeps [PlayerSheet.miniArt] on the capsule's artwork while it is composed, and clears it when the
- * bar leaves the screen: the player must not grow out of, or sink into, a thumbnail that is gone.
- */
-fun Modifier.miniPlayerArtAnchor(): Modifier = composed {
-    DisposableEffect(Unit) { onDispose { PlayerSheet.miniArt = Rect.Zero } }
-    onGloballyPositioned { PlayerSheet.miniArt = it.boundsInWindow() }
 }
 
 /**

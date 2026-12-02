@@ -14,7 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -102,7 +101,6 @@ import com.music.spotui.ui.components.DownloadBadge
 import com.music.spotui.ui.components.GlyphSwap
 import com.music.spotui.ui.components.secondaryClick
 import com.music.spotui.ui.immersive.components.ImmersiveCover
-import com.music.spotui.ui.immersive.motion.immersiveCoverFlight
 import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
 import com.music.spotui.ui.immersive.components.ImmersiveSongTitle
 import com.music.spotui.ui.immersive.components.immersiveClickable
@@ -264,8 +262,6 @@ internal fun ImmersiveRowDivider(inset: Dp) {
 @Composable
 internal fun AlbumBackdrop(
     coverUrl: String?,
-    /** The page's own uri: the key a card's artwork was tapped with, for the flight into this page. */
-    uri: String = "",
     tint: Color,
     isLiked: Boolean,
     artHeight: Dp,
@@ -300,10 +296,7 @@ internal fun AlbumBackdrop(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     transition = CrossFade,
-                    // The sleeve a card was tapped on lands here, on the page this app always had.
-                    modifier = Modifier.matchParentSize().immersiveCoverFlight(
-                        com.music.spotui.ui.immersive.motion.ImmersiveCoverFlight.key(uri),
-                    ),
+                    modifier = Modifier.matchParentSize(),
                 )
             }
             // Dark over the status bar for the bar's controls, clear across the art, then the page
@@ -467,16 +460,6 @@ internal fun ApplePageWash(coverUrl: String?, isLiked: Boolean, tint: Color, mod
         )
     }
 }
-
-/**
- * The page's ink: white on a dark page, black on a pale one. Apple Music never tints its words; it
- * picks the one of these two that the artwork's colour can carry, and the play capsule is filled
- * with the ink so it always reads as the page's opposite.
- */
-internal val LocalAppleInk = androidx.compose.runtime.staticCompositionLocalOf { Color.White }
-
-/** The ink for a page washed in [tint]. */
-internal fun appleInkFor(tint: Color): Color = if (tint.luminance() > 0.5f) Color.Black else Color.White
 
 /**
  * A round glass control of the Apple page, for the discs floating over the wash and for the two

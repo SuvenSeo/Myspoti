@@ -114,7 +114,6 @@ import com.music.spotui.ui.immersive.components.ImmersiveButton
 import com.music.spotui.ui.components.GlyphSwap
 import com.music.spotui.ui.immersive.components.ImmersiveCircleButton
 import com.music.spotui.ui.immersive.components.ImmersiveCover
-import com.music.spotui.ui.immersive.motion.immersiveCoverFlight
 import com.music.spotui.ui.immersive.components.ImmersiveExplicitBadge
 import com.music.spotui.ui.immersive.components.ImmersiveListRow
 import com.music.spotui.ui.immersive.components.ImmersiveMessageState
@@ -218,8 +217,7 @@ internal fun albumSleeve(maxWidth: Dp, maxHeight: Dp): Dp = maxWidth.coerceAtMos
  * The side of the Apple Music page's sleeve: a square inset from the screen's edges (about 86% of
  * its width), and no taller than half the window so the title under it is on the first screen.
  */
-internal fun appleSleeve(maxWidth: Dp, maxHeight: Dp, playlist: Boolean = false): Dp =
-    (maxWidth * if (playlist) 0.934f else 0.691f).coerceAtMost(maxHeight * 0.52f)
+internal fun appleSleeve(maxWidth: Dp, maxHeight: Dp): Dp = (maxWidth * 0.86f).coerceAtMost(maxHeight * 0.5f)
 
 /**
  * Nothing is known of the page yet: the artwork's own place and the track list stand as shimmer.
@@ -789,7 +787,7 @@ private val LikedTint = Color(0xFF4A3FA8)
  * and the round buttons. The artwork behind it is [AlbumBackdrop].
  */
 @Composable
-internal fun ContextHeader(
+private fun ContextHeader(
     navController: NavController,
     p: ContextPageModel,
     artHeight: Dp,
@@ -904,7 +902,7 @@ internal fun ContextHeader(
  * rules, so the wash runs the whole page.
  */
 @Composable
-internal fun AppleContextHeader(
+private fun AppleContextHeader(
     navController: NavController,
     p: ContextPageModel,
     art: Dp,
@@ -939,32 +937,15 @@ internal fun AppleContextHeader(
     ) {
         // Clear of the discs floating over the page: the sleeve starts where the bar would end.
         Spacer(Modifier.height(immersiveTopContentPadding()))
-        Box(
-            Modifier
-                .size(art)
-                .then(
-                    // A playlist's sleeve bleeds to the edges of the page and melts into the tint; an
-                    // album's is a crisp card with a hairline rim, as the capture shows the two.
-                    if (p.type == "playlist" || p.type == "liked" || p.isBlend) Modifier
-                    else Modifier.shadow(10.dp, AppleSleeveShape),
-                ),
-        ) {
+        Box(Modifier.size(art)) {
             if (isLiked) LikedSleeve(Modifier.matchParentSize(), AppleSleeveShape)
             // No hairline: the art is meant to meet the wash at its edge, not be framed by it.
-            // The sleeve a card was tapped on lands here: the same key the card carried.
-            else ImmersiveCover(
-                p.coverUri,
-                Modifier.matchParentSize().immersiveCoverFlight(
-                    com.music.spotui.ui.immersive.motion.ImmersiveCoverFlight.key(p.uri),
-                ),
-                AppleSleeveShape,
-                border = false,
-            )
+            else ImmersiveCover(p.coverUri, Modifier.matchParentSize(), AppleSleeveShape, border = false)
         }
         Spacer(Modifier.height(18.dp))
         Text(
             text = p.name,
-            style = Immersive.LargeTitle.copy(fontSize = 22.sp, lineHeight = 28.sp, color = LocalAppleInk.current),
+            style = Immersive.LargeTitle.copy(fontSize = 28.sp, lineHeight = 34.sp),
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -976,20 +957,17 @@ internal fun AppleContextHeader(
         if (p.tracks.isNotEmpty()) {
             val thisPlaying = isThisContext && playing
             Spacer(Modifier.height(20.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 AppleGlassCircle(
                     icon = if (shuffled && smart) Icons.Rounded.AutoAwesome else Icons.Rounded.Shuffle,
                     contentDescription = stringResource(R.string.immersive_shell_shuffle),
                     onClick = onShuffle,
                     tint = if (shuffled) Immersive.Accent else Immersive.Text,
-                    size = 58.dp,
                 )
-                Spacer(Modifier.width(14.dp))
                 ApplePlayPill(playing = thisPlaying, onClick = onPlay)
-                Spacer(Modifier.width(15.dp))
                 if (p.type == "liked") {
                     // Nothing to add or save on Liked Songs, but the capsule stays the middle of three.
-                    Spacer(Modifier.size(58.dp))
+                    Spacer(Modifier.size(46.dp))
                 } else {
                     AppleGlassCircle(
                         // The plus of the Apple Music page: what it adds is the page itself, and a
@@ -998,7 +976,6 @@ internal fun AppleContextHeader(
                         contentDescription = stringResource(if (saved) R.string.immersive_detail_unsave else R.string.immersive_detail_save),
                         onClick = onToggleSaved,
                         tint = if (saved) Immersive.Accent else Immersive.Text,
-                        size = 58.dp,
                     )
                 }
             }
@@ -1108,30 +1085,23 @@ private fun PageDownloadButton(p: ContextPageModel, onAskRemoveDownloads: () -> 
  */
 @Composable
 private fun ApplePlayPill(playing: Boolean, onClick: () -> Unit) {
-    // The measured capsule: 159 x 58 pt, a 29 pt radius, filled with the page's opposite (black on
-    // a pale page, white on a dark one) and never tinted with the accent.
-    val ink = com.music.spotui.ui.immersive.screens.LocalAppleInk.current
     Row(
         modifier = Modifier
-            .width(159.dp)
-            .height(58.dp)
+            .width(132.dp)
+            .height(46.dp)
             .clip(CircleShape)
-            .background(ink)
+            .background(Color.White)
             .immersiveClickable(onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlyphSwap(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow) {
-            Icon(it, contentDescription = null, tint = if (ink == Color.Black) Color.White else Color.Black, modifier = Modifier.size(20.dp))
+            Icon(it, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(8.dp))
         Text(
             text = stringResource(if (playing) R.string.immersive_detail_pause else R.string.collection_play),
-            style = Immersive.BodyStrong.copy(
-                color = if (ink == Color.Black) Color.White else Color.Black,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
+            style = Immersive.BodyStrong.copy(color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
             maxLines = 1,
         )
     }
