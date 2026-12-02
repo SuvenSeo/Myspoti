@@ -272,14 +272,19 @@ internal fun ContextLoading(navController: NavController, sleeve: Dp, apple: Boo
 private fun ImmersiveContextContent(navController: NavController, vm: ContextViewModel, p: ContextPageModel, art: Dp, apple: Boolean = false) {
     val context = LocalContext.current
     val playerVm: PlayerViewModel = viewModel()
-    val currentSongId = playerVm.currentSongId.value
-    val playing = playerVm.currentSongPlayingState.value
     val shuffle = playerVm.shuffleState.value
-    val np by SongPlayer.nowPlaying
     val isLiked = p.type == "liked" || p.type == "liked-artist"
-    val isThisContext = np.contextUri == p.uri || (isLiked && np.contextUri.contains(":collection"))
+    // Which list the player is in, and whether it is this one: kept as a derived value because the
+    // page below is seven hundred lines that do not all move with the player. The header and the
+    // rows read their own share of the player where they draw it, and the taps read this when they
+    // run, so starting another track redraws the pill and the rows and not the whole page.
+    val thisContext = remember(p.uri, isLiked) {
+        derivedStateOf {
+            val np = SongPlayer.nowPlaying.value
+            np.contextUri == p.uri || (isLiked && np.contextUri.contains(":collection"))
+        }
+    }
     val contextSaved by vm.contextSaved
-    val savedTracks by vm.savedUris
     val smart = SmartShuffle.on.value == p.uri
     val tapper = rememberTrackTapper()
 
@@ -430,9 +435,10 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
     val rows = shown.first
 
     // What the Play pill does: pause / resume this list, else start it (smart shuffle if it is on).
+    // The player is read as the tap runs: it may have moved since this page was drawn.
     fun onPlay() = when {
-        isThisContext && playing -> SongPlayer.pause()
-        isThisContext -> SongPlayer.play()
+        thisContext.value && playerVm.currentSongPlayingState.value -> SongPlayer.pause()
+        thisContext.value -> SongPlayer.play()
         p.tracks.isNotEmpty() && SmartShuffle.on.value == p.uri -> vm.playSmart(p, null)
         p.tracks.isNotEmpty() -> vm.play(p, if (shuffle) p.tracks.random() else sort.apply(p.tracks).first(), sort)
         else -> Unit
@@ -444,7 +450,7 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
         } else {
             SmartShuffle.on.value = p.uri
             Toast.makeText(context, context.getString(R.string.immersive_detail_smart_shuffle_on), Toast.LENGTH_SHORT).show()
-            if (isThisContext) vm.playSmart(p, p.tracks.firstOrNull { it.id == currentSongId })
+            if (thisContext.value) vm.playSmart(p, p.tracks.firstOrNull { it.id == playerVm.currentSongId.value })
         }
     }
     // What the Shuffle pill does: start the list shuffled from a random song, and every tap again
@@ -455,7 +461,7 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
         if (p.tracks.isEmpty()) return
         if (smart) return vm.playSmart(p, null)
         playerVm.updateShuffleState(true)
-        val others = if (isThisContext) p.tracks.filter { it.id != currentSongId } else p.tracks
+        val others = if (thisContext.value) p.tracks.filter { it.id != playerVm.currentSongId.value } else p.tracks
         vm.play(p, others.ifEmpty { p.tracks }.random(), sort)
     }
 
@@ -514,6 +520,10 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
             modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
         ) {
             item(key = "header") {
+                // The header's own share of the player: read in the item, so a track change or a
+                // pause redraws this one item and not the page's list around it.
+                val isThisContext = thisContext.value
+                val playing = playerVm.currentSongPlayingState.value
                 if (apple) AppleContextHeader(
                     navController = navController,
                     p = p,
@@ -638,12 +648,20 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
                         }
                         // As in the Classic list: the heart and the download of the song, from the same state
                         // (what Spotify last reported, the list's one batch check, the downloads kept on the phone).
-                        val likes = com.music.spotui.di.trackSaved(song.spotifyTrackId, savedTracks)
-                        val keep = OfflineStore.statusOf(song.spotifyTrackId)
+                        // Each is followed for this song alone: a download writes the store a few times a
+                        // track, and a row that read it plainly redrew for every other row's writes.
+                        val thisSong by remember(song.id) { derivedStateOf { playerVm.currentSongId.value == song.id } }
+                        val thisPlaying by remember(song.id) {
+                            derivedStateOf { playerVm.currentSongId.value == song.id && playerVm.currentSongPlayingState.value }
+                        }
+                        val likes by remember(song.id) {
+                            derivedStateOf { com.music.spotui.di.trackSaved(song.spotifyTrackId, vm.savedUris.value) }
+                        }
+                        val keep by remember(song.id) { derivedStateOf { OfflineStore.statusOf(song.spotifyTrackId) } }
                         if (apple) AppleTrackRow(
                             song = song,
-                            playing = song.id == currentSongId && playing,
-                            current = song.id == currentSongId,
+                            playing = thisPlaying,
+                            current = thisSong,
                             onClick = {
                                 dismissKeyboard()
                                 tapper.tap(song) { if (SmartShuffle.on.value == p.uri) vm.playSmart(p, song) else vm.play(p, song, sort) }
@@ -657,8 +675,8 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
                             trailing = trails,
                         ) else ImmersiveSongRow(
                             song = song,
-                            playing = song.id == currentSongId && playing,
-                            current = song.id == currentSongId,
+                            playing = thisPlaying,
+                            current = thisSong,
                             onClick = {
                                 dismissKeyboard()
                                 tapper.tap(song) { if (SmartShuffle.on.value == p.uri) vm.playSmart(p, song) else vm.play(p, song, sort) }
@@ -689,7 +707,7 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
                             subtitle = item.artist,
                             imageUrl = item.artUri,
                             round = false,
-                            playing = LocalPlayer.active.value && np.uri == "local:${track.id}",
+                            playing = LocalPlayer.active.value && SongPlayer.nowPlaying.value.uri == "local:${track.id}",
                             onClick = { LocalPlayer.play(additions.map { it.toTrack() }, index, context = p.name) },
                             trailing = {
                                 Icon(
@@ -708,7 +726,7 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
                 }
             }
             // "Recommended songs", as under an own playlist in the official apps (an empty one too).
-            if (p.type == "playlist" && vm.editableContext.value && find.isBlank() && !p.isBlend) immersiveRecommended(vm, p, context, currentSongId)
+            if (p.type == "playlist" && vm.editableContext.value && find.isBlank() && !p.isBlend) immersiveRecommended(vm, p, context, playerVm)
             // An album: "More like this", albums close to its first song.
             if (p.type == "album") item(key = "similar") {
                 SimilarAlbums(navController, p.tracks.firstOrNull()?.spotifyTrackId.orEmpty(), p.uri)
@@ -1308,7 +1326,7 @@ private const val RECS_COUNT_SHOWN = 10
 
 /** The suggestions under an own playlist: tap to listen, "+" to add, "Refresh" for others. */
 private fun androidx.compose.foundation.lazy.LazyListScope.immersiveRecommended(
-    vm: ContextViewModel, p: ContextPageModel, context: android.content.Context, currentSongId: Int,
+    vm: ContextViewModel, p: ContextPageModel, context: android.content.Context, playerVm: com.music.spotui.ui.viewmodel.PlayerViewModel,
 ) {
     item(key = "recs-title") {
         LaunchedEffect(p.uri) { vm.loadRecs(p) }
@@ -1338,7 +1356,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.immersiveRecommended(
         ImmersiveSongRow(
             song = song,
             playing = false,
-            current = song.id == currentSongId,
+            current = song.id == playerVm.currentSongId.value,
             onClick = { SongPlayer.playSong(song.url, context, songs = listOf(song)) },
             onMore = null,
             modifier = immersiveItemPlacement(),

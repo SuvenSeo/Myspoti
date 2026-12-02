@@ -605,11 +605,17 @@ fun ContextScreen(navController: NavController, type: String, id: String) {
 private fun ContextContent(navController: NavController, vm: ContextViewModel, p: ContextPageModel) {
     val context = LocalContext.current
     val playerVm: com.music.spotui.ui.viewmodel.PlayerViewModel = viewModel()
-    val currentSongId = playerVm.currentSongId.value
-    val playing = playerVm.currentSongPlayingState.value
     val shuffle = playerVm.shuffleState.value
-    val np by SongPlayer.nowPlaying
-    val isThisContext = np.contextUri == p.uri || ((p.type == "liked" || p.type == "liked-artist") && np.contextUri.contains(":collection"))
+    // Which list the player is in, and whether it is this one: kept as a derived value because the
+    // page around it does not move with the player. The header and the rows read their own share of
+    // the player where they draw it, and the taps read this when they run, so starting another
+    // track redraws the play button and the rows and not the whole page.
+    val thisContext = remember(p.uri, p.type) {
+        derivedStateOf {
+            val np = SongPlayer.nowPlaying.value
+            np.contextUri == p.uri || ((p.type == "liked" || p.type == "liked-artist") && np.contextUri.contains(":collection"))
+        }
+    }
     val saved by vm.savedUris
     val contextSaved by vm.contextSaved
 
@@ -825,6 +831,10 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
     ) {
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().nestedScroll(revealPull)) {
         item(key = "header") {
+            // The header's own share of the player: read in the item, so a track change or a pause
+            // redraws this one item and not the page's list around it.
+            val isThisContext = thisContext.value
+            val playing = playerVm.currentSongPlayingState.value
             Column(Modifier.fillMaxWidth()) {
                 // The artwork runs to the screen's edges, up under the status bar, and ends on the
                 // page's own colour: the songs below read as the same surface, not a picture in a box.
@@ -1055,7 +1065,7 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
                                     shuffle && (p.type == "playlist" || p.type == "liked") -> {
                                         SmartShuffle.on.value = p.uri
                                         android.widget.Toast.makeText(context, context.getString(R.string.smart_shuffle_on), android.widget.Toast.LENGTH_SHORT).show()
-                                        if (isThisContext) vm.playSmart(p, p.tracks.firstOrNull { it.id == currentSongId })
+                                        if (isThisContext) vm.playSmart(p, p.tracks.firstOrNull { it.id == playerVm.currentSongId.value })
                                     }
                                     else -> playerVm.updateShuffleState(!shuffle)
                                 }
@@ -1141,6 +1151,12 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
         // While a song is moved: the rows in the order under the finger.
         val (listed, keys) = drag.order?.takeIf { reordering }?.let { o -> o to o.map(PlaylistReorder::key) } ?: shown
         itemsIndexed(listed, key = { i, _ -> keys[i] }) { _, song ->
+            // This row's place in the player and its own marks, followed for this song alone: the
+            // player and the download store are written for one song at a time, and a row that read
+            // them plainly redrew for the writes of all the others.
+            val isCurrent by remember(song.id) { derivedStateOf { playerVm.currentSongId.value == song.id } }
+            val savedHere by remember(song.id) { derivedStateOf { com.music.spotui.di.trackSaved(song.spotifyTrackId, saved) } }
+            val offlineHere by remember(song.id) { derivedStateOf { com.music.spotui.data.offline.OfflineStore.statusOf(song.spotifyTrackId) } }
             com.music.spotui.ui.components.SwipeToQueue(
                 song,
                 if (reordering) movableRow(drag, song, tone(0xFF2A2A2A)) else animatedRow(),
@@ -1155,9 +1171,9 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
             ) { TrackRow(
                 song = song,
                 showCover = p.type != "album",
-                isCurrent = song.id == currentSongId,
-                saved = com.music.spotui.di.trackSaved(song.spotifyTrackId, saved),
-                offline = com.music.spotui.data.offline.OfflineStore.statusOf(song.spotifyTrackId),
+                isCurrent = isCurrent,
+                saved = savedHere,
+                offline = offlineHere,
                 addedBy = vm.adders.value.let { a -> a["row:" + song.rowUid] ?: a["song:" + song.spotifyTrackId] },
                 onClick = { dismissKeyboard(); if (SmartShuffle.on.value == p.uri) vm.playSmart(p, song) else vm.play(p, song, sort) },
                 onMore = { menuSong = song },
@@ -1166,7 +1182,7 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
             ) }
         }
         // "Recommended songs", as under an own playlist in the official apps (an empty one too).
-        if (p.type == "playlist" && vm.editableContext.value && find.isBlank() && !p.isBlend) recommendedItems(vm, p, ctx, currentSongId)
+        if (p.type == "playlist" && vm.editableContext.value && find.isBlank() && !p.isBlend) recommendedItems(vm, p, ctx, playerVm)
         // Phone files added to this Spotify playlist on this phone (Spotify can't hold them).
         if (p.type == "playlist") {
             val playlistId = p.uri.substringAfterLast(":")
@@ -1349,7 +1365,9 @@ private class ExtrasReveal : androidx.compose.ui.input.nestedscroll.NestedScroll
 private const val RECS_COUNT = 10
 
 /** The suggestions under an own playlist: tap to listen, "+" to add, "Refresh" for others. */
-private fun androidx.compose.foundation.lazy.LazyListScope.recommendedItems(vm: ContextViewModel, p: ContextPageModel, context: android.content.Context, currentSongId: Int) {
+private fun androidx.compose.foundation.lazy.LazyListScope.recommendedItems(
+    vm: ContextViewModel, p: ContextPageModel, context: android.content.Context, playerVm: com.music.spotui.ui.viewmodel.PlayerViewModel,
+) {
     item(key = "recs-title") {
         LaunchedEffect(p.uri) { vm.loadRecs(p) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(16.dp, 28.dp, 8.dp, 4.dp)) {
@@ -1368,7 +1386,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendedItems(vm: 
     else items(recs, key = { "rec-" + it.spotifyTrackId }) { song ->
         RecommendedRow(
             song,
-            isCurrent = song.id == currentSongId,
+            isCurrent = song.id == playerVm.currentSongId.value,
             onPlay = { SongPlayer.playSong(song.url, context, songs = listOf(song)) },
             onAdd = {
                 vm.takeRec(p, song)
@@ -1483,13 +1501,18 @@ private fun TrackRow(
     // A greyed row is still tried (see the click): the tap is followed by a check, not a refusal.
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val appContext = androidx.compose.ui.platform.LocalContext.current
+    // Whether this song is marked "Not interested", for this song alone: the hidden list is written
+    // whenever one is hidden or taken back, and a row that read it plainly redrew for every write.
+    val shown by remember(song.id) {
+        derivedStateOf { song.playable && !com.music.spotui.data.preferences.HiddenSongs.isHidden(song.spotifyTrackId) }
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
         modifier = Modifier
             .fillMaxWidth()
             // A song marked "Not interested" is dimmed too (lists skip it; a tap still plays it).
-            .then(if (song.playable && !com.music.spotui.data.preferences.HiddenSongs.isHidden(song.spotifyTrackId)) Modifier else Modifier.alpha(0.4f))
+            .then(if (shown) Modifier else Modifier.alpha(0.4f))
             .clickable {
                 onClick()
                 // Spotify's playability flag is per market and can be wrong (testers heard greyed
