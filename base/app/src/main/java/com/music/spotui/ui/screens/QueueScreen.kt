@@ -65,8 +65,8 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 /**
  * The "play queue" — the track that's playing now plus everything coming up (Spotify's Queue
  * view). Tapping an upcoming track jumps straight to it; dragging its handle reorders it, within
- * its section or up into the queue; swiping a row right moves a "Next from" row into "Next in
- * queue" and left takes the row out, both with the app's one Undo. Clearing the queue asks first.
+ * its section or up into the queue; swiping a row left sends it to play next, right takes it out,
+ * both with the app's one Undo. Clearing the queue asks first.
  */
 @OptIn(ExperimentalGlideComposeApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -100,6 +100,8 @@ fun QueueScreen(navController: NavController) {
     var dragRows by remember { mutableStateOf<Map<String, QueueRow>>(emptyMap()) }
     val order = dragOrder ?: flatOrder(rows)
     val byKey = if (dragOrder != null) dragRows else rows.associateBy { it.key }
+    // The first upcoming row, the song that plays next: it has nowhere sooner to go.
+    val nextKey = order.firstOrNull { it != HEADING_NEXT }
     // The queued row each queued row runs ahead of: where the Undo of a removal puts it back.
     val queuedBelow = remember(order, byKey) {
         var below: SongPlayer.QueueItem? = null
@@ -232,7 +234,7 @@ fun QueueScreen(navController: NavController) {
                 val onStartNow by rememberUpdatedState<(androidx.compose.ui.geometry.Offset) -> Unit>({ onDragStarted(k) })
                 val onStopNow by rememberUpdatedState<() -> Unit>({ onDragStopped(k) })
                 ReorderableItem(reorder, key = k, animateItemModifier = animatedRow()) { dragging ->
-                    QueueRowSwipe(row.item, row.queued, queuedBelow[k], enabled = !dragging) {
+                    QueueRowSwipe(row.item, queuedBelow[k], next = k == nextKey, enabled = !dragging) {
                         QueueRow(
                             song = row.item.song,
                             highlight = false,
