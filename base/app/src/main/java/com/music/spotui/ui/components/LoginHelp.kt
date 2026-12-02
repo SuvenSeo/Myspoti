@@ -2,7 +2,9 @@ package com.music.spotui.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,7 +77,33 @@ fun LoginHelpDialog(onClose: () -> Unit) {
         onDismissRequest = onClose,
         containerColor = Color(0xFF242424),
         title = { Text(stringResource(R.string.login_help_title), color = AppText) },
-        text = { Text(stringResource(R.string.login_help_detail), color = AppText.copy(alpha = 0.7f)) },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                Text(stringResource(R.string.login_help_detail), color = AppText.copy(alpha = 0.7f))
+                // Spotify's own risk check answers "Oops! Something went wrong" to some browser
+                // identities at the e-mail step. This asks the sign-in page for the phone's own
+                // rather than the desktop string the player runs with, and starts the flow again.
+                var native by remember {
+                    mutableStateOf(
+                        ctx.getSharedPreferences("settings_prefs", android.content.Context.MODE_PRIVATE)
+                            .getBoolean("login_native_ua", false),
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    (if (native) "✓  " else "") + stringResource(R.string.login_help_native_ua),
+                    color = if (native) AppAccent else AppText,
+                    fontFamily = AppSans, fontSize = 14.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
+                        native = !native
+                        ctx.getSharedPreferences("settings_prefs", android.content.Context.MODE_PRIVATE)
+                            .edit().putBoolean("login_native_ua", native).apply()
+                        onClose()
+                        MyspotiRuntime.host.retryLogin()
+                    }.padding(vertical = 8.dp),
+                )
+            }
+        },
         confirmButton = {
             TextButton(onClick = { onClose(); sendLoginReport(ctx) }) {
                 Text(stringResource(R.string.login_help_send), color = AppAccent)

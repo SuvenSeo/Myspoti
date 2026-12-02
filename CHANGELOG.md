@@ -2,6 +2,10 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 2.10.1
+
+- 🔑 **A second way past "Oops! Something went wrong" at the sign-in.** Spotify's own risk check answers that to some browser identities at the e-mail step. The sign-in's Help now has **"Use the phone's own browser for the sign-in"**: it asks the sign-in page for the phone's own browser identity instead of the desktop one the player runs with, and restarts the flow. Off by default; the player still uses the identity it needs.
+
 ## 2.10.0
 
 Another release with no visual change: what the app stops doing.

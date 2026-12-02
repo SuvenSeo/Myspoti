@@ -116,6 +116,18 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
      * between them is itself the tell.
      */
     internal val fingerprint = Fingerprint.of(context)
+
+    /** The page's own browser identity, before the desktop one is set on it. */
+    private var nativeUserAgent: String = ""
+
+    /**
+     * Whether the sign-in page keeps the phone's own browser identity instead of the desktop one the
+     * player runs with (Settings-free, from the sign-in's Help: see [LoginUaPref]). Spotify's own
+     * risk check answers "Oops! Something went wrong" at the e-mail step to some identities, and a
+     * browser it has never seen is a better bet than the same desktop string every install uses.
+     */
+    private fun loginUsesNativeIdentity(): Boolean =
+        context.getSharedPreferences("settings_prefs", Context.MODE_PRIVATE).getBoolean("login_native_ua", false)
     val userAgent: String get() = fingerprint.userAgent
 
     init {
@@ -253,6 +265,9 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
             javaScriptEnabled = true
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
+            // Kept before the spoofed one goes in: the sign-in can be tried with the phone's own
+            // browser identity instead (see [LoginUaPref]) when Spotify refuses the desktop one.
+            nativeUserAgent = userAgentString
             userAgentString = fingerprint.userAgent
             cacheMode = WebSettings.LOAD_DEFAULT
             loadWithOverviewMode = true
@@ -368,6 +383,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 Logbook.log("page start ${Logbook.noQuery(url).take(120)}")
+                applyLoginIdentity(view, isLoginPage(url))
                 mainFrameFailed = false
                 // A "finished" comes just before the player's document starts: its wait must not run out on a
                 // page still loading (a page thrown away at 10 s, and a cold start of 30 s, on the test phone).
@@ -524,6 +540,47 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
 
     /** Spotify's sign-in pages and the "Continue with Google / Facebook / Apple" ones (see [LoginLoad.isLoginUrl]). */
     private fun isLoginPage(url: String?) = LoginLoad.isLoginUrl(url)
+
+    /**
+     * The browser identity a page is asked for with: on a sign-in page, the phone's own when the
+     * Help offers it, so Spotify sees a browser rather than this app's desktop string; everywhere
+     * else, the desktop one the player needs.
+     */
+    private fun applyLoginIdentity(view: WebView, login: Boolean) {
+        val native = login && loginUsesNativeIdentity() && nativeUserAgent.isNotBlank()
+        val wanted = if (native) nativeUserAgent else fingerprint.userAgent
+        if (view.settings.userAgentString != wanted) {
+            view.settings.userAgentString = wanted
+            Logbook.log(if (native) "sign-in: the phone's own browser identity" else "page: the player's desktop identity")
+        }
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.USER_AGENT_METADATA)) {
+            // The hints have to agree with the string: the native identity is a mobile WebView.
+            runCatching {
+                androidx.webkit.WebSettingsCompat.setUserAgentMetadata(
+                    view.settings,
+                    if (native) androidx.webkit.UserAgentMetadata.Builder()
+                        .setPlatform("Android")
+                        .setMobile(true)
+                        .setModel("")
+                        .build()
+                    else androidx.webkit.UserAgentMetadata.Builder()
+                        .setBrandVersionList(fingerprint.brands.map {
+                            androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
+                                .setBrand(it.name).setMajorVersion(it.major).setFullVersion(it.fullVersion).build()
+                        })
+                        .setFullVersion(fingerprint.fullVersion)
+                        .setPlatform("Linux")
+                        .setPlatformVersion(fingerprint.kernel)
+                        .setArchitecture("x86")
+                        .setBitness(64)
+                        .setMobile(false)
+                        .setModel("")
+                        .setWow64(false)
+                        .build(),
+                )
+            }
+        }
+    }
 
     fun load() = load(firstWatchMs = LOAD_WATCH_MS)
 
