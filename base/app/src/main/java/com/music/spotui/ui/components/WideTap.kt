@@ -47,7 +47,7 @@ fun Modifier.widePressable(
     onClick: () -> Unit,
 ): Modifier = composed {
     val source = remember { MutableInteractionSource() }
-    pressScale(source, pressedScale).wideClickable(horizontal, vertical, source, onClick = onClick)
+    pressFeedback(source, pressedScale).wideClickable(horizontal, vertical, source, onClick = onClick)
 }
 
 private data class WideClickElement(

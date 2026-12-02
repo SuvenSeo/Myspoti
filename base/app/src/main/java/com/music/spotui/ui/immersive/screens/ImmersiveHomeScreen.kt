@@ -204,7 +204,7 @@ fun ImmersiveHomeScreen(navController: NavController) {
             when {
                 feed != null && feed.sections.isNotEmpty() -> {
                     shortcuts?.let { tiles ->
-                        item(key = "home:shortcuts") {
+                        item(key = "home:shortcuts", contentType = "home:shortcuts") {
                             // The feed fades in over its placeholder (see immersiveFeedSkeleton).
                             Box(arrivingRow()) {
                                 HomeCardGlass(atmosphere) { ShortcutGrid(navController, tiles, playingContext) }
@@ -212,7 +212,7 @@ fun ImmersiveHomeScreen(navController: NavController) {
                         }
                     }
                     carousels.forEachIndexed { index, section ->
-                        item(key = "home:section:$index:${section.title}") {
+                        item(key = "home:section:$index:${section.title}", contentType = "home:section") {
                             // The lead carousel gets the big cards, unless it is a row of artists.
                             val hero = index == 0 && section.items.none { it is HomeItem.Artist }
                             Box(arrivingRow()) {
@@ -223,12 +223,12 @@ fun ImmersiveHomeScreen(navController: NavController) {
                         }
                     }
                     // Sections from extensions (home.sections), after Spotify's own.
-                    item(key = "home:extensions") {
+                    item(key = "home:extensions", contentType = "home:extensions") {
                         com.music.spotui.extensions.ExtensionBlocks(app.myspoti.extensions.Hook.HOME, app.myspoti.extensions.Surface.HOME, "{}")
                     }
                 }
                 home is Response.Loading -> immersiveFeedSkeleton(firstIsHero = true)
-                else -> item(key = "home:message") {
+                else -> item(key = "home:message", contentType = "home:message") {
                     ImmersiveMessageState(
                         message = stringResource(if (home is Response.Error) R.string.home_error else R.string.home_empty),
                         actionLabel = if (home is Response.Error) stringResource(R.string.home_retry) else null,
@@ -437,6 +437,14 @@ private fun HomeItem.contextUri(): String = when (this) {
     is HomeItem.Show -> if (id.isNotBlank() && !isEpisode) "spotify:show:$id" else ""
 }
 
+/** The kind of card a home item draws, for a shelf's content types. */
+private fun HomeItem.cardKind(): String = when (this) {
+    is HomeItem.Album -> "album"
+    is HomeItem.Playlist -> "playlist"
+    is HomeItem.Artist -> "artist"
+    is HomeItem.Show -> if (isEpisode) "episode" else "show"
+}
+
 /** True while this card's album, playlist or artist is the playing context, [playingContext]. */
 private fun HomeItem.isPlayingIn(playingContext: String): Boolean {
     val uri = contextUri()
@@ -474,7 +482,9 @@ private fun HeroSection(navController: NavController, section: HomeSection, play
             val cardWidth = immersiveHeroCardWidth(maxWidth)
             val keys = remember(section.items) { homeItemKeys(section.items) }
             ImmersiveShelfRow {
-                items(section.items.size, key = { keys[it] }) { i ->
+                // Big album and artist cards share this row: one content type per kind lets the row
+                // reuse their slots instead of building a whole card again at each change of kind.
+                items(section.items.size, key = { keys[it] }, contentType = { section.items[it].cardKind() }) { i ->
                     val item = section.items[i]
                     // One lambda per card, so the press hint's pointer input is not restarted by a recomposition.
                     val hint = remember(item) { { prefetchHomeItem(item) } }
@@ -500,7 +510,7 @@ private fun HeroSection(navController: NavController, section: HomeSection, play
 private fun ShelfSection(navController: NavController, section: HomeSection, playingContext: State<String>) {
     val keys = remember(section.items) { homeItemKeys(section.items) }
     ImmersiveShelf(title = section.title) {
-        items(section.items.size, key = { keys[it] }) { i ->
+        items(section.items.size, key = { keys[it] }, contentType = { section.items[it].cardKind() }) { i ->
             val item = section.items[i]
             val hint = remember(item) { { prefetchHomeItem(item) } }
             ImmersiveShelfCard(

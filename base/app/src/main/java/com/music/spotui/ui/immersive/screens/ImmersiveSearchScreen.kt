@@ -77,6 +77,7 @@ import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.immersive.sheets.ImmersiveSongOptionsSheet
 import com.music.spotui.ui.components.SwipeToQueue
 import com.music.spotui.ui.components.launchVoiceSearch
+import com.music.spotui.ui.components.uniqueKeys
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveButton
 import com.music.spotui.ui.immersive.components.ImmersiveCover
@@ -237,8 +238,8 @@ fun ImmersiveSearchScreen(navController: NavController) {
                         },
                     )
                 } else {
-                    item(key = "search:browse-header") { SectionHeader(stringResource(R.string.browse_all)) }
-                    items(tiles.chunked(browseCols), key = { row -> "browse:" + row.first().key }) { row ->
+                    item(key = "search:browse-header", contentType = "section-header") { SectionHeader(stringResource(R.string.browse_all)) }
+                    items(tiles.chunked(browseCols), key = { row -> "browse:" + row.first().key }, contentType = { "browse" }) { row ->
                         BrowseTileRow(row = row, columns = browseCols) { tile ->
                             // A genre opens a catalogue (a page of curated playlists), not a keyword search.
                             if (tile.key == ImmersiveNewReleasesGenre) navController.navigate(Routes.NewReleases.route)
@@ -249,7 +250,7 @@ fun ImmersiveSearchScreen(navController: NavController) {
             } else {
                 // The completions for what is typed: one tap searches it.
                 if (suggestions.isNotEmpty()) {
-                    items(suggestions, key = { "suggest:$it" }) { term ->
+                    items(suggestions, key = { "suggest:$it" }, contentType = { "suggestion" }) { term ->
                         SuggestionRow(term) { vm.search(term) }
                     }
                 }
@@ -367,7 +368,7 @@ private fun LazyListScope.recentSearches(
             )
         }
     }
-    items(recents.size, key = { "recent:${recents[it].type}:${recents[it].key}" }) { i ->
+    items(recents.size, key = { "recent:${recents[it].type}:${recents[it].key}" }, contentType = { "recent" }) { i ->
         val item = recents[i]
         val subtitle = when (item.type) {
             "song" -> stringResource(R.string.assisted_curation_search_song) + " • ${item.singer}"
@@ -485,14 +486,14 @@ private fun LazyListScope.searchResults(
     ) {
         when {
             loading -> immersiveSongListSkeleton(keyPrefix = "skeleton:search")
-            failed -> item(key = "search:failed") {
+            failed -> item(key = "search:failed", contentType = "message") {
                 ImmersiveMessageState(
                     message = stringResource(R.string.search_failed),
                     actionLabel = stringResource(R.string.home_retry),
                     onAction = onRetry,
                 )
             }
-            else -> item(key = "search:empty") {
+            else -> item(key = "search:empty", contentType = "message") {
                 ImmersiveMessageState(stringResource(R.string.assisted_curation_search_empty_view_no_result_title, text.trim()))
             }
         }
@@ -500,7 +501,7 @@ private fun LazyListScope.searchResults(
     }
 
     if (filter == SearchFilter.Profiles) {
-        items(profiles.size, key = { "profile:${profiles[it].uri}" }) { i ->
+        items(profiles.size, key = { "profile:${profiles[it].uri}" }, contentType = { "profile" }) { i ->
             val card = profiles[i]
             ImmersiveListRow(
                 title = card.title,
@@ -515,7 +516,7 @@ private fun LazyListScope.searchResults(
 
     // The All response carries its best song as a promoted card.
     if (top && songs.isNotEmpty()) {
-        item(key = "search:top-result") {
+        item(key = "search:top-result", contentType = "top-result") {
             TopResultCard(
                 song = songs.first(),
                 onPlay = { onSong(songs.first()) },
@@ -525,14 +526,16 @@ private fun LazyListScope.searchResults(
     }
     fun title(res: Int): @Composable () -> String = { stringResource(res) }
     section("songs", sectioned, title(R.string.assisted_curation_search_filter_songs), songs.size) { range ->
-        items(range.count(), key = { "song:${songs[range.first + it].id}:${range.first + it}" }) { n ->
+        val keys = uniqueKeys(songs.map { "song:${it.id}" })
+        items(keys.size, key = { keys[range.first + it] }, contentType = { "song" }) { n ->
             val song = songs[range.first + n]
             SongResultRow(song, currentSongId, playing, onClick = { onSong(song) }, onMore = { onSongMore(song) })
             if (n < range.count() - 1) RowDivider()
         }
     }
     section("artists", sectioned, title(R.string.assisted_curation_search_filter_artists), artists.size) { range ->
-        items(range.count(), key = { "artist:${artists[range.first + it].id}:${range.first + it}" }) { n ->
+        val keys = uniqueKeys(artists.map { "artist:${it.id.ifBlank { it.name }}" })
+        items(keys.size, key = { keys[range.first + it] }, contentType = { "artist" }) { n ->
             val artist = artists[range.first + n]
             ImmersiveListRow(
                 title = artist.name,
@@ -545,7 +548,8 @@ private fun LazyListScope.searchResults(
         }
     }
     section("albums", sectioned, title(R.string.assisted_curation_search_filter_albums), albums.size) { range ->
-        items(range.count(), key = { "album:${albums[range.first + it].spotifyId}:${range.first + it}" }) { n ->
+        val keys = uniqueKeys(albums.map { "album:${it.spotifyId.ifBlank { it.name }}" })
+        items(keys.size, key = { keys[range.first + it] }, contentType = { "album" }) { n ->
             val album = albums[range.first + n]
             ImmersiveListRow(
                 title = album.name,
@@ -558,7 +562,8 @@ private fun LazyListScope.searchResults(
         }
     }
     section("playlists", sectioned, title(R.string.assisted_curation_search_filter_playlists), playlists.size) { range ->
-        items(range.count(), key = { "playlist:${playlists[range.first + it].spotifyId}:${range.first + it}" }) { n ->
+        val keys = uniqueKeys(playlists.map { "playlist:${it.spotifyId.ifBlank { it.name }}" })
+        items(keys.size, key = { keys[range.first + it] }, contentType = { "playlist" }) { n ->
             val playlist = playlists[range.first + n]
             ImmersiveListRow(
                 title = playlist.name,
@@ -573,7 +578,8 @@ private fun LazyListScope.searchResults(
     }
     // Podcasts: shows (open their page) then individual episodes (play).
     section("shows", sectioned, title(R.string.assisted_curation_search_filter_podcasts), shows.size) { range ->
-        items(range.count(), key = { "show:${shows[range.first + it].id}:${range.first + it}" }) { n ->
+        val keys = uniqueKeys(shows.map { "show:${it.id.ifBlank { it.name }}" })
+        items(keys.size, key = { keys[range.first + it] }, contentType = { "show" }) { n ->
             val show = shows[range.first + n]
             ImmersiveListRow(
                 title = show.name,
@@ -586,14 +592,15 @@ private fun LazyListScope.searchResults(
         }
     }
     section("episodes", sectioned, title(R.string.assisted_curation_search_filter_episodes), episodes.size) { range ->
-        items(range.count(), key = { "episode:${episodes[range.first + it].id}:${range.first + it}" }) { n ->
+        val keys = uniqueKeys(episodes.map { "episode:${it.id}" })
+        items(keys.size, key = { keys[range.first + it] }, contentType = { "episode" }) { n ->
             val ep = episodes[range.first + n]
             SongResultRow(ep, currentSongId, playing, onClick = { onSong(ep) }, onMore = { onSongMore(ep) })
             if (n < range.count() - 1) RowDivider()
         }
     }
     // What extensions add for this search (search.provide), under Spotify's results.
-    if (filter != SearchFilter.Profiles && text.isNotBlank()) item(key = "search:extensions") {
+    if (filter != SearchFilter.Profiles && text.isNotBlank()) item(key = "search:extensions", contentType = "extensions") {
         com.music.spotui.extensions.ExtensionBlocks(
             app.myspoti.extensions.Hook.SEARCH, app.myspoti.extensions.Surface.SEARCH,
             kotlinx.serialization.json.buildJsonObject { put("query", kotlinx.serialization.json.JsonPrimitive(text.trim())) }.toString(),
@@ -611,7 +618,7 @@ private fun LazyListScope.section(
     rows: LazyListScope.(IntRange) -> Unit,
 ) {
     if (count == 0) return
-    if (titled) item(key = "section:$id") { SectionHeader(title()) }
+    if (titled) item(key = "section:$id", contentType = "section-header") { SectionHeader(title()) }
     rows(0 until count)
 }
 

@@ -75,6 +75,7 @@ import com.music.spotui.ui.components.QueueRowSwipe
 import com.music.spotui.ui.components.immersiveSwipeStyle
 import com.music.spotui.ui.components.shareEpisode
 import com.music.spotui.ui.components.spotifyUri
+import com.music.spotui.ui.components.uniqueKeys
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveButton
 import com.music.spotui.ui.immersive.components.ImmersiveCircleButton
@@ -378,6 +379,10 @@ fun ImmersiveEpisodeScreen(navController: NavController, episodeId: String, fall
 
 // ---------------------------------------------------------------- Queue
 
+/** A key per queue row: the uid the engine gave it, else its uri; a repeat gets a counter. */
+private fun queueRowKeys(items: List<SongPlayer.QueueItem>): List<String> =
+    uniqueKeys(items.map { it.uid.ifBlank { it.uri } })
+
 /**
  * The play queue route of the Immersive look: the song playing, then what is queued and what comes
  * next. The same two directions as the Classic page — left sends a row to play next, right takes it
@@ -389,18 +394,22 @@ fun ImmersiveQueueScreen(navController: NavController) {
     val q by SongPlayer.engineQueue
     val style = immersiveSwipeStyle()
     var askClear by remember { mutableStateOf(false) }
+    // A row's key is the uid the engine gave it, or its uri for a row queued without one, never
+    // its place: a removal then leaves every row below it with the key it already had.
+    val queuedKeys = remember(q.queued) { queueRowKeys(q.queued) }
+    val nextUpKeys = remember(q.nextUp) { queueRowKeys(q.nextUp) }
     ImmersivePage(
         title = stringResource(R.string.action_queue_label),
         onBack = { navController.popBackStack() },
         actions = if (q.queued.isEmpty()) null else ({ ImmersiveBarAction(Icons.Rounded.DeleteSweep, stringResource(R.string.clear_queue), onClick = { askClear = true }) }),
     ) {
         q.current?.let { cur ->
-            item(key = "now:header") { SectionHeader(stringResource(R.string.default_notification_channel_name)) }
-            item(key = "now") { ImmersiveSongRow(song = cur, playing = true, onClick = {}, onMore = null) }
+            item(key = "now:header", contentType = "queue:heading") { SectionHeader(stringResource(R.string.default_notification_channel_name)) }
+            item(key = "now", contentType = "queue:row") { ImmersiveSongRow(song = cur, playing = true, onClick = {}, onMore = null) }
         }
         if (q.queued.isNotEmpty()) {
-            item(key = "queued:header") { SectionHeader(stringResource(R.string.next_in_queue)) }
-            itemsIndexed(q.queued, key = { i, it -> "q" + i + it.uid + it.uri }) { i, item ->
+            item(key = "queued:header", contentType = "queue:heading") { SectionHeader(stringResource(R.string.next_in_queue)) }
+            itemsIndexed(q.queued, key = { i, _ -> "q:${queuedKeys[i]}" }, contentType = { _, _ -> "queue:row" }) { i, item ->
                 Column(immersiveItemPlacement()) {
                     // The queued row after this one: where the Undo of a removal puts it back.
                     QueueRowSwipe(item, before = q.queued.getOrNull(i + 1), next = i == 0, style = style) {
@@ -410,8 +419,8 @@ fun ImmersiveQueueScreen(navController: NavController) {
             }
         }
         if (q.nextUp.isNotEmpty()) {
-            item(key = "next:header") { SectionHeader(stringResource(R.string.next_up)) }
-            itemsIndexed(q.nextUp, key = { i, it -> "n" + i + it.uid + it.uri }) { i, item ->
+            item(key = "next:header", contentType = "queue:heading") { SectionHeader(stringResource(R.string.next_up)) }
+            itemsIndexed(q.nextUp, key = { i, _ -> "n:${nextUpKeys[i]}" }, contentType = { _, _ -> "queue:row" }) { i, item ->
                 Column(immersiveItemPlacement()) {
                     // A "Next from" row: left sends it to play next, right takes it out.
                     QueueRowSwipe(item, before = null, next = q.queued.isEmpty() && i == 0, style = style) {
