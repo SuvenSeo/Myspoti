@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.Delete
@@ -95,6 +96,8 @@ fun SongOptionsSheet(
     onDismiss: () -> Unit,
     nowPlaying: Boolean = false,
     onOpenQueue: (() -> Unit)? = null,
+    /** The player's lyrics, where its round lyrics button no longer stands (see PlayerButtonsPref). */
+    onOpenLyrics: (() -> Unit)? = null,
     // Removing a track only makes sense where it is listed in a playlist: the screen that
     // owns that playlist passes this, and handles the write plus its undo (it has the list).
     onRemoveFromPlaylist: (() -> Unit)? = null,
@@ -212,6 +215,14 @@ fun SongOptionsSheet(
                     com.music.spotui.di.Haptics.confirm()
                     toast(context.getString(R.string.snackbar_added_to_queue))
                     onDismiss()
+                }
+            }
+            // With "Show lyrics and queue buttons in the player" off, the player's two panel
+            // glyphs are gone and their actions sit here, beside the queue rows.
+            if (nowPlaying && onOpenLyrics != null && !com.music.spotui.data.preferences.PlayerButtonsPref.on) {
+                MenuRow(Icons.Outlined.Lyrics, stringResource(R.string.player_menu_lyrics), enabled = !isRadio) {
+                    onDismiss()
+                    onOpenLyrics()
                 }
             }
             if (nowPlaying && onOpenQueue != null) {

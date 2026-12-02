@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -42,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -61,6 +64,7 @@ import com.music.spotui.data.entity.ArtistOverviewModel
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.di.Graph
 import com.music.spotui.di.SongPlayer
+import com.music.spotui.ui.components.ClearSystemBars
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCircleButton
 import com.music.spotui.ui.immersive.components.ImmersiveCover
@@ -132,6 +136,8 @@ internal fun releaseDetail(album: AlbumsModel): String {
  */
 @Composable
 fun ImmersiveArtistScreen(navController: NavController, artistName: String, artistId: String = "") {
+    // The photo runs to the screen's edges: the bars are cleared while the page is up.
+    ClearSystemBars()
     val artistViewModel: ArtistViewModel = viewModel()
     val overview by artistViewModel.overview.collectAsState()
 
@@ -168,7 +174,13 @@ private fun ArtistLoading(navController: NavController, artistName: String, artH
             contentPadding = PaddingValues(bottom = Immersive.BottomChrome),
             modifier = Modifier.fillMaxSize().immersiveHazeSource(),
         ) {
-            item(key = "header") { ArtistNameHeader(name = artistName, artHeight = artHeight) }
+            item(key = "header") {
+                ArtistNameHeader(
+                    name = artistName, artHeight = artHeight,
+                    // The shimmer is not a title: it never moves the bar.
+                    titleTop = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) },
+                )
+            }
             immersiveDetailSkeleton(isArtist = true)
         }
         ImmersiveTopBar(title = "", collapse = { 0f }, onBack = { navController.navigateUp() })
@@ -180,6 +192,7 @@ private fun ArtistLoading(navController: NavController, artistName: String, artH
 private fun ArtistNameHeader(
     name: String,
     artHeight: Dp,
+    titleTop: androidx.compose.runtime.MutableFloatState,
     extra: (@Composable () -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxWidth()) {
@@ -194,7 +207,10 @@ private fun ArtistNameHeader(
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = Immersive.Gutter + 8.dp, end = Immersive.Gutter + 8.dp, top = 14.dp, bottom = 7.dp),
+                modifier = Modifier
+                    .padding(start = Immersive.Gutter + 8.dp, end = Immersive.Gutter + 8.dp, top = 14.dp, bottom = 7.dp)
+                    // The bar folds in once the name has gone under it: it says where it is.
+                    .onGloballyPositioned { titleTop.floatValue = it.positionInRoot().y },
             )
             extra?.invoke()
         }
@@ -265,20 +281,9 @@ private fun ArtistOverviewContent(
         artistViewModel.updateSongState(s.coverUri, s.title, s.singer, true, s.id, index)
     }
 
-    // The bar's small title takes over once the name has scrolled up under it.
-    val barPx = with(LocalDensity.current) { immersiveTopBarHeight().toPx() }
-    val fadePx = with(LocalDensity.current) { 40.dp.toPx() }
-    val collapse = remember(listState, barPx, fadePx) {
-        val fraction: () -> Float = {
-            if (listState.firstVisibleItemIndex > 0) 1f
-            else {
-                val header = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.size?.toFloat() ?: 0f
-                if (header <= 0f) 0f
-                else ((listState.firstVisibleItemScrollOffset - (header - barPx - fadePx)) / fadePx).coerceIn(0f, 1f)
-            }
-        }
-        fraction
-    }
+    // The bar's small title takes over once the name has gone under it: its own place, written by
+    // its layout, so a two-line name times the moment instead of a guessed header height.
+    val titleTop = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
 
     Box(Modifier.fillMaxSize()) {
         // The photo is drawn behind the list rather than in it, so both agree on its height
@@ -295,7 +300,7 @@ private fun ArtistOverviewContent(
             modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
         ) {
             item(key = "header") {
-                ArtistNameHeader(name = displayName, artHeight = artHeight) {
+                ArtistNameHeader(name = displayName, artHeight = artHeight, titleTop = titleTop) {
                     if (overview.verified) Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Verified, contentDescription = null, tint = Immersive.Accent, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -474,10 +479,20 @@ private fun ArtistOverviewContent(
             }
         }
 
-        ImmersiveTopBar(
+        // Over the photo: the way back and the menu on glass, and — once the name has gone under
+        // it — the bar's own surface, a small round copy of the photo and the name.
+        ImmersiveArtworkBar(
             title = displayName,
-            collapse = collapse,
+            collapse = rememberImmersiveArtworkCollapse(titleTop),
             onBack = { navController.navigateUp() },
+            cover = {
+                ImmersiveCover(
+                    url = overview.avatarImage.ifBlank { overview.headerImage },
+                    modifier = Modifier.size(30.dp),
+                    shape = CircleShape,
+                    border = false,
+                )
+            },
             actions = {
                 ImmersiveBarAction(
                     icon = Icons.Rounded.MoreHoriz,

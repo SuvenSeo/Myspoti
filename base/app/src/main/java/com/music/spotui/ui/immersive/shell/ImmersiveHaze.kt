@@ -5,17 +5,22 @@
  */
 package com.music.spotui.ui.immersive.shell
 
-import androidx.compose.foundation.background
+import android.os.Build
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import com.music.spotui.data.preferences.GlassIntensityPref
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
@@ -79,7 +84,8 @@ fun Modifier.immersiveHazeSource(
  * Keeps Haze's visual style while sampling at a third of the resolution: a blur this wide hides
  * the missing pixels, and the bars are redrawn on every frame of every scroll. Over the app's own
  * page ([LocalImmersiveHaze]) with [LocalImmersiveFrostPage] provided, the same frost is drawn
- * from that recording instead ([immersivePageFrost]).
+ * from that recording instead ([immersivePageFrost]). The "Glass" setting scales the tint's alpha
+ * and the blur here, so the frost follows the same steps as the Liquid Glass.
  */
 @OptIn(ExperimentalHazeApi::class)
 @Composable
@@ -88,9 +94,12 @@ internal fun Modifier.immersiveFrost(
     tint: Color = Immersive.GlassFill.copy(alpha = 0.55f),
     blur: Float = 24f,
 ): Modifier {
+    val intensity = GlassIntensityPref.level
+    val body = tint.copy(alpha = (tint.alpha * intensity.bodyScale).coerceIn(0f, 1f))
+    val radius = blur * intensity.diffusionScale
     val page = LocalImmersiveFrostPage.current
-    if (page != null && state === LocalImmersiveHaze.current) return this.immersivePageFrost(page, tint, blur)
-    return hazeFrost(state, tint, blur)
+    if (page != null && state === LocalImmersiveHaze.current) return this.immersivePageFrost(page, body, radius)
+    return hazeFrost(state, body, radius)
 }
 
 @OptIn(ExperimentalHazeApi::class)
@@ -104,17 +113,23 @@ private fun Modifier.hazeFrost(state: HazeState, tint: Color, blur: Float): Modi
 
 /**
  * The glass of the floating bars: [shape]-clipped frost over the page when one is provided,
- * the translucent [Immersive.GlassFill] when not, and the hairline edge in both cases.
+ * the material without its sample when nothing can be blurred, and the hairline edge in both
+ * cases.
  *
  * With Liquid Glass on (Settings > Display, Android 12+, see [rememberLiquidGlassActive]) and
  * [state] the app's own page ([LocalImmersiveHaze], the default), the same call draws real glass
  * instead: the page refracted through a lens, a rim of light and a soft shadow
- * ([immersiveLiquidGlass]). A [state] of your own keeps its frost; null keeps the plain fill.
+ * ([immersiveLiquidGlass]). A [state] of your own keeps its frost; null draws the fallback.
+ *
+ * Below Android 12 nothing can blur the page live, so every surface gets [immersiveFlatGlass]:
+ * the same body and rim and shadow, sampled from the page's own colour. It is the same material
+ * to look at, which is what Android 10 and 11 need not to look like a different app.
  *
  * @param interactionSource the surface's own press source: it scales a little under the finger
  * and springs back, and the glass lens bulges (iOS 26). Null for a surface that is not tapped.
  * @param liquid false keeps the frost even while Liquid Glass is on (a surface that would cost
  * too much, or that must stay flat).
+ * @param tint null takes the material's own body for each path; [GlassClearTint] is a clear plate.
  */
 @Composable
 internal fun Modifier.immersiveGlassSurface(
@@ -122,22 +137,58 @@ internal fun Modifier.immersiveGlassSurface(
     state: HazeState? = LocalImmersiveHaze.current,
     liquid: Boolean = true,
     interactionSource: androidx.compose.foundation.interaction.InteractionSource? = null,
+    tint: Color? = null,
 ): Modifier {
     val page = LocalImmersiveBackdrop.current
     val press = rememberGlassPress(interactionSource)
     if (liquid && page != null && state != null && state === LocalImmersiveHaze.current) {
         // Not clipped here: the glass clips itself, and its shadow falls outside the shape.
-        return this.immersiveLiquidGlass(shape, page, press = press)
+        return this.immersiveLiquidGlass(shape, page, tint = tint ?: GlassTint, press = press)
     }
+    val pressed = if (press == null) this else this.graphicsLayer {
+        val s = 1f - 0.04f * press()
+        scaleX = s
+        scaleY = s
+    }
+    if (state != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        return pressed
+            .clip(shape)
+            .then(if (tint == null) Modifier.immersiveFrost(state) else Modifier.immersiveFrost(state, tint))
+            .border(1.dp, Immersive.GlassEdge, shape)
+    }
+    return pressed.immersiveFlatGlass(shape, tint ?: GlassTint)
+}
+
+/** The rim of a surface with nothing to sample: light from above, as the Liquid Glass highlight reads. */
+private val FlatGlassRim = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.26f),
+    0.55f to Color.White.copy(alpha = 0.07f),
+    1f to Color.White.copy(alpha = 0.14f),
+)
+
+/** How much of the page's colour goes into a fallback body, so the bar belongs to the page under it. */
+private const val FLAT_PAGE_MIX = 0.35f
+
+/** The fallback's shadow, as far and as soft as the Liquid Glass one. */
+private val FLAT_SHADOW = 18.dp
+
+/**
+ * The material with nothing to sample (Android 10/11, and any glass the app cannot blur): the
+ * body in the page's own colour at the weight this size takes, the specular rim and the soft
+ * shadow the Liquid Glass casts. No CPU snapshot blur: a static capture of the page went stale
+ * as it scrolled.
+ */
+@Composable
+private fun Modifier.immersiveFlatGlass(shape: Shape, tint: Color): Modifier {
+    val body = GlassIntensityPref.level.bodyScale
     return this
-        .then(
-            if (press == null) Modifier else Modifier.graphicsLayer {
-                val s = 1f - 0.04f * press()
-                scaleX = s
-                scaleY = s
-            },
-        )
+        .shadow(FLAT_SHADOW, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
         .clip(shape)
-        .then(if (state != null) Modifier.immersiveFrost(state) else Modifier.background(Immersive.GlassFill))
-        .border(1.dp, Immersive.GlassEdge, shape)
+        .drawBehind {
+            // The same weight the live glass gives this surface: the material's own tint follows
+            // its size, a clear one stays clear.
+            val alpha = glassBodyAlpha(size.minDimension / density, tint, adaptive = tint == GlassTint, body = body)
+            drawRect(lerp(tint, Immersive.Page, FLAT_PAGE_MIX).copy(alpha = alpha))
+        }
+        .border(0.75.dp, FlatGlassRim, shape)
 }

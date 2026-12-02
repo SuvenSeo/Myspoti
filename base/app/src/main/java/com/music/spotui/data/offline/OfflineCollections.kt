@@ -55,13 +55,34 @@ object OfflineCollections {
         file = File(context.filesDir, "offline/collections.json")
         // Songs downloaded before lists existed belong to nothing: they stay until a list
         // that held them is downloaded again and drops them (e.g. a renewed Blend).
-        runCatching { read(file.readText()) }
+        // The file is read off the main thread: the lists land a moment later, and a change made
+        // before then waits for the read ([ensureLoaded]) so none is written over a file not read yet.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { ensureLoaded() }
+    }
+
+    /** The lists file was read ([init]'s background read, or [reopen]). */
+    @Volatile private var loaded = false
+
+    /** Held while the file is read, so [reopen]'s and the launch's reads never run into each other. */
+    private val loadLock = Any()
+
+    /** Reads the lists if that has not happened yet. Blocks its caller, which is never the main thread. */
+    private fun ensureLoaded() {
+        synchronized(loadLock) {
+            if (loaded) return
+            loaded = true
+            runCatching { read(file.readText()) }
+        }
     }
 
     /** Reads the downloaded lists again (main thread): another account's downloads were put in place. */
     fun reopen() {
         synchronized(lock) { collections.clear(); singles.clear() }
-        runCatching { read(file.readText()) }
+        // Waits for a launch read still in flight, then reads the file now in place.
+        synchronized(loadLock) {
+            loaded = true
+            runCatching { read(file.readText()) }
+        }
     }
 
     fun isDownloaded(uri: String) = collections.containsKey(uri)
@@ -91,6 +112,7 @@ object OfflineCollections {
 
     /** Download a song on its own. */
     fun downloadSong(song: SongsModel, quality: com.music.spotui.data.preferences.DownloadQuality? = null) {
+        ensureLoaded()
         // Episodes have no track id and their own downloader (PodcastDownloader): sending one
         // here would only be dropped, or worse, hit the track download path.
         if (song.spotifyTrackId.isBlank() || episodeKeyOf(song) != null) return
@@ -106,6 +128,7 @@ object OfflineCollections {
      * holds it (the file stays).
      */
     fun removeSong(trackId: String): Boolean {
+        ensureLoaded()
         synchronized(lock) { singles -= trackId }
         save()
         if (isKept(trackId)) return false
@@ -115,6 +138,7 @@ object OfflineCollections {
 
     /** Download a list as a whole, and keep it in step from now on. */
     fun download(page: ContextPageModel, quality: com.music.spotui.data.preferences.DownloadQuality? = null) {
+        ensureLoaded()
         // An episode in a list is not a track: it stays out of the collection, and the
         // list download never enqueues it (its own menu row is the way to download an episode).
         val ids = page.tracks.map { it.spotifyTrackId }.filter { it.isNotBlank() && !isEpisodeKey(it) }.toSet()
@@ -128,6 +152,7 @@ object OfflineCollections {
 
     /** Stop keeping a list: its songs go, unless another reason keeps them. */
     fun remove(uri: String) {
+        ensureLoaded()
         val c = collections.remove(uri) ?: return
         save()
         com.music.spotui.data.api.ScreenCache.dropOfflinePage(uri.substringAfterLast(':'))
@@ -135,6 +160,7 @@ object OfflineCollections {
     }
 
     fun removeAll() {
+        ensureLoaded()
         collections.clear()
         synchronized(lock) { singles.clear() }
         save()
@@ -145,6 +171,7 @@ object OfflineCollections {
      * that left it are deleted unless something else keeps them.
      */
     fun sync(page: ContextPageModel) {
+        ensureLoaded()
         val c = collections[page.uri] ?: return
         if (!page.complete) return
         // Episodes are never part of a downloaded list: they have their own queue and their

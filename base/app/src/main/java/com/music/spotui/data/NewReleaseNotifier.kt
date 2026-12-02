@@ -15,9 +15,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import app.myspoti.api.Album
+import app.myspoti.api.best
 import app.myspoti.engine.R
 import app.myspoti.host.android.Logbook
 import app.myspoti.host.android.MyspotiRuntime
+import com.music.spotui.data.local.InboxMessage
+import com.music.spotui.data.local.MessageKind
+import com.music.spotui.data.local.MessageStore
+import com.music.spotui.data.local.MessageTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,17 +36,25 @@ import kotlinx.coroutines.launch
  * and GitHub #125 #130): Spotify's own "What's New" feed is read while the app runs, at most
  * every [GAP_MS], and what it did not hold the last time is said, five at most, a tap opening
  * the release. The first read only remembers the feed: nothing old is announced.
+ *
+ * What the same pass finds is also kept in the inbox (MessageStore): every fresh release, and a
+ * new episode of a followed show. The inbox is the quiet half: it says nothing, it is there when
+ * the user looks.
  */
 object NewReleaseNotifier {
     private const val PREFS = "new_releases"
     private const val KEY_ON = "on"
     private const val KEY_SEEN = "seen"
+    private const val KEY_EPISODES = "seen_episodes"
     private const val KEY_AT = "checked_at"
     private const val CHANNEL = "new_releases"
     private const val GROUP = "app.myspoti.new_releases"
     private const val GAP_MS = 6 * 3_600_000L
     private const val MAX_SHOWN = 5
     private const val SEEN_KEPT = 300
+
+    /** What one pass puts in the inbox at most, so a first look after a long break is not a flood. */
+    private const val MAX_KEPT = 20
 
     /** The notifications are wanted (a setting, on by default). */
     var on by mutableStateOf(true)
@@ -77,7 +91,61 @@ object NewReleaseNotifier {
             .putString(KEY_SEEN, (feed.map { it.uri } + seen.orEmpty()).distinct().take(SEEN_KEPT).joinToString("\n"))
             .putLong(KEY_AT, now).apply()
         Logbook.log("new releases: ${feed.size} in the feed, ${fresh.size} new${if (seen == null) " (first read, nothing said)" else ""}")
-        if (fresh.isNotEmpty()) show(context, fresh.take(MAX_SHOWN))
+        if (fresh.isNotEmpty()) {
+            keepReleases(context, fresh)
+            show(context, fresh.take(MAX_SHOWN))
+        }
+        // The same pass, at the same pace: followed shows' new episodes go to the inbox only.
+        episodes(context)
+    }
+
+    /** Every fresh release into the inbox, where the notification's five leave nothing out. */
+    private fun keepReleases(context: Context, releases: List<Album>) {
+        MessageStore.init(context)
+        MessageStore.addAll(
+            releases.take(MAX_KEPT).map { a ->
+                InboxMessage(
+                    id = "release:${a.uri}",
+                    kind = MessageKind.NEW_RELEASE,
+                    headline = context.getString(R.string.messages_release_headline, a.artists.joinToString { it.name }),
+                    detail = a.name,
+                    cover = a.images.best(300)?.url.orEmpty(),
+                    // The day it came out when the feed dates it, else today.
+                    atMs = com.music.spotui.data.local.releaseTime(a.releaseDate) ?: System.currentTimeMillis(),
+                    target = MessageTarget.ALBUM,
+                    targetId = a.uri.substringAfterLast(':'),
+                )
+            },
+        )
+    }
+
+    /** A followed show's new episodes, newest first, as inbox messages. The first read only remembers them. */
+    private suspend fun episodes(context: Context) {
+        val list = com.music.spotui.di.Graph.api.getNewEpisodes()
+        if (list.isEmpty()) return
+        val prefs = context.getSharedPreferences(PREFS, 0)
+        val seen = prefs.getString(KEY_EPISODES, null)?.split('\n')?.filter { it.isNotBlank() }
+        prefs.edit()
+            .putString(KEY_EPISODES, (list.map { it.url } + seen.orEmpty()).distinct().take(SEEN_KEPT).joinToString("\n"))
+            .apply()
+        if (seen == null) return
+        val fresh = list.filter { it.url !in seen }.take(MAX_KEPT)
+        if (fresh.isEmpty()) return
+        MessageStore.init(context)
+        MessageStore.addAll(
+            fresh.map { e ->
+                InboxMessage(
+                    id = "episode:${e.url}",
+                    kind = MessageKind.NEW_EPISODE,
+                    headline = context.getString(R.string.messages_episode_headline, e.album),
+                    detail = e.title,
+                    cover = e.coverUri,
+                    atMs = com.music.spotui.data.local.releaseTime(e.releaseDate) ?: System.currentTimeMillis(),
+                    target = MessageTarget.EPISODE,
+                    targetId = e.url.substringAfter("episode:"),
+                )
+            },
+        )
     }
 
     private fun show(context: Context, releases: List<app.myspoti.api.Album>) {

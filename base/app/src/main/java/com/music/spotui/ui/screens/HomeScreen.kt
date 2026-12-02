@@ -297,7 +297,7 @@ private fun HomeHeaderRow(navController: NavController, facet: String, onFacet: 
             }
         }
         }
-        WhatsNewBell { navController.navigate(com.music.spotui.ui.navigation.Routes.WhatsNew.route) }
+        MessagesBell { navController.navigate(com.music.spotui.ui.navigation.Routes.Messages.route) }
         // B31: a separator between the profile and the options, reported missing from this
         // header (the sheets already carry one).
         Box(
@@ -526,9 +526,15 @@ private fun HomeFeedCard(item: HomeItem, onMore: (() -> Unit)? = null, onClick: 
     }
 }
 
-/** The bell beside the avatar: opens "What's New". */
+/**
+ * The bell beside the avatar: opens the inbox. It carries the number of unread messages, and
+ * nothing at all when there is none, so a quiet inbox leaves the header as it was.
+ */
 @Composable
-private fun WhatsNewBell(onClick: () -> Unit) {
+private fun MessagesBell(onClick: () -> Unit) {
+    val context = LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.music.spotui.data.local.MessageStore.init(context) }
+    val unread = com.music.spotui.data.local.MessageStore.unreadCount()
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -538,10 +544,29 @@ private fun WhatsNewBell(onClick: () -> Unit) {
     ) {
         androidx.compose.material3.Icon(
             androidx.compose.material.icons.Icons.Outlined.Notifications,
-            contentDescription = stringResource(R.string.whats_new_title),
+            contentDescription = if (unread > 0)
+                androidx.compose.ui.res.pluralStringResource(R.plurals.messages_bell_unread, unread, unread)
+            else stringResource(R.string.messages_bell),
             tint = AppText,
             modifier = Modifier.size(24.dp),
         )
+        if (unread > 0) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .clip(CircleShape)
+                    .background(AppAccent)
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    text = if (unread > 9) "9+" else unread.toString(),
+                    color = Color.Black,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
     }
 }
 

@@ -7,9 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -20,16 +25,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.rememberImmersiveOverscrollFactory
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 
 /**
- * A bottom sheet on glass: [ImmersiveSheetShape] (rounded top) drawn with the shared
- * `immersiveGlassSurface`, so it takes whatever the glass looks like, with the grab handle on it.
- * The sheet opens and settles on Material's own spring-anchored drag. The content brings its own
- * rows and insets (the Classic sheets' contents work unchanged on it).
+ * A bottom sheet on the look's glass: [ImmersiveSheetShape] drawn with the shared
+ * `immersiveGlassSurface`, so it takes whatever the glass looks like (Liquid Glass, the frost, or
+ * the fallback below Android 12), with the grab handle on it. The sheet opens and settles on
+ * Material's own spring-anchored drag. The content brings its own rows and insets (the Classic
+ * sheets' contents work unchanged on it).
+ *
+ * The material is the whole ground: a sheet is never painted with a colour of its own, so the page
+ * behind it reads through and it is the same object as the tab bar and the mini player.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,17 +48,58 @@ fun ImmersiveGlassSheet(
     sheetState: SheetState = rememberModalBottomSheetState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    ImmersiveSheetOnGlass(onDismiss = onDismiss, sheetState = sheetState, content = content)
+}
+
+/**
+ * The same sheet for the song sheets, which cap its height and whose rows take a cover's accent.
+ *
+ * @param accent what the rows' values, ticks and highlights take.
+ * @param maxHeight null lets the sheet take the height of its content; otherwise it is capped (or,
+ * with [expand], held at exactly that height).
+ * @param scrollable false for content that scrolls itself.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ImmersiveSheetOnGlass(
+    onDismiss: () -> Unit,
+    accent: Color = Immersive.Accent,
+    maxHeight: Dp? = null,
+    expand: Boolean = false,
+    scrollable: Boolean = true,
+    modifier: Modifier = Modifier,
+    sheetState: SheetState = rememberModalBottomSheetState(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        // The material paints the sheet, its corners, rim and shadow: a transparent container has
+        // nothing to clip or to hang a handle on, which is why they are drawn below.
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
         dragHandle = null,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
-        CompositionLocalProvider(LocalOverscrollFactory provides rememberImmersiveOverscrollFactory()) {
-            Column(Modifier.fillMaxWidth().immersiveGlassSurface(ImmersiveSheetShape)) {
-                Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
+        CompositionLocalProvider(
+            LocalImmersiveSheetAccent provides accent,
+            LocalOverscrollFactory provides rememberImmersiveOverscrollFactory(),
+        ) {
+            Column(
+                modifier
+                    .fillMaxWidth()
+                    .then(
+                        when {
+                            maxHeight == null -> Modifier
+                            expand -> Modifier.height(maxHeight)
+                            else -> Modifier.heightIn(max = maxHeight)
+                        },
+                    )
+                    .immersiveGlassSurface(ImmersiveSheetShape),
+            ) {
+                // Drawn rather than taken from BottomSheetDefaults, whose handle carries 22 dp of
+                // padding each side. Outside the scrolling rows so it stays put as a grab target.
+                Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
                     Box(
                         Modifier
                             .size(width = 34.dp, height = 4.dp)
@@ -56,7 +107,16 @@ fun ImmersiveGlassSheet(
                             .background(Immersive.Text.copy(alpha = 0.35f)),
                     )
                 }
-                content()
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = expand)
+                        .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                        // Only a capped sheet scrolls over the navigation bar; the others inset
+                        // their own content, as before.
+                        .then(if (maxHeight != null) Modifier.navigationBarsPadding() else Modifier),
+                    content = content,
+                )
             }
         }
     }

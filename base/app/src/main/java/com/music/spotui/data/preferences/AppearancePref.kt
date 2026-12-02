@@ -2,7 +2,8 @@ package com.music.spotui.data.preferences
 
 /*
  * Appearance choices on top of the look: the wallpaper's colours (Material You) for the Classic
- * look, and the font of both looks. Compose state, so every screen redraws when one changes.
+ * look, the font of both looks, and how strong the Immersive look's glass is. Compose state, so
+ * every screen redraws when one changes.
  */
 
 import android.content.Context
@@ -70,6 +71,30 @@ object AppFontPref {
     fun set(c: Context, value: Boolean) {
         system = value
         prefs(c).edit().putBoolean(KEY, value).apply()
+    }
+}
+
+/**
+ * "Glass" (Settings > Display, Immersive look): how strong the glass is, in the three steps iOS
+ * gave its glass an opacity slider for. [CLEAR] lets more of the page through, [STRONG] diffuses
+ * more and carries text better. [BALANCED] is the material as it was tuned; the default.
+ */
+enum class GlassIntensity { CLEAR, BALANCED, STRONG }
+
+/** The chosen [GlassIntensity]; the material scales its body and its diffusion by it. */
+object GlassIntensityPref {
+    private const val KEY = "glass_intensity"
+
+    var level by mutableStateOf(
+        GlassIntensity.entries.getOrElse(prefs(com.music.spotui.di.Graph.app).getInt(KEY, GlassIntensity.BALANCED.ordinal)) {
+            GlassIntensity.BALANCED
+        },
+    )
+        private set
+
+    fun set(c: Context, value: GlassIntensity) {
+        level = value
+        prefs(c).edit().putInt(KEY, value.ordinal).apply()
     }
 }
 

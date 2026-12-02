@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Radio
@@ -76,6 +77,8 @@ fun ImmersiveSongOptionsSheet(
     onDismiss: () -> Unit,
     nowPlaying: Boolean = false,
     onOpenQueue: (() -> Unit)? = null,
+    /** The player's lyrics, where its round lyrics button no longer stands (see PlayerButtonsPref). */
+    onOpenLyrics: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null,
     currentPlaylistId: String? = null,
     /** The player's lyrics panel is open: the translation row works on the lyrics it shows. */
@@ -156,6 +159,14 @@ fun ImmersiveSongOptionsSheet(
                 Haptics.confirm()
                 toast(context.getString(R.string.snackbar_added_to_queue))
                 onDismiss()
+            }
+        }
+        // With "Show lyrics and queue buttons in the player" off, the player's two panel glyphs
+        // are gone and their actions sit here, beside the queue rows.
+        if (nowPlaying && onOpenLyrics != null && !lyricsOpen && !com.music.spotui.data.preferences.PlayerButtonsPref.on) {
+            ImmersiveSheetRow(Icons.Rounded.Lyrics, stringResource(R.string.player_menu_lyrics), enabled = !isRadio) {
+                onDismiss()
+                onOpenLyrics()
             }
         }
         if (nowPlaying && onOpenQueue != null) {
@@ -249,7 +260,7 @@ fun ImmersiveSongOptionsSheet(
                 val on = com.music.spotui.data.preferences.LyricsRomanizationPref.on
                 ImmersiveSheetRow(
                     Icons.Rounded.SortByAlpha, stringResource(R.string.lyrics_romanization),
-                    tint = if (on) LocalImmersiveSheetTint.current.accent else null,
+                    tint = if (on) LocalImmersiveSheetAccent.current else null,
                 ) {
                     com.music.spotui.data.preferences.LyricsRomanizationPref.set(context, !on)
                     onDismiss()
@@ -333,7 +344,7 @@ fun ImmersiveSongOptionsSheet(
             ImmersiveSheetRow(
                 Icons.Rounded.Bedtime,
                 stringResource(R.string.context_menu_sleep_timer),
-                tint = if (SongPlayer.sleepEndsAt.value != null) LocalImmersiveSheetTint.current.accent else null,
+                tint = if (SongPlayer.sleepEndsAt.value != null) LocalImmersiveSheetAccent.current else null,
             ) { showSleep = true }
             // The player's source line and capsule are turned off: their sheets are here instead.
             if (!com.music.spotui.data.preferences.PlayerSourceLinePref.shown) {
@@ -357,7 +368,7 @@ fun ImmersiveSongOptionsSheet(
 private fun LikedTick() {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(24.dp).background(LocalImmersiveSheetTint.current.accent, CircleShape),
+        modifier = Modifier.size(24.dp).background(LocalImmersiveSheetAccent.current, CircleShape),
     ) {
         androidx.compose.material3.Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
     }

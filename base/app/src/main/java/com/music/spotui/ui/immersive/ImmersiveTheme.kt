@@ -1,8 +1,5 @@
 package com.music.spotui.ui.immersive
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -16,8 +13,8 @@ import com.music.spotui.ui.look.ImmersiveSans
 
 /*
  * The Immersive look's tokens, shared by every Immersive screen so they read as one app:
- * a black page, Inter, large bold titles, rounded covers, translucent "glass" bars and an
- * accent taken from the playing cover where there is one.
+ * a black page, Inter, large bold titles, rounded covers, and one glass material (see
+ * shell/ImmersiveGlass) for its bars, sheets and plates.
  */
 object Immersive {
     // Colours.
@@ -82,7 +79,3 @@ object Immersive {
     /** Room the floating tab bar and mini player take at the bottom of every page. */
     val BottomChrome = 170.dp
 }
-
-/** A translucent bar or capsule (tab bar, mini player, menus). */
-fun Modifier.glass(shape: Shape = CircleShape): Modifier =
-    this.background(Immersive.GlassFill, shape).border(1.dp, Immersive.GlassEdge, shape)

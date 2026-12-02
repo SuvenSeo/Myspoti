@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Lyrics: Genius's explanations of the lines (off by default). -->
+    <string name="settings_lyrics_genius_title">Song meanings from Genius</string>
+    <string name="settings_lyrics_genius_detail">Explained lines get a dotted underline and a note; off, the lyrics are plain text</string>
+</resources>

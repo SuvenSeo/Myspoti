@@ -17,15 +17,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -37,13 +41,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -72,7 +83,13 @@ import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.immersiveFeedSkeleton
 import com.music.spotui.ui.immersive.components.immersiveHeroCardWidth
 import com.music.spotui.ui.immersive.shell.ImmersiveFloatingHeader
+import com.music.spotui.ui.immersive.shell.LocalImmersiveFrostPage
+import com.music.spotui.ui.immersive.shell.LocalImmersiveBackdrop
 import com.music.spotui.ui.immersive.shell.ImmersiveHeaderContentHeight
+import com.music.spotui.ui.immersive.shell.rememberImmersiveBackdrop
+import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
+import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
+import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.immersive.shell.LocalBarControlSize
 import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
 import com.music.spotui.ui.immersive.shell.immersiveHeaderContentPadding
@@ -99,6 +116,8 @@ fun ImmersiveHomeScreen(navController: NavController) {
     val facet = homeViewModel.facet.value
     val context = LocalContext.current
     LaunchedEffect(Unit) { ProfileCache.ensure(context) }
+    // The inbox's unread count, for the bell in the header (see MessageStore.init).
+    LaunchedEffect(Unit) { com.music.spotui.data.local.MessageStore.init(context) }
     // An old feed is read again when Home shows again (see HomeViewModel.refreshIfStale).
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { homeViewModel.refreshIfStale() }
 
@@ -150,34 +169,45 @@ fun ImmersiveHomeScreen(navController: NavController) {
         if (top.isNotEmpty()) ContextViewModel.prefetchSoon(top)
     }
 
+    // The header's own collapse, shared by its glass and the facets bar's so the two fade in together.
+    val collapse = rememberTopBarCollapse(listState, 24.dp)
+    val facetLabels = mapOf(
+        "" to stringResource(R.string.filter_chip_all_label),
+        "music-chip" to stringResource(R.string.recents_content_filter_music),
+        "podcasts-chip" to stringResource(R.string.ad_category_title_podcasts),
+        "audiobooks-chip" to stringResource(R.string.audiobooks_title),
+    )
+    // What the cards' glass refracts (see HomeCardGlass): one recording for the whole page, drawn
+    // in the place and the light of the page's own wash below, and never moving, so scrolling the
+    // feed does not redraw a card's blur.
+    val atmosphere = rememberImmersiveBackdrop()
+    val wash = Immersive.Accent.let { accent -> remember(accent) { homeWash(accent) } }
+
     Box(Modifier.fillMaxSize().background(Immersive.Page)) {
+        // The cards' recording, behind the feed: it draws the page's own wash, which the page
+        // draws again below, so nothing extra shows; it is there to be sampled.
+        Box(Modifier.fillMaxSize().layerBackdrop(atmosphere).drawBehind { drawHomeWash(wash) })
         LazyColumn(
             state = listState,
-            // The greeting is the floating header's own title, so the feed starts right under it
-            // (it used to be a large title under an empty bar row: the gap at the top of Home).
-            contentPadding = PaddingValues(top = immersiveHeaderContentPadding(), bottom = Immersive.BottomChrome),
-            modifier = Modifier.fillMaxSize().immersiveHazeSource().immersiveChromeScroll(),
+            // The greeting is the floating header's own title and the facets have a bar of their
+            // own, so the feed starts clear of both.
+            contentPadding = PaddingValues(
+                top = immersiveHeaderContentPadding() + HomeFacetsBarHeight + HomeFacetsBarGap,
+                bottom = Immersive.BottomChrome,
+            ),
+            // The wash is drawn after immersiveHazeSource, i.e. inside the recorded page, so the
+            // bars' glass refracts the same light the cards' glass does.
+            modifier = Modifier.fillMaxSize().immersiveHazeSource()
+                .drawBehind { drawHomeWash(wash) }
+                .immersiveChromeScroll(),
         ) {
-            item(key = "home:facets") {
-                ImmersiveHomeFacets(
-                    facet,
-                    labels = mapOf(
-                        "" to stringResource(R.string.filter_chip_all_label),
-                        "music-chip" to stringResource(R.string.recents_content_filter_music),
-                        "podcasts-chip" to stringResource(R.string.ad_category_title_podcasts),
-                        "audiobooks-chip" to stringResource(R.string.audiobooks_title),
-                    ),
-                    podcasts = Features.PODCASTS,
-                    select = homeViewModel::selectFacet,
-                )
-            }
             when {
                 feed != null && feed.sections.isNotEmpty() -> {
                     shortcuts?.let { tiles ->
                         item(key = "home:shortcuts") {
                             // The feed fades in over its placeholder (see immersiveFeedSkeleton).
                             Box(arrivingRow()) {
-                                ShortcutGrid(navController, tiles, playingContext)
+                                HomeCardGlass(atmosphere) { ShortcutGrid(navController, tiles, playingContext) }
                             }
                         }
                     }
@@ -186,7 +216,9 @@ fun ImmersiveHomeScreen(navController: NavController) {
                             // The lead carousel gets the big cards, unless it is a row of artists.
                             val hero = index == 0 && section.items.none { it is HomeItem.Artist }
                             Box(arrivingRow()) {
-                                if (hero) HeroSection(navController, section, playingContext) else ShelfSection(navController, section, playingContext)
+                                HomeCardGlass(atmosphere) {
+                                    if (hero) HeroSection(navController, section, playingContext) else ShelfSection(navController, section, playingContext)
+                                }
                             }
                         }
                     }
@@ -206,7 +238,7 @@ fun ImmersiveHomeScreen(navController: NavController) {
             }
         }
         // The greeting, the bell and the profile disc on floating glass; the feed scrolls under it.
-        ImmersiveFloatingHeader(title, collapse = rememberTopBarCollapse(listState, 24.dp)) {
+        ImmersiveFloatingHeader(title, collapse = collapse) {
             // Friend activity, out of the tab bar: beside the profile, as Spotify has it.
             com.music.spotui.ui.immersive.shell.ImmersiveBarAction(
                 androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_friends_big),
@@ -214,7 +246,23 @@ fun ImmersiveHomeScreen(navController: NavController) {
                 onClick = { navController.navigate(com.music.spotui.ui.navigation.Routes.Friends.route) },
             )
             val size = LocalBarControlSize.current
-            WhatsNewBell(size) { navController.navigate(Routes.WhatsNew.route) }
+            // The inbox, left of the profile disc: the unread count rides on the bell, and nothing
+            // does when there is nothing to read.
+            val unread = com.music.spotui.data.local.MessageStore.unreadCount()
+            Box(
+                Modifier
+                    .height(ImmersiveHeaderContentHeight)
+                    .width(size)
+                    .immersiveClickable(onClick = { navController.navigate(Routes.Messages.route) }),
+                contentAlignment = Alignment.Center,
+            ) {
+                com.music.spotui.ui.immersive.shell.ImmersiveBell(
+                    unread,
+                    contentDescription = if (unread > 0)
+                        androidx.compose.ui.res.pluralStringResource(R.plurals.messages_bell_unread, unread, unread)
+                    else stringResource(R.string.messages_bell),
+                )
+            }
             // The tap area is the header's full height and reaches past the disc toward the
             // title, so the small disc of the minimized bar is still easy to hit.
             Box(
@@ -232,26 +280,123 @@ fun ImmersiveHomeScreen(navController: NavController) {
                 }
             }
         }
+        // The facets on their own bar under the header: pinned, so filtering stays reachable while
+        // the feed scrolls under it, with the header's own glass fading in behind them.
+        HomeFacetsBar(
+            facet = facet,
+            labels = facetLabels,
+            podcasts = Features.PODCASTS,
+            select = homeViewModel::selectFacet,
+            visible = collapse,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
 }
 
-/** The bell left of the profile disc: opens "What's New". Its tap area is the header's full height, as the disc's is. */
+/** How tall the facets bar is at the smallest text size, and how far it sits under the header. */
+private val HomeFacetsBarHeight = 44.dp
+private val HomeFacetsBarGap = 6.dp
+
+/** The facets bar's corner: between a chip's (12 dp) and a sheet's (28 dp). */
+private val HomeFacetsBarShape = RoundedCornerShape(22.dp)
+
+/** The chips inside the bar clear its corners, and its own edge, by this much. */
+private val HomeFacetsChipInset = 12.dp
+
+/** How far a card's artwork sits inside its glass plate. */
+private val HomeCardInset = 8.dp
+
+/**
+ * The Home facets on a floating bar of the app's glass, under the floating header and over the
+ * feed: the same plate as the tab bar, fading in with the header as [visible] goes 0 to 1 (read
+ * in the draw phase, so a scroll recomposes nothing).
+ */
 @Composable
-private fun WhatsNewBell(size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+private fun HomeFacetsBar(
+    facet: String,
+    labels: Map<String, String>,
+    podcasts: Boolean,
+    select: (String) -> Unit,
+    visible: () -> Float,
+    modifier: Modifier = Modifier,
+) {
     Box(
-        Modifier
-            .height(ImmersiveHeaderContentHeight)
-            .width(size)
-            .immersiveClickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+        modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(top = ImmersiveHeaderContentHeight + HomeFacetsBarGap)
+            .padding(start = Immersive.Gutter, end = Immersive.Gutter)
+            // A tap on the bar's glass must not reach a card under it.
+            .holdsTouches(),
     ) {
-        androidx.compose.material3.Icon(
-            androidx.compose.material.icons.Icons.Rounded.NotificationsNone,
-            contentDescription = stringResource(R.string.whats_new_title),
-            tint = Immersive.Text,
-            modifier = Modifier.size(size * 0.55f),
+        // The glass is a plate of its own so it can fade as a whole; the chips stay above it.
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = visible() }
+                .immersiveGlassSurface(HomeFacetsBarShape),
         )
+        Box(Modifier.fillMaxWidth().heightIn(min = HomeFacetsBarHeight).clip(HomeFacetsBarShape)) {
+            ImmersiveHomeFacets(
+                facet = facet,
+                labels = labels,
+                podcasts = podcasts,
+                select = select,
+                horizontalPadding = HomeFacetsChipInset,
+            )
+        }
     }
+}
+
+/**
+ * Keeps a tap on the facets bar from reaching the page under it: being hit at all is what does it,
+ * nothing is consumed (the chips' own taps and their sideways scroll are unaffected).
+ */
+private fun Modifier.holdsTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent() }
+}
+
+/**
+ * Gives the cards under it the backdrop their glass samples. Home's page is the recording the
+ * floating bars refract, and a glass cannot sample the layer it is drawn into (it would draw the
+ * page into itself, see PageBackdrop), so a card sampling that page draws a plain fill instead.
+ * The [atmosphere] recorded behind the feed is samplable, one for the whole page, and takes the
+ * place of the app's page only in the looks where the app's glass is on.
+ */
+@Composable
+private fun HomeCardGlass(atmosphere: LayerBackdrop, content: @Composable () -> Unit) {
+    val page = LocalImmersiveBackdrop.current
+    val frost = LocalImmersiveFrostPage.current
+    CompositionLocalProvider(
+        LocalImmersiveBackdrop provides page?.let { atmosphere },
+        LocalImmersiveFrostPage provides frost?.let { atmosphere },
+    ) { content() }
+}
+
+/** How much of the page's height the wash covers, fading out to nothing at its end. */
+private const val HOME_WASH_SPAN = 0.62f
+
+/**
+ * The light the Home cards' glass refracts: the accent spilling from the top of the page, fading
+ * out before the first shelf. Over the page's flat black a card's blur and lens would have nothing
+ * to bend, and glass would read as a plain raised card; this gives it something to catch, and the
+ * page a tint of its own.
+ *
+ * Opaque on purpose: the page draws this once more inside its own recording (so the bars refract
+ * the same light), and two stacked translucent washes would add up to twice the tint.
+ */
+private fun homeWash(accent: Color): Brush {
+    val base = Immersive.Page
+    return Brush.verticalGradient(
+        0f to base,
+        0.22f to lerp(base, accent, 0.16f),
+        0.62f to lerp(base, accent, 0.05f),
+        1f to base,
+    )
+}
+
+private fun DrawScope.drawHomeWash(wash: Brush) {
+    drawRect(brush = wash, size = Size(size.width, size.height * HOME_WASH_SPAN))
 }
 
 private fun visibleSections(feed: HomeFeedModel): List<HomeSection> =
@@ -338,7 +483,10 @@ private fun HeroSection(navController: NavController, section: HomeSection, play
                         subtitle = item.cardSubtitle(),
                         imageUrl = item.imageUrl,
                         onClick = { onHomeItemClick(navController, item) },
-                        modifier = Modifier.width(cardWidth).pressHint(hint),
+                        // The same plate as a shelf card, its artwork inset as theirs is.
+                        modifier = Modifier.width(cardWidth).pressHint(hint)
+                            .immersiveGlassSurface(Immersive.Card)
+                            .padding(HomeCardInset),
                         playing = item.isPlayingIn(playingContext.value),
                     )
                 }
@@ -360,8 +508,11 @@ private fun ShelfSection(navController: NavController, section: HomeSection, pla
                 subtitle = item.cardSubtitle(),
                 imageUrl = item.imageUrl,
                 onClick = { onHomeItemClick(navController, item) },
+                // A glass plate with the card's own cover and caption inside it.
                 modifier = Modifier.width(com.music.spotui.ui.immersive.components.ImmersiveShelfCardWidth)
-                    .pressHint(hint),
+                    .pressHint(hint)
+                    .immersiveGlassSurface(Immersive.Card)
+                    .padding(HomeCardInset),
                 round = item is HomeItem.Artist,
                 playing = item.isPlayingIn(playingContext.value),
                 badge = if (item is HomeItem.Show && !item.isEpisode) ({
@@ -391,14 +542,16 @@ private fun ShortcutGrid(navController: NavController, items: List<HomeItem>, pl
                             .weight(1f)
                             .height(56.dp)
                             .pressHint { prefetchHomeItem(item) }
-                            .immersiveClickable(onClick = { onHomeItemClick(navController, item) })
-                            .clip(Immersive.CoverMedium)
-                            .background(Immersive.Raised),
+                            // A plate of the app's glass, the cover sitting in it with its rim showing.
+                            .immersiveGlassSurface(Immersive.CoverMedium)
+                            .immersiveClickable(onClick = { onHomeItemClick(navController, item) }),
                     ) {
                         ImmersiveCover(
                             url = item.imageUrl,
-                            modifier = Modifier.size(56.dp),
-                            shape = Immersive.CoverMedium,
+                            // Inset, so the plate's rim runs all the way round it instead of
+                            // vanishing under the cover at the tile's own edge.
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).size(48.dp),
+                            shape = Immersive.CoverSmall,
                             border = false,
                         )
                         Text(

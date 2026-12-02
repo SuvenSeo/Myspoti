@@ -24,4 +24,19 @@
     <string name="source_pick_missing">%1$s doesn\'t have this song: it goes on from where it played, and your order stays as it was.</string>
     <string name="source_pick_next">%1$s plays from the next song: this one goes on as it plays.</string>
     <string name="source_pick_active">Temporary choice for this session: %1$s is asked first, until Myspoti restarts.</string>
+
+    <!-- Settings > Playback: the order songs play in today, and the sources that can be added with one tap. -->
+    <string name="sources_setup_title">Sources</string>
+    <string name="sources_order_spotify">Spotify only</string>
+    <string name="sources_setup_open_order">Open the source order</string>
+    <string name="sources_setup_footer">Myspoti ships no music itself: songs play from the source you add, its own code is not part of the app, and what you listen to is your responsibility. Installing goes through the same prompt, permissions and checks as an extension from Extensions.</string>
+    <string name="sources_state_installed">Installed</string>
+    <string name="sources_state_needs_permission">Needs permission</string>
+    <string name="sources_state_off">Off</string>
+    <string name="sources_action_install">Install</string>
+    <string name="sources_action_open">Open</string>
+    <string name="sources_action_review">Review</string>
+    <string name="sources_action_turn_on">Turn on</string>
+    <string name="sources_mornye_name">Stream &amp; Download Mornye Integration</string>
+    <string name="sources_mornye_detail">The lossless FLAC of a song from Tidal, Qobuz or Deezer, through Mornye. Unofficial: not affiliated with Mornye.</string>
 </resources>

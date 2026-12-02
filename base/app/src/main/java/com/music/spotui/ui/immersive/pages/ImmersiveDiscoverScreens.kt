@@ -15,7 +15,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
@@ -51,6 +56,7 @@ import com.music.spotui.ui.immersive.components.immersiveSongListSkeleton
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.motion.immersiveItemPlacement
 import com.music.spotui.ui.immersive.components.SectionHeader
+import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.navigation.artistRoute
 import com.music.spotui.ui.screens.ReleaseTile
 import com.music.spotui.ui.screens.route
@@ -208,6 +214,8 @@ fun ImmersiveRecapScreen(navController: NavController) {
     }
     val recap = loaded ?: ListenHistory.Recap(0, 0, emptyMap(), emptyList(), emptyList(), emptyList())
     ImmersivePage(title = stringResource(R.string.recap_title), onBack = { navController.popBackStack() }) {
+        // Above both sets of tabs: the deck is about the year, not about the period picked below it.
+        item(key = "year-deck") { ImmersiveYearDeckCard { navController.navigate(Routes.YearDeck.route) } }
         item(key = "tabs") {
             ImmersiveSegmentedControl(
                 options = listOf(stringResource(R.string.stats_tab_spotify), stringResource(R.string.stats_tab_phone)),
@@ -216,6 +224,41 @@ fun ImmersiveRecapScreen(navController: NavController) {
             )
         }
         if (tab == 0) spotifyStats(navController) else phoneStats(navController, recap, periods.map { it.first }, period) { period = it }
+    }
+}
+
+/**
+ * The year's deck, one tap above the stats a user already opens: the entry to "Your year, actually".
+ * A raised card in the page's own language, not another figure: the year in the display face, what
+ * the deck is, and a chevron into it.
+ */
+@Composable
+private fun ImmersiveYearDeckCard(onOpen: () -> Unit) {
+    // The deck is the year being lived (YearDeckScreen.yearNow), so the card reads the clock too:
+    // a year written into the card would be wrong the first January anyone saw it.
+    val year = remember { java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Immersive.Gutter)
+            .padding(top = 6.dp, bottom = 2.dp)
+            .clip(Immersive.Card)
+            .background(Immersive.Raised)
+            .immersiveClickable(onClick = onOpen, pressedScale = 0.98f)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Immersive.Accent.copy(alpha = 0.18f))) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Immersive.Accent, modifier = Modifier.size(19.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(stringResource(R.string.year_deck_title), style = Immersive.BodyStrong,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Immersive.TextTertiary, modifier = Modifier.size(22.dp))
+        }
+        Text(year.toString(), style = Immersive.LargeTitle, modifier = Modifier.padding(top = 12.dp))
+        Text(stringResource(R.string.year_deck_immersive_detail), style = Immersive.Subhead,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

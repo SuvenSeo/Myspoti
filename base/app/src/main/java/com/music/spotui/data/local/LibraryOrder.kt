@@ -58,6 +58,13 @@ object LibraryOrder {
         choose(Sort.CUSTOM)
     }
 
+    /**
+     * The collator the two name orders compare with, built once: Collator.getInstance() loads a
+     * locale's rule table every call, and the library is arranged whenever its inputs change
+     * (a chip, a search, a new entry), on the main thread.
+     */
+    private val collator: Collator by lazy { Collator.getInstance().apply { strength = Collator.PRIMARY } }
+
     fun key(e: LibraryEntry): String = e.folderUri.ifBlank { e.spotifyId }
 
     /** Who made it: the owner of a playlist, the artists of an album; folders have none. */
@@ -75,7 +82,6 @@ object LibraryOrder {
     fun arrange(entries: List<LibraryEntry>, sort: Sort, saved: List<String>, pinned: Int): List<LibraryEntry> {
         val head = entries.take(pinned)
         val rest = entries.drop(pinned)
-        val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
         val sorted = when (sort) {
             Sort.CUSTOM -> {
                 if (saved.isEmpty()) rest
@@ -105,10 +111,7 @@ object LibraryOrder {
      * (no date to sort by). Reported: the sort did nothing on the Artists chip.
      */
     fun arrangeArtists(artists: List<ArtistsModel>, sort: Sort): List<ArtistsModel> = when (sort) {
-        Sort.ALPHABETICAL, Sort.CREATOR -> {
-            val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
-            artists.sortedWith { a, b -> collator.compare(a.name, b.name) }
-        }
+        Sort.ALPHABETICAL, Sort.CREATOR -> artists.sortedWith { a, b -> collator.compare(a.name, b.name) }
         else -> artists
     }
 }

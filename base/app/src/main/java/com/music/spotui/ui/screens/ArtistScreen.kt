@@ -1,10 +1,10 @@
 package com.music.spotui.ui.screens
 
-import com.music.spotui.ui.components.titleMarquee
 import com.music.spotui.ui.components.secondaryClick
 import com.music.spotui.ui.components.widePressable
 import com.music.spotui.ui.components.wideClickable
 import com.music.spotui.ui.theme.tone
+import com.music.spotui.ui.theme.headerTint
 import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.AppAccent
 import com.music.spotui.ui.theme.AppMuted
@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -64,6 +66,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -96,6 +100,8 @@ private fun grouped(n: Long): String =
 
 @Composable
 fun ArtistScreen(navController: NavController, artistName: String, artistId: String = "") {
+    // The photo runs to the screen's edges: the bars are cleared while the page is up.
+    com.music.spotui.ui.components.ClearSystemBars()
     val artistViewModel: ArtistViewModel = viewModel()
     val overview by artistViewModel.overview.collectAsState()
 
@@ -188,6 +194,13 @@ private fun ArtistOverviewContent(
     val isThisArtist = np.contextUri == "spotify:artist:${overview.id}"
     val playingNow = artistViewModel.currentSongPlayingState.value
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // The photo is the window's width and starts at the very top: taller than 340 dp by the status
+    // bar, so that much of it is still seen below the bar.
+    val artHeight = 340.dp + androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    // The colour the page is drawn in where it has no photo, and the bar's own tint.
+    val artTint = AppAccent
+    // Where the name sits in the window, written by its layout: the bar folds in once it has gone under.
+    val titleTop = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
 
     fun playTrackAt(index: Int) {
         if (index !in tracks.indices) return
@@ -206,44 +219,66 @@ private fun ArtistOverviewContent(
             .fillMaxSize()
             .background(Color(AppBackground.toArgb()))
     ) {
-        // ── Header: big artist image with scrim + name ──
-        item {
+        // ── Header: the photo to the screen's edges, up under the status bar, dissolving into the
+        // page's own colour; the name sits on its foot ──
+        item(key = "header") {
             Box(modifier = Modifier
                 .fillMaxWidth()
-                .height(340.dp)
+                .height(artHeight)
             ) {
+                // No photo of its own: the artist's colour fills the bleed rather than a blank strip.
+                val photo = overview.headerImage.ifBlank { overview.avatarImage }
+                if (photo.isBlank()) Box(
+                    Modifier.matchParentSize().background(
+                        Brush.verticalGradient(listOf(headerTint(artTint, 0.2f), headerTint(artTint, 0.65f), AppBackground)),
+                    ),
+                )
                 GlideImage(
                     transition = CrossFade,
                     modifier = Modifier.fillMaxSize(),
-                    model = overview.headerImage.ifBlank { overview.avatarImage },
+                    model = photo,
                     contentScale = ContentScale.Crop,
                     failure = placeholder(R.drawable.placeholder),
                     loading = placeholder(R.drawable.placeholder),
                     contentDescription = "",
                 )
+                // Dark over the status bar for its glyphs, clear across the photo, then the page colour
+                // at full strength at the foot: no line where the artwork stops.
                 Box(modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = 0.35f),
-                                Color.Transparent,
-                                Color(AppBackground.toArgb()),
-                            ),
+                            0.00f to Color.Black.copy(alpha = 0.40f),
+                            0.20f to Color.Transparent,
+                            0.52f to Color(AppBackground.toArgb()).copy(alpha = 0.30f),
+                            0.80f to Color(AppBackground.toArgb()).copy(alpha = 0.82f),
+                            1.00f to Color(AppBackground.toArgb()),
                         )
                     )
                 )
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .statusBarsPadding()
-                        .padding(12.dp)
-                        .wideClickable { navController.navigateUp() }
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.35f)),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.accessibility_navigate_back), tint = Color.White)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(4.dp).wideClickable { navController.navigateUp() }
+                            .size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.38f)),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.accessibility_navigate_back), tint = Color.White)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    // The artist's menu, where the official app keeps it: on the photo, at the top.
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(4.dp).pressable(0.96f) { showArtistMenu = true }
+                            .size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.38f)),
+                    ) {
+                        Icon(
+                            Icons.Default.MoreVert, contentDescription = stringResource(R.string.content_description_context_menu),
+                            tint = Color.White, modifier = Modifier.size(24.dp),
+                        )
+                    }
                 }
                 Column(
                     modifier = Modifier
@@ -256,6 +291,7 @@ private fun ArtistOverviewContent(
                         minSize = 24.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 2,
+                        modifier = Modifier.onGloballyPositioned { titleTop.floatValue = it.positionInRoot().y },
                     )
                     if (overview.verified) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                         Box(
@@ -331,16 +367,6 @@ private fun ArtistOverviewContent(
                         )
                     }
                     Spacer(Modifier.width(16.dp))
-                    // B27: this ⋮ had neither `clickable` nor `onClick` — the artist menu is
-                    // opened with the same pressable feedback as the row's other buttons.
-                    Icon(
-                        Icons.Default.MoreVert,
-                        contentDescription = stringResource(R.string.content_description_context_menu),
-                        tint = AppText.copy(alpha = 0.7f),
-                        modifier = Modifier
-                            .pressable(0.96f) { showArtistMenu = true }
-                            .size(24.dp),
-                    )
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -546,34 +572,33 @@ private fun ArtistOverviewContent(
             }
         }
     }
-    // Title bar that fades in once the header has scrolled away (official app).
-    val collapsed by remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex > 0 } }
-    androidx.compose.animation.AnimatedVisibility(
-        visible = collapsed,
-        enter = androidx.compose.animation.fadeIn(),
-        exit = androidx.compose.animation.fadeOut(),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(tone(0xFF2A2A2A))
-                .statusBarsPadding()
-                .height(56.dp)
-                .padding(horizontal = 12.dp),
-        ) {
+    // The bar the page folds into once the name has gone under the top of the screen: a small round
+    // copy of the photo, the name, and the artist's menu still in reach (the album page's bar).
+    val collapse = rememberArtworkCollapse(titleTop)
+    val compact by remember(collapse) { androidx.compose.runtime.derivedStateOf { collapse() > 0f } }
+    if (compact) CollapsedHeaderBar(
+        title = displayName,
+        tint = artTint,
+        collapse = collapse,
+        onBack = { navController.navigateUp() },
+        cover = {
+            GlideImage(
+                transition = CrossFade,
+                model = overview.avatarImage.ifBlank { overview.headerImage },
+                contentDescription = "",
+                contentScale = ContentScale.Crop,
+                failure = placeholder(R.drawable.placeholder),
+                modifier = Modifier.size(34.dp).clip(CircleShape),
+            )
+        },
+        actions = {
             Icon(
-                Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.accessibility_navigate_back), tint = AppText,
-                modifier = Modifier.wideClickable(horizontal = 12.dp, vertical = 15.dp) { navController.navigateUp() }.size(26.dp),
+                Icons.Default.MoreVert, contentDescription = stringResource(R.string.content_description_context_menu),
+                tint = AppText.copy(alpha = 0.8f),
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp).size(26.dp).pressable(0.9f) { showArtistMenu = true },
             )
-            Text(
-                displayName, color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.weight(1f).padding(end = 26.dp).titleMarquee(iterations = 3),
-            )
-        }
-    }
+        },
+    )
     }
 }
 

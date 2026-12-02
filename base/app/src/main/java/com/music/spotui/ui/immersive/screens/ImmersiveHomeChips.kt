@@ -28,6 +28,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.music.spotui.ui.immersive.Immersive
 
 /** Rounded, but well short of a capsule: the corner reads as a cut, not a curve. */
@@ -42,13 +43,14 @@ private val ChipShape = RoundedCornerShape(12.dp)
 @Composable
 internal fun ImmersiveChipRow(
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = Immersive.Gutter,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(PaddingValues(horizontal = Immersive.Gutter, vertical = 6.dp)),
+            .padding(PaddingValues(horizontal = horizontalPadding, vertical = 6.dp)),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -97,10 +99,17 @@ private val JoinedEnd = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, 
  * follows), which slide out of it. A label Spotify sent is shown as it came (in the app's language).
  */
 @Composable
-internal fun ImmersiveHomeFacets(facet: String, labels: Map<String, String>, podcasts: Boolean, select: (String) -> Unit) {
+internal fun ImmersiveHomeFacets(
+    facet: String,
+    labels: Map<String, String>,
+    podcasts: Boolean,
+    select: (String) -> Unit,
+    /** Room at the row's ends; Home's facets bar insets them from its own rounded edge. */
+    horizontalPadding: Dp = Immersive.Gutter,
+) {
     val parent = com.music.spotui.data.entity.HomeSubChips.parentOf(facet) ?: facet
     val subs = com.music.spotui.data.entity.HomeSubChips.byParent[parent].orEmpty()
-    ImmersiveChipRow {
+    ImmersiveChipRow(horizontalPadding = horizontalPadding) {
         if (facet.isEmpty()) {
             ImmersiveChip(labels[""].orEmpty(), selected = true) {}
             for (id in listOfNotNull("music-chip", "podcasts-chip".takeIf { podcasts }, "audiobooks-chip".takeIf { podcasts })) {

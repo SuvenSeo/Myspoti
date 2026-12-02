@@ -158,6 +158,10 @@ fun SettingsScreen(navController: NavController) {
             // A source picked in the player for this session leads too ([com.music.spotui.extensions.SessionSource]).
             val session by com.music.spotui.extensions.Extensions.sessionSource.collectAsStateWithLifecycle()
             if (tab == 0) {
+            // What plays now, and the sources that can be added from here: at the top, where a
+            // source is looked for before anything else in Playback.
+            Section(R.string.sources_setup_title)
+            SourcesSetupBlock(SourceLook.Classic, onOpenOrder = { tab = TAB_SOURCES }, onOpenExtension = { navController.navigate(installedRoute(it)) })
             Section(R.string.settings_section_playback)
             // An extension above Spotify: its settings, and Spotify's quality (kept, still used for what Spotify plays) leaves.
             val ext = remember(registry, session) { com.music.spotui.extensions.Extensions.sectionPlacement(app.myspoti.extensions.SettingSection.PLAYBACK) }
@@ -331,6 +335,13 @@ fun SettingsScreen(navController: NavController) {
                 checked = com.music.spotui.data.preferences.LyricsRomanizationPref.on,
                 onChecked = { com.music.spotui.data.preferences.LyricsRomanizationPref.set(ctx, it) },
             )
+            // Genius's explanations of the lines, drawn on them (off by default: the lyrics are plain text).
+            OptionRow(
+                label = stringResource(R.string.settings_lyrics_genius_title),
+                detail = stringResource(R.string.settings_lyrics_genius_detail),
+                checked = com.music.spotui.data.preferences.GeniusMeaningsPref.on,
+                onChecked = { com.music.spotui.data.preferences.GeniusMeaningsPref.set(ctx, it) },
+            )
             LyricsTranslationRow()
             }
             if (tab == TAB_DOWNLOADS) {
@@ -418,6 +429,12 @@ fun SettingsScreen(navController: NavController) {
                 detail = stringResource(R.string.settings_player_source_detail),
                 checked = com.music.spotui.data.preferences.PlayerSourceLinePref.on,
                 onChecked = { com.music.spotui.data.preferences.PlayerSourceLinePref.set(ctx, it) },
+            )
+            OptionRow(
+                label = stringResource(R.string.settings_player_buttons_title),
+                detail = stringResource(R.string.settings_player_buttons_detail),
+                checked = com.music.spotui.data.preferences.PlayerButtonsPref.on,
+                onChecked = { com.music.spotui.data.preferences.PlayerButtonsPref.set(ctx, it) },
             )
             OptionRow(
                 label = stringResource(R.string.settings_solid_nav_title),
@@ -524,6 +541,8 @@ fun SettingsScreen(navController: NavController) {
             // last rows, "Restart the player" among them, under the mini player).
             Spacer(Modifier.height(com.music.spotui.ui.components.bottomBarsSpace()))
         }
+        // A source installed from Playback: the same prompt the Extensions screen shows.
+        InstallPrompt()
     }
 }
 
@@ -720,7 +739,17 @@ private fun TransitionsRow() {
         // Any length from 1 to 12 s on a slider (it was four fixed choices).
         if (mode == TransitionMode.CROSSFADE) com.music.spotui.ui.components.CrossfadeSlider(
             com.music.spotui.ui.theme.AppAccent, AppText, AppMuted, Modifier.padding(top = 12.dp))
+        // A skip is not this length: it fades over its own short moment (see TransitionPolicy).
+        if (mode == TransitionMode.CROSSFADE) Text(
+            stringResource(R.string.settings_crossfade_skip_line), color = AppMuted, fontSize = 12.sp,
+            modifier = Modifier.padding(top = 6.dp))
     }
+    // Gapless: the pairs meant to run on keep their own join, whatever the length above.
+    if (mode == TransitionMode.CROSSFADE) OptionRow(
+        stringResource(R.string.settings_gapless_title), stringResource(R.string.settings_gapless_detail),
+        checked = com.music.spotui.data.preferences.GaplessPref.on,
+        onChecked = { com.music.spotui.data.preferences.GaplessPref.set(ctx, it) },
+    )
     if (mode == TransitionMode.AUTOMIX) {
         OptionRow(stringResource(R.string.settings_automix_session), stringResource(R.string.settings_automix_session_detail),
             checked = automix.sessionDj, onChecked = automix::changeSessionDj)
@@ -765,6 +794,9 @@ private fun TransitionsRow() {
         if (automix.showInPlayer) Choices(R.string.settings_automix_pulse, null,
             listOf(R.string.settings_crossfade_off, R.string.settings_automix_pulse_subtle, R.string.settings_automix_pulse_strong),
             automix.pulseLevel, automix::changePulseLevel)
+        // What AutoMix cannot touch, in one line under its options.
+        Text(stringResource(R.string.settings_automix_limits), color = AppMuted, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         AutoMixCacheRow()
     }
     if (intro) androidx.compose.material3.AlertDialog(

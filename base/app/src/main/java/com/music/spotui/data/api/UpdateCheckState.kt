@@ -11,16 +11,23 @@ import androidx.compose.runtime.setValue
 import app.myspoti.engine.R
 
 /**
- * What the About section shows about the update check: the spinner, the last answer and the
- * time of the last successful check. Shared by the Classic and Immersive settings.
+ * What the About section shows about the update check: the spinner, the last answer, the
+ * release found and the time of the last successful check. Shared by the Classic and Immersive
+ * settings and by the About sheet.
+ *
+ * [openCard]: a check that finds a release opens the app's update card by itself (Settings).
+ * Off, the caller shows the [release] in place (the About sheet's own card).
  */
-class UpdateCheckState(private val context: Context) {
+class UpdateCheckState(private val context: Context, private val openCard: Boolean = true) {
     var checking by mutableStateOf(false)
         private set
     /** Result line of the last manual check ("Up to date (checked just now)", an error...). */
     var message by mutableStateOf<String?>(null)
         private set
     var isError by mutableStateOf(false)
+        private set
+    /** The newer release known for this app's channel, null when there is none. */
+    var release by mutableStateOf(UpdateChecker.known(context))
         private set
     private var checkedAt by mutableLongStateOf(UpdateChecker.lastChecked(context))
 
@@ -37,19 +44,27 @@ class UpdateCheckState(private val context: Context) {
         val outcome = UpdateChecker.refresh(context)
         checking = false
         checkedAt = UpdateChecker.lastChecked(context)
+        release = UpdateChecker.known(context)
         when (outcome) {
             is UpdateChecker.Outcome.Found -> {
                 message = context.getString(R.string.settings_update_available, outcome.release.version)
-                com.music.spotui.updateRelease.value = outcome.release
+                if (openCard) com.music.spotui.updateRelease.value = outcome.release
             }
             UpdateChecker.Outcome.UpToDate -> message = context.getString(R.string.settings_update_uptodate_now)
             is UpdateChecker.Outcome.Failed -> {
                 isError = true
-                message = context.getString(if (outcome.rateLimited) R.string.settings_update_rate_limited else R.string.settings_update_failed)
+                message = context.getString(
+                    when {
+                        outcome.rateLimited -> R.string.settings_update_rate_limited
+                        outcome.noRelease -> R.string.updates_no_release
+                        else -> R.string.settings_update_failed
+                    },
+                )
             }
         }
     }
 }
 
 @Composable
-fun rememberUpdateCheckState(context: Context): UpdateCheckState = remember { UpdateCheckState(context) }
+fun rememberUpdateCheckState(context: Context, openCard: Boolean = true): UpdateCheckState =
+    remember { UpdateCheckState(context, openCard) }

@@ -11,8 +11,10 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.spotui.data.local.LocalTrack
 import com.music.spotui.data.preferences.CrossfadePref
+import com.music.spotui.data.preferences.GaplessPref
 import com.music.spotui.cast.CastPlayback
 import com.music.spotui.automix.MixPreparation
+import app.myspoti.automix.TransitionPolicy
 
 /**
  * Plays the device's own audio files (Local Files). While it plays, the Spotify engine is
@@ -205,6 +207,8 @@ object LocalPlayer {
             if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && playAgain(p)) return
             // A pause (or a lost focus) during a fade stops the fading-out song too.
             outgoing?.playWhenReady = playWhenReady
+            // A level ramp stops with the music, at the level the songs are heard at.
+            if (!playWhenReady) cancelLevel()
             if (!playWhenReady) mixPaused()
             if (playWhenReady && CastPlayback.active) { p.pause(); CastPlayback.play() }
         }
@@ -232,6 +236,9 @@ object LocalPlayer {
         // starts at once instead of waiting for the extension when this one ends.
         // The last one starting asks what goes on after it (see continueIfLast).
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            // A pair that cannot overlap: its ramp out carries into the song coming on, which comes
+            // up from silence over the same short window.
+            if (levelOut > 0 && reason != Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) startLevel(p)
             // Anything but the transition the fade itself makes (a skip, a tap in the queue) ends the fade.
             if (!startingFade) endFade()
             planned = null; preparationFailures = 0; planningPair = null; segueWork = null
@@ -499,8 +506,13 @@ object LocalPlayer {
         if (whole) { tracks.clear(); tracks.addAll(order); unshuffled = all.filterNot(isQueued) }
         listName = context ?: Graph.app.getString(app.myspoti.engine.R.string.local_files_title)
         listUri = contextUri
+        // Out of the Spotify page into these songs: the two engines cannot overlap (the page is one
+        // media element), so only their levels can move. The page ramps its own side; this player
+        // comes up over the same short window, when a crossfade is set.
+        val fromPage = !active.value && CrossfadePref.seconds > 0 && SongPlayer.isPlaying()
         active.value = true
         endFade()
+        cancelLevel()
         val p = player()
         p.shuffleModeEnabled = false
         // A new session takes the repeat the player shows (changed on a Spotify song meanwhile).
@@ -518,6 +530,7 @@ object LocalPlayer {
         p.prepare()
         if (shuffle && !whole) setShuffle(true)
         if (!paused) p.play()
+        if (fromPage) { levelTo = 1f; p.volume = 0f; startLevel(p) }
         continueIfLast(p)
     }
 
@@ -526,6 +539,7 @@ object LocalPlayer {
         if (!active.value) return
         CastPlayback.stop(back = false)
         endFade()
+        cancelLevel()
         active.value = false
         com.music.spotui.automix.AutoMix.cancelRequests()
         // A page left muted by an extension's mirror must not stay silent once Spotify plays again.
@@ -1364,19 +1378,39 @@ object LocalPlayer {
     // ── Crossfade (real overlap: every song of this player is a local-player one) ──
     // Near the end of a song, a second player takes over its last seconds (fading out) while the
     // main player moves on to the next item at once (fading in). The main player thus sees an
-    // ordinary track change: session, notification, queue and play counting are untouched.
+    // ordinary track change: session, notification, queue and play counting are untouched. A user
+    // skip gets the same fade on a short fixed window; a pair whose audio cannot be overlapped gets
+    // a level ramp instead (see endKind).
     private var outgoing: ExoPlayer? = null
     private var fadeMs = 0L
     private var startingFade = false
     private var preparingFade = false
+    /** The copy a fade is preparing still (a skip's, before it starts), dropped if another comes. */
+    private var fadeCopy: ExoPlayer? = null
+    /** The fade running is a skip's: short and fixed, and a second Next there is the song after it. */
+    private var fadeIsSkip = false
     /** The item index whose end must not fade (the user sought into its tail, or the fade failed). */
     private var noFadeFor = -1
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    // A level ramp: for a pair that cannot overlap (its audio differs, see endKind) only one player
+    // is heard, so the level goes down over what is left of the song and up into the next one.
+    private var levelOut = 0L
+    private var levelOutAt = 0L
+    private var levelIn = 0L
+    private var levelInAt = 0L
+    /** The level the songs are heard at, which a ramp goes from and back to. */
+    private var levelTo = 1f
+
+    private const val RAMP_STEP_MS = 20L
+    /** A ramp armed at the end of a song waits this long for the item change, then gives up its silence. */
+    private const val LEVEL_FAILSAFE_MS = 500L
 
     private val tick: Runnable = object : Runnable {
         override fun run() {
             handler.removeCallbacks(this)
             val p = exo ?: return
+            if (stepLevel(p)) { handler.postDelayed(this, RAMP_STEP_MS); return }
             if (outgoing != null && mix == null) {
                 val t = CrossfadeRamp.progress(p.currentPosition, fadeMs)
                 p.volume = CrossfadeRamp.incomingGain(t)
@@ -1389,8 +1423,23 @@ object LocalPlayer {
                 return
             }
             if (!p.isPlaying) return
-            if (!preparingFade && p.currentMediaItemIndex != noFadeFor && canFade(p) &&
-                CrossfadeRamp.shouldStart(CrossfadePref.seconds, p.duration.takeIf { it > 0 } ?: 0L, p.currentPosition)) beginFade(p)
+            // What this song's audio is, for the next pair's format check (see formatsDiffer): read
+            // while it plays, since the decoder still reports the song before it at the item change.
+            rememberFormat(p)
+            if (!preparingFade && p.currentMediaItemIndex != noFadeFor && canFade(p)) {
+                val length = p.duration.takeIf { it > 0 } ?: 0L
+                val left = (length - p.currentPosition).coerceAtLeast(0)
+                when (endKind(p)) {
+                    // Both songs overlap: the setting's length, never more than half the song.
+                    TransitionPolicy.Kind.OVERLAP -> if (CrossfadeRamp.shouldStart(CrossfadePref.seconds, length, p.currentPosition)) {
+                        val fade = minOf(CrossfadeRamp.fadeMs(CrossfadePref.seconds, length), left)
+                        beginFade(p, fade, { it.seekToNextMediaItem() })
+                    }
+                    // One stream at a time: down over what is left of this song, up into the next.
+                    TransitionPolicy.Kind.LEVEL -> if (left in 1..TransitionPolicy.MIXED_FORMAT_FADE_MS) armLevel(p, left)
+                    else -> Unit
+                }
+            }
             handler.postDelayed(this, 200)
         }
     }
@@ -1399,71 +1448,170 @@ object LocalPlayer {
         CrossfadePref.seconds > 0 && !LocalRepeat.loopsSong(repeat, p.mediaItemCount) && p.nextMediaItemIndex != C.INDEX_UNSET &&
             p.currentMediaItem != null && p.playWhenReady && !CastPlayback.active
 
+    /**
+     * What the end of this song does, from the settings and the pair (see TransitionPolicy): the
+     * crossfade's overlap, a level ramp when the two songs' audio cannot be overlapped, or nothing
+     * when gapless leaves the pair to run on as it was.
+     */
+    private fun endKind(p: ExoPlayer): TransitionPolicy.Kind {
+        val a = current() ?: return TransitionPolicy.Kind.NONE
+        val b = tracks.getOrNull(p.nextMediaItemIndex) ?: return TransitionPolicy.Kind.NONE
+        return TransitionPolicy.endOfSong(CrossfadePref.seconds, GaplessPref.on, runsOn(a, b), !formatsDiffer(a, b))
+    }
+
+    /** AutoMix's own album guard's limit: no more silence than this on both sides of a junction (s). */
+    private const val GAPLESS_SILENCE_S = 0.3
+
+    /**
+     * The pair runs on as the album means it to: the next song follows this one on the same album
+     * (AutoMix's own rule, so the two agree on it) or neither leaves silence at the junction, as
+     * AutoMix's analysis of both measures it (only analysed songs can tell).
+     */
+    private fun runsOn(a: LocalTrack, b: LocalTrack): Boolean {
+        if (followsOnAlbum(a, b)) return true
+        val an = com.music.spotui.automix.AutoMix.analysis(a.uri) ?: return false
+        val bn = com.music.spotui.automix.AutoMix.analysis(b.uri) ?: return false
+        return an.duration - an.contentEnd <= GAPLESS_SILENCE_S && bn.contentStart <= GAPLESS_SILENCE_S
+    }
+
+    /** The audio format each song was last heard in, by song id: the next song's is known once it played. */
+    private val formats = HashMap<Long, androidx.media3.common.Format>()
+
+    private fun rememberFormat(p: ExoPlayer) {
+        val id = current()?.id ?: return
+        val f = p.audioFormat ?: return
+        if (formats.size > 400) formats.clear()
+        formats[id] = f
+    }
+
+    /**
+     * The two songs' audio is known to differ in sample rate, channels or where it comes from (an
+     * extension's stream, a file of the phone). The next song's format is only known once it has
+     * played in this session, so this answers "differ" only when it is sure: a guess would cost the
+     * crossfade on every pair.
+     */
+    private fun formatsDiffer(a: LocalTrack, b: LocalTrack): Boolean {
+        if (isStream(a) != isStream(b)) return true
+        val fa = formats[a.id] ?: return false
+        val fb = formats[b.id] ?: return false
+        val rateDiffers = fa.sampleRate > 0 && fb.sampleRate > 0 && fa.sampleRate != fb.sampleRate
+        val channelsDiffer = fa.channelCount > 0 && fb.channelCount > 0 && fa.channelCount != fb.channelCount
+        return rateDiffers || channelsDiffer
+    }
+
+    private fun isStream(t: LocalTrack) = t.uri.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME
+
     /** How long a crossfade's copy of the song may take to be ready, on Wi-Fi and on a metered network. */
     private const val FADE_READY_MS = 1_500L
     private const val FADE_READY_METERED_MS = 4_000L
+    /** How long a skip waits for its copy before it skips plainly: a skip that felt late is no skip. */
+    private const val SKIP_READY_MS = 450L
+    /** How far ahead of the main player a skip's copy is asked for (it is heard from there). */
+    private const val SKIP_LEAD_MS = 120L
+    /** Shorter than this is no fade: two clicks rather than a fade. */
+    private const val MIN_FADE_MS = 500L
 
-    private fun beginFade(p: ExoPlayer) {
+    /**
+     * The song playing goes on on a second player ([out]) while the main one moves on at once
+     * ([move]). The main player's volume is set to 0 *before* the move, so the item change is never
+     * heard, and the two volumes then cross over [fade] ms. A skip comes through here too ([skip]),
+     * with its own short window: the same machinery, so nothing clicks, and the skip still happens
+     * if the copy cannot be readied (see the timeout below).
+     */
+    private fun beginFade(p: ExoPlayer, fade: Long, move: (ExoPlayer) -> Unit, skip: Boolean = false) {
+        if (fade < MIN_FADE_MS) return
         val item = p.currentMediaItem ?: return
+        // A fade sets the volume itself: a level ramp of another transition goes first.
+        cancelLevel()
         val index = p.currentMediaItemIndex
-        val remaining = (p.duration - p.currentPosition).coerceAtLeast(0)
-        val fade = minOf(CrossfadeRamp.fadeMs(CrossfadePref.seconds, p.duration), remaining)
-        if (fade < 500) return
         preparingFade = true
         val out = build(false)
         out.volume = 1f
         // The copy starts a little ahead of the main player: it is heard once it is ready. It plays
         // the same song as the main player, so it takes the same level.
-        out.setMediaItem(item, p.currentPosition + 300)
+        out.setMediaItem(item, p.currentPosition + if (skip) SKIP_LEAD_MS else 300)
         followLoudness(out, item.localConfiguration?.uri)
+        fadeCopy = out
         out.addListener(object : Player.Listener {
             private var aligned = false
             override fun onPlaybackStateChanged(state: Int) {
                 if (state != Player.STATE_READY || exo == null) return
+                // Dropped meanwhile (another skip, a seek): nothing to start.
+                if (fadeCopy !== out) { out.removeListener(this); return }
                 val main = exo ?: return
                 // Ready later than its lead (an extension's stream opened at an offset can take a
                 // second): started there, the copy would play again what was just heard. Moved
                 // once to where the main player is, inside what it has loaded, then started.
                 if (!aligned && main.currentMediaItemIndex == index && main.currentPosition + 50 > out.currentPosition) {
                     aligned = true
-                    out.seekTo(main.currentPosition + 100)
+                    out.seekTo(main.currentPosition + if (skip) 40 else 100)
                     return
                 }
                 out.removeListener(this)
                 preparingFade = false
-                if (!active.value || main.currentMediaItemIndex != index || !main.playWhenReady || !canFade(main)) return out.release()
+                fadeCopy = null
+                if (!active.value || main.currentMediaItemIndex != index || !main.playWhenReady) return out.release()
+                if (!skip && !canFade(main)) return out.release()
                 // What is left of the song now, not when the copy was asked for: a longer fade would
-                // run past the copy's end, the next song not yet at full volume.
-                val length = minOf(fade, (main.duration - main.currentPosition).coerceAtLeast(0))
-                if (length < 500) { noFadeFor = index; return out.release() }
-                outgoing = out; fadeMs = length
+                // run past the copy's end, the next song not yet at full volume. A skip's window is
+                // fixed, and checked against what is left before its copy is asked for.
+                val length = if (skip) fade else minOf(fade, (main.duration - main.currentPosition).coerceAtLeast(0))
+                if (length < MIN_FADE_MS) { noFadeFor = index; return out.release() }
+                outgoing = out; fadeMs = length; fadeIsSkip = skip
                 out.play()
                 startingFade = true
                 main.volume = 0f
-                main.seekToNextMediaItem()
+                move(main)
                 startingFade = false
                 // After the switch, synchronously: the screens' state still shows the song fading out.
                 SongPlayer.onLocalFade(true)
-                log("crossfade $length ms")
+                log(if (skip) "skip fade $length ms" else "crossfade $length ms")
                 tick.run()
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                // Could not start the copy: this song ends as usual.
-                preparingFade = false; noFadeFor = index; out.release()
+                // Could not start the copy: the song ends as usual, or a skip skips plainly.
+                preparingFade = false; fadeCopy = null; noFadeFor = index; out.release()
+                val main = exo
+                if (skip && main != null && active.value && main.currentMediaItemIndex == index) move(main)
             }
         })
         out.prepare()
         // Not ready in time: no fade for this song. The copy is a second connection to the song's
         // stream, seeked: on mobile data it can take longer than 1.5 s, and the fade was then never
         // heard there ("crossfade only works on Wi-Fi", B12). Longer on a metered network (the fade
-        // starts later and is shorter, see its length above), and said in the log.
-        val ready = if (com.music.spotui.data.DataSaver.metered) FADE_READY_METERED_MS else FADE_READY_MS
+        // starts later and is shorter, see its length above), and said in the log. A skip waits less,
+        // and then happens plainly: the user asked for it.
+        val ready = when {
+            skip -> SKIP_READY_MS
+            com.music.spotui.data.DataSaver.metered -> FADE_READY_METERED_MS
+            else -> FADE_READY_MS
+        }
         handler.postDelayed({
-            if (preparingFade && outgoing == null) {
-                log("crossfade: the song's second stream not ready in $ready ms, no fade")
-                preparingFade = false; noFadeFor = index; out.release()
+            if (preparingFade && outgoing == null && fadeCopy === out) {
+                log("${if (skip) "skip" else "crossfade"}: the copy not ready in $ready ms, no fade")
+                preparingFade = false; fadeCopy = null; noFadeFor = index; out.release()
+                val main = exo
+                if (skip && main != null && active.value && main.currentMediaItemIndex == index) move(main)
             }
         }, ready)
+    }
+
+    /**
+     * A user skip with a crossfade set: the song going out is copied onto the second player and
+     * fades over the short fixed [TransitionPolicy.SKIP_FADE_MS] while the main player moves on at
+     * once ([move]) — the end-of-song fade's machinery on a shorter window, so the skip is felt at
+     * once. False: nothing to fade there, and the caller skips plainly.
+     */
+    private fun startSkipFade(p: ExoPlayer, move: (ExoPlayer) -> Unit): Boolean {
+        if (TransitionPolicy.skip(CrossfadePref.seconds) != TransitionPolicy.Kind.SKIP) return false
+        if (CastPlayback.active || !p.playWhenReady) return false
+        // A station's stream is not seekable: a copy of it would play from its live edge, not its place.
+        if (current()?.isRadio == true) return false
+        val left = (p.duration - p.currentPosition).coerceAtLeast(0)
+        // Less of the song left than the fade takes: there is nothing to fade out.
+        if (left in 1 until TransitionPolicy.SKIP_FADE_MS) return false
+        beginFade(p, TransitionPolicy.SKIP_FADE_MS, move, skip = true)
+        return preparingFade
     }
 
     /** Ends a fade (done, or interrupted by a skip/seek/stop): the copy goes, the main player is at full volume. */
@@ -1472,8 +1620,61 @@ object LocalPlayer {
         outgoing?.let { it.stop(); it.release() }
         if (outgoing != null) SongPlayer.onLocalFade(false)
         outgoing = null
+        fadeIsSkip = false
+        // A copy still being prepared (another skip came before it was ready) goes too.
+        fadeCopy?.let { fadeCopy = null; preparingFade = false; it.release() }
         endMix()
-        exo?.let { it.volume = 1f; if (it.isPlaying) handler.postDelayed(tick, 200) }
+        exo?.let { p ->
+            // A level ramp of its own keeps the level it is on (see armLevel).
+            if (levelOut == 0L && levelIn == 0L) p.volume = 1f
+            if (p.isPlaying) handler.postDelayed(tick, if (levelOut > 0 || levelIn > 0) RAMP_STEP_MS else 200)
+        }
+    }
+
+    /**
+     * Starts the ramp down of a pair that cannot overlap: over what is left of the song, so it
+     * reaches silence as the next one starts (the item change then ramps it up, see [startLevel]).
+     */
+    private fun armLevel(p: ExoPlayer, leftMs: Long) {
+        levelOut = leftMs.coerceAtLeast(1)
+        levelOutAt = android.os.SystemClock.uptimeMillis()
+        levelTo = p.volume
+        handler.removeCallbacks(tick); handler.postDelayed(tick, RAMP_STEP_MS)
+    }
+
+    /** The song coming on after a level ramp: from silence up to the level the songs are heard at. */
+    private fun startLevel(p: ExoPlayer) {
+        levelOut = 0
+        levelIn = TransitionPolicy.MIXED_FORMAT_FADE_MS
+        levelInAt = android.os.SystemClock.uptimeMillis()
+        p.volume = 0f
+        handler.removeCallbacks(tick); handler.postDelayed(tick, RAMP_STEP_MS)
+    }
+
+    /** Ends a level ramp where it is: the level goes to what the songs are heard at. */
+    private fun cancelLevel() {
+        if (levelOut == 0L && levelIn == 0L) return
+        levelOut = 0; levelIn = 0
+        exo?.let { it.volume = levelTo }
+    }
+
+    /** Steps a level ramp; true while one runs. */
+    private fun stepLevel(p: ExoPlayer): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (levelOut > 0) {
+            val t = ((now - levelOutAt).toFloat() / levelOut).coerceIn(0f, 1f)
+            p.volume = levelTo * (1f - t)
+            // The item change did not come when it should have: the ramp gives up its silence.
+            if (t >= 1f && now - levelOutAt > levelOut + LEVEL_FAILSAFE_MS) { levelOut = 0; p.volume = levelTo; return false }
+            return true
+        }
+        if (levelIn > 0) {
+            val t = ((now - levelInAt).toFloat() / levelIn).coerceIn(0f, 1f)
+            p.volume = levelTo * t
+            if (t >= 1f) { levelIn = 0; p.volume = levelTo; return false }
+            return true
+        }
+        return false
     }
 
     /**
@@ -1495,14 +1696,15 @@ object LocalPlayer {
         if (p.playbackState == Player.STATE_IDLE && p.mediaItemCount > 0) { log("resume after an error: preparing again"); p.prepare() }
         p.play()
     }
-    /** The sleep timer's fade: the player's volume (a crossfade owns it while it runs, the fade then goes on after it). */
-    fun setGain(gain: Float) { if (outgoing == null && mix == null) exo?.volume = gain }
+    /** The sleep timer's fade: the player's volume (a fade or a level ramp owns it while it runs, the fade then goes on after it). */
+    fun setGain(gain: Float) { if (outgoing == null && mix == null && levelOut == 0L && levelIn == 0L) exo?.volume = gain }
     fun pause() { if (CastPlayback.active) CastPlayback.pause() else exo?.pause() }
     fun next() {
         // In the first half of a crossfade the main player is on the next song already, while the
         // screens (and the ear) are still on the one going out: a skip there went two songs on.
-        // It lands on the song coming in, at full volume.
-        if (outgoing != null && fadeProgress() < 0.5f) {
+        // It lands on the song coming in, at full volume. A skip's own fade is short: a second Next
+        // in it is the user asking for the song after that one.
+        if (outgoing != null && !fadeIsSkip && fadeProgress() < 0.5f) {
             com.music.spotui.extensions.Extensions.skipAsked("forward")
             log("skip during the crossfade: the song coming in plays")
             return endFade()
@@ -1512,21 +1714,39 @@ object LocalPlayer {
             com.music.spotui.extensions.Extensions.skipAsked("forward")
             return
         }
+        // A skip whose short fade is still being readied: this press skips at once (the copy goes
+        // with endFade), rather than wait for a fade the user has already asked past.
+        val pendingSkip = fadeIsSkip && fadeCopy != null
         endFade()
         cancelOnce("next")
-        exo?.let {
-            if (it.hasNextMediaItem()) { com.music.spotui.extensions.Extensions.skipAsked("forward"); it.seekToNextMediaItem() }
-            // A queue of one song repeated (see LocalRepeat): Next plays it again, as the queue's wrap would.
-            else if (repeat == LocalRepeat.ALL) { com.music.spotui.extensions.Extensions.skipAsked("forward"); it.seekTo(0, 0L) }
-            else if (atEnd(it)) com.music.spotui.extensions.Extensions.skipAsked("forward")
+        exo?.let { p ->
+            // A crossfade set: the skip fades the song going out over its short fixed window.
+            when {
+                p.hasNextMediaItem() -> {
+                    com.music.spotui.extensions.Extensions.skipAsked("forward")
+                    if (pendingSkip || !startSkipFade(p) { it.seekToNextMediaItem() }) p.seekToNextMediaItem()
+                }
+                // A queue of one song repeated (see LocalRepeat): Next plays it again, as the queue's wrap would.
+                repeat == LocalRepeat.ALL -> {
+                    com.music.spotui.extensions.Extensions.skipAsked("forward")
+                    if (!startSkipFade(p) { it.seekTo(0, 0L) }) p.seekTo(0, 0L)
+                }
+                else -> if (atEnd(p)) com.music.spotui.extensions.Extensions.skipAsked("forward")
+            }
         }
     }
     fun previous() {
+        // As in next(): a skip already being readied makes this press skip at once.
+        val pendingSkip = fadeIsSkip && fadeCopy != null
         endFade()
         cancelOnce("previous")
-        exo?.let {
-            if (position() > 3000 || !it.hasPreviousMediaItem()) seekTo(0)
-            else { com.music.spotui.extensions.Extensions.skipAsked("backward"); it.seekToPreviousMediaItem() }
+        exo?.let { p ->
+            // A restart of this song (past its first seconds) is not a jump to another one: no fade.
+            if (position() > 3000 || !p.hasPreviousMediaItem()) seekTo(0)
+            else {
+                com.music.spotui.extensions.Extensions.skipAsked("backward")
+                if (pendingSkip || !startSkipFade(p) { it.seekToPreviousMediaItem() }) p.seekToPreviousMediaItem()
+            }
         }
     }
     /** Back to the song before the current one, wherever this one is (a previous asked on another device). */
@@ -1544,6 +1764,7 @@ object LocalPlayer {
 
     fun seekTo(ms: Long) {
         endFade()
+        cancelLevel()
         exo?.let { p ->
             // A seek into the tail of a song is the user's choice: that song then ends as usual.
             if (CrossfadeRamp.shouldStart(CrossfadePref.seconds, duration(), ms)) noFadeFor = p.currentMediaItemIndex
@@ -1601,6 +1822,7 @@ object LocalPlayer {
         val p = exo ?: return
         if (index !in tracks.indices) return
         endFade()
+        cancelLevel()
         if (index != p.currentMediaItemIndex) cancelOnce("another song picked in the queue")
         val (order, at) = LocalQueueOrder.skip(tracks.toList(), p.currentMediaItemIndex, index, isQueued)
         if (order != tracks) arrange(order)
@@ -2116,6 +2338,7 @@ object LocalPlayer {
     internal fun castStarted() {
         val p = exo ?: return
         endFade()
+        cancelLevel()
         val at = p.currentPosition
         val playing = p.playWhenReady
         p.pause(); p.stop()

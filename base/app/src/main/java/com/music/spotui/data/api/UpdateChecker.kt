@@ -31,14 +31,27 @@ object UpdateChecker {
     sealed interface Outcome {
         data class Found(val release: Release) : Outcome
         data object UpToDate : Outcome
-        /** [rateLimited]: GitHub refused for too many requests (about an hour on a shared network). */
-        data class Failed(val rateLimited: Boolean) : Outcome
+        /**
+         * [rateLimited]: GitHub refused for too many requests (about an hour on a shared network).
+         * [noRelease]: GitHub answered but the repository carries no release this app can take
+         * (none yet, or a private repository, whose releases GitHub hides without a token).
+         */
+        data class Failed(val rateLimited: Boolean, val noRelease: Boolean = false) : Outcome
     }
 
     private sealed interface Fetch {
         data class Ok(val release: Release?) : Fetch
-        data class Err(val rateLimited: Boolean) : Fetch
+        data class Err(val rateLimited: Boolean, val noRelease: Boolean = false) : Fetch
     }
+
+    /**
+     * Only a release build of this app's own channel can be replaced by a release APK: the betas
+     * are `app.myspoti`, the stable releases `app.myspoti.stable` (see app/build.gradle.kts), and
+     * one cannot update the other. Every other id (the debug and `.dev` builds, AutoMix Lab) has
+     * no APK of its own to download, so it never checks.
+     */
+    private fun updatable(context: Context): Boolean =
+        context.applicationContext.packageName == (if (isBeta) "app.myspoti" else "app.myspoti.stable")
 
     /** When the last successful check ran (epoch ms), 0 if never. */
     fun lastChecked(context: Context): Long =
@@ -52,7 +65,7 @@ object UpdateChecker {
      */
     suspend fun check(context: Context, manual: Boolean = false): Release? = withContext(Dispatchers.IO) {
         val repo = BuildConfig.UPDATE_REPO
-        if (repo.isBlank()) return@withContext null
+        if (repo.isBlank() || !updatable(context)) return@withContext null
         val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (now - prefs.getLong("checked_at", 0L) < INTERVAL_MS || now - prefs.getLong("tried_at", 0L) < RETRY_MS) return@withContext pending(prefs, manual)
@@ -66,12 +79,12 @@ object UpdateChecker {
      */
     suspend fun refresh(context: Context): Outcome = withContext(Dispatchers.IO) {
         val repo = BuildConfig.UPDATE_REPO
-        if (repo.isBlank()) return@withContext Outcome.UpToDate
+        if (repo.isBlank() || !updatable(context)) return@withContext Outcome.UpToDate
         val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
         val result = fetch(repo, force = true)
         store(prefs, result, System.currentTimeMillis())
         when (result) {
-            is Fetch.Err -> Outcome.Failed(result.rateLimited)
+            is Fetch.Err -> Outcome.Failed(result.rateLimited, result.noRelease)
             is Fetch.Ok -> pending(prefs, manual = true)?.let { Outcome.Found(it) } ?: Outcome.UpToDate
         }
     }
@@ -96,7 +109,12 @@ object UpdateChecker {
         val request = Request.Builder().url(url).header("Accept", "application/vnd.github+json")
             .apply { if (force) { header("Cache-Control", "no-cache, no-store, max-age=0"); header("Pragma", "no-cache") } }.build()
         http.newCall(request).execute().use { r ->
-            if (!r.isSuccessful) return@use Fetch.Err(r.code == 429 || (r.code == 403 && r.header("x-ratelimit-remaining") == "0"))
+            if (!r.isSuccessful) return@use Fetch.Err(
+                rateLimited = r.code == 429 || (r.code == 403 && r.header("x-ratelimit-remaining") == "0"),
+                // "latest" answers 404 when there is no release at all, and for a private
+                // repository too: both mean "nothing to install from here", not a network fault.
+                noRelease = r.code == 404,
+            )
             val text = r.body.string()
             val list = if (isBeta) org.json.JSONArray(text).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } else listOf(JSONObject(text))
             // Betas and releases are two apps (different package names, one cannot update the
@@ -122,26 +140,63 @@ object UpdateChecker {
     /** The ABIs a release carries one APK for, and their names in it (as app/build.gradle.kts `collectApks`). */
     internal val RELEASE_ABIS = mapOf("arm64-v8a" to "ARMv8", "armeabi-v7a" to "ARMv7")
 
+    /** The APK built for both ABIs. */
+    private const val UNIVERSAL = "universal"
+
     /**
-     * The release's APK download link for this app's channel and this phone. A release carries
-     * `Myspoti-<version>-ARMv8.apk`, `-ARMv7.apk`, `-universal.apk` and `-TV.apk` (betas:
-     * `Myspoti-Beta-<version>-...`), and the first of [abis] (the phone's, most preferred first)
-     * that has one wins, so a 64-bit phone that also runs armeabi-v7a takes ARMv8. The names of
-     * 2.3.x and before come next (older releases): `myspoti-<beta|stable>-<version>-<abi>.apk`, then one APK without an ABI, `myspoti-<beta|stable>-<version>.apk`
-     * or `myspoti-<version>.apk`. Only this channel's APK: a release carrying both must not hand a
-     * phone the other channel's build (a different package, it could not update this one), and a
-     * name that matches none (or no APK for this phone's ABIs) gives no link.
+     * The release's APK download link for this app's channel and this phone.
+     *
+     * A release names its APKs after the tag, `Myspoti-<version>-ARMv8.apk`, `-ARMv7.apk`,
+     * `-universal.apk` and `-TV.apk` (betas: `Myspoti-Beta-<version>-...`), or after the build's
+     * versionName, `Myspoti-2.5.0-myspoti.1-ARMv8.apk`. The tag (`v2.5.0`) and the versionName
+     * (`2.5.0-myspoti.1`) name the same release in different words, so the version in the middle
+     * is not compared: what counts is the channel in front and the ABI at the end.
+     *
+     * The first of [abis] (the phone's, most preferred first) that has one wins, so a 64-bit phone
+     * that also runs armeabi-v7a takes ARMv8, and the universal APK is the fallback when the
+     * release has no split for this phone. 2.3.x and before used `myspoti-<beta|stable>-<version>-<abi>.apk`,
+     * then one APK without an ABI, `myspoti-<beta|stable>-<version>.apk` or `myspoti-<version>.apk`;
+     * those still update, matched by their exact name.
+     *
+     * Only this channel's APK: a release carrying both must not hand a phone the other channel's
+     * build (a different package, it could not update this one), and a name that matches none
+     * (or no APK for this phone's ABIs) gives no link.
      */
     internal fun apkAsset(release: JSONObject, beta: Boolean = isBeta, abis: List<String> = deviceAbis): String {
         val assets = release.optJSONArray("assets") ?: return ""
         val version = release.optString("tag_name").removePrefix("v")
         val named = "${if (beta) "Myspoti-Beta" else "Myspoti"}-$version"
         val channel = "myspoti-${if (beta) "beta" else "stable"}-$version"
-        val byName = (0 until assets.length()).map { assets.getJSONObject(it) }.associateBy { it.optString("name") }
+        val byName = (0 until assets.length()).map { assets.getJSONObject(it) }
+            .associateBy { it.optString("name").lowercase() }
         val ours = abis.filter { it in RELEASE_ABIS }
         val want = ours.map { "$named-${RELEASE_ABIS.getValue(it)}.apk" } + ours.map { "$channel-$it.apk" } +
-            listOf("$channel.apk", "myspoti-$version.apk")
-        return want.firstNotNullOfOrNull { byName[it] }?.optString("browser_download_url").orEmpty()
+            listOf("$named-universal.apk", "$channel-universal.apk", "$channel.apk", "myspoti-$version.apk")
+        // The exact names first, then the same APKs named after another spelling of the version.
+        val asset = want.firstNotNullOfOrNull { byName[it.lowercase()] }
+            ?: (ours + UNIVERSAL).firstNotNullOfOrNull { wanted ->
+                byName.values.firstOrNull { assetAbi(it.optString("name"), beta) == wanted }
+            }
+        return asset?.optString("browser_download_url").orEmpty()
+    }
+
+    /**
+     * The ABI a release asset carries, or null for another file, the other channel's build, the
+     * TV APK (an APK for TVs, not for a phone) or an APK without an ABI (matched by exact name).
+     */
+    private fun assetAbi(name: String, beta: Boolean): String? {
+        val lower = name.lowercase()
+        if (!lower.startsWith("myspoti") || !lower.endsWith(".apk")) return null
+        // The other channel's APK, and the local test builds, never update this app.
+        if (lower.startsWith("myspoti-beta") != beta) return null
+        if (lower.startsWith("myspoti-dev") || lower.startsWith("myspoti-automixlab")) return null
+        val stem = lower.removeSuffix(".apk")
+        return when {
+            stem.endsWith("-armv8") || stem.endsWith("-arm64-v8a") -> "arm64-v8a"
+            stem.endsWith("-armv7") || stem.endsWith("-armeabi-v7a") -> "armeabi-v7a"
+            stem.endsWith("-$UNIVERSAL") -> UNIVERSAL
+            else -> null
+        }
     }
 
     /** This phone's ABIs, most preferred first. */
@@ -172,6 +227,11 @@ object UpdateChecker {
     /**
      * "1.10.0" > "1.9.2". A release is newer than its betas ("2.0.0" > "2.0.0-beta.3"), and
      * betas compare by number ("2.0.0-beta.2" > "2.0.0-beta.1").
+     *
+     * A release tag and a build's versionName can name the same release in different words
+     * ("v2.5.0" and "2.5.0-myspoti.1"): a suffix that is not "-beta" belongs to that release, so
+     * the two are equal and neither offers the other. Without this the app would offer an update
+     * to the version it is already running.
      */
     fun isNewer(candidate: String, current: String): Boolean {
         fun parts(v: String) = v.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
@@ -180,8 +240,10 @@ object UpdateChecker {
             val x = a.getOrElse(i) { 0 }; val y = b.getOrElse(i) { 0 }
             if (x != y) return x > y
         }
-        // Same version number: release > beta, then the higher beta.
-        fun beta(v: String) = if (!v.contains('-')) Int.MAX_VALUE else Regex("(\\d+)$").find(v)?.value?.toIntOrNull() ?: 0
-        return beta(candidate) > beta(current)
+        // Same version number: a release outranks its betas, then the higher beta wins. Two
+        // different non-beta suffixes of one number ("2.5.0" and "2.5.0-myspoti.1") are the same
+        // release, not an update of one another.
+        fun rank(v: String) = if (!v.contains("-beta")) Int.MAX_VALUE else Regex("(\\d+)$").find(v)?.value?.toIntOrNull() ?: 0
+        return rank(candidate) > rank(current)
     }
 }

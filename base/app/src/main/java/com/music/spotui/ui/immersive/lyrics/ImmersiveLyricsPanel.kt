@@ -103,6 +103,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.myspoti.engine.R
 import com.music.spotui.data.entity.LyricLine
 import com.music.spotui.data.entity.Lyrics
+import com.music.spotui.data.preferences.GeniusMeaningsPref
 import com.music.spotui.data.preferences.LyricsRomanizationPref
 import com.music.spotui.di.Graph
 import com.music.spotui.di.SongPlayer
@@ -138,7 +139,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import com.music.spotui.ui.immersive.components.ImmersiveButton
 import com.music.spotui.ui.immersive.components.immersiveClickable
-import com.music.spotui.ui.immersive.glass
+import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.components.shareLyricLines
 
 /**
@@ -456,9 +457,12 @@ private fun LyricsList(
     val genTitle = Graph.currentSongState.title.value
     val genArtist = Graph.currentSongState.singer.value
     val genLang = com.music.spotui.ui.components.readerLanguage()
-    val meaning = com.music.spotui.data.api.GeniusMeaning.current.value?.takeIf { it.first == trackId }?.second
-    LaunchedEffect(trackId, genTitle, genArtist) {
-        if (meaning == null) com.music.spotui.data.api.GeniusMeaning.prefetch(trackId, genTitle, genArtist, genLang)
+    // Off (Settings > Lyrics): no meaning at all, so no pill, quote mark or note on the lines.
+    val genius = GeniusMeaningsPref.on
+    val meaning = com.music.spotui.data.api.GeniusMeaning.current.value?.takeIf { it.first == trackId }?.second?.takeIf { genius }
+    // Keyed on the setting too: turned on while open, the song on screen is looked up at once.
+    LaunchedEffect(trackId, genTitle, genArtist, genius) {
+        if (genius && meaning == null) com.music.spotui.data.api.GeniusMeaning.prefetch(trackId, genTitle, genArtist, genLang)
     }
     val notes = remember(rows, meaning) {
         meaning?.let { com.music.spotui.ui.components.notesByLine(it, rows.map { r -> r.text }) }.orEmpty()
@@ -876,7 +880,9 @@ private fun PanelRow(
 /** Over the foot of the panel while lines are picked: what to do, then Cancel and Share. */
 @Composable
 private fun ShareBar(canShare: Boolean, onCancel: () -> Unit, onShare: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().glass(RoundedCornerShape(26.dp)).padding(12.dp)) {
+    // The same material as every other bar: the player's own sleeve refracted under it, rather
+    // than a near-opaque rectangle sitting on the artwork.
+    Column(modifier.fillMaxWidth().immersiveGlassSurface(RoundedCornerShape(26.dp)).padding(12.dp)) {
         Text(
             text = stringResource(R.string.lyrics_select_hint),
             style = Immersive.Caption,

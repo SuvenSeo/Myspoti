@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The full-bleed player: the sleeve of the song plays edge to edge, so the artwork itself is the
+  page's surface rather than a card on it.
+-->
+<resources>
+    <!-- What the artwork is to a screen reader, now that it fills the screen on its own. -->
+    <string name="fullbleed_artwork_description">Artwork</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The horizontal swipe's vocabulary (right = sooner, left = out). See ui/components/SwipeToQueue.kt. -->
+<resources>
+    <!-- The word on a list row's right strip: the swipe adds the song to the queue. -->
+    <string name="queue_swipe_queue">Queue</string>
+    <!-- The word on a queue row's right strip: the swipe moves it into "Next in queue". -->
+    <string name="queue_swipe_move_up">Move up</string>
+    <!-- The word on a left strip, wherever a row can be taken out. -->
+    <string name="queue_swipe_remove">Remove</string>
+
+    <string name="queue_swipe_promoted">Playing sooner</string>
+    <string name="queue_swipe_removed">Removed from queue</string>
+    <string name="queue_swipe_cleared">Queue cleared</string>
+
+    <string name="queue_swipe_clear_title">Clear the queue?</string>
+    <string name="queue_swipe_clear_body">The %1$d songs you queued will be removed. What comes next from what is playing stays.</string>
+</resources>

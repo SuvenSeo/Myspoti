@@ -51,6 +51,36 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material3.Text
+import androidx.compose.runtime.FloatState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.bumptech.glide.integration.compose.CrossFade
+import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
+import com.bumptech.glide.integration.compose.GlideImage
+import com.music.spotui.ui.components.spotifyImageUrl
+import com.music.spotui.ui.components.titleMarquee
+import com.music.spotui.ui.components.wideClickable
+import com.music.spotui.ui.immersive.shell.ImmersiveTopBarContentHeight
+import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
+import com.music.spotui.ui.immersive.shell.immersiveTopBarHeight
+import androidx.compose.foundation.layout.offset
 
 /** How long a greyed track is given to start before the app says why it did not. */
 private const val UNAVAILABLE_CHECK_MS = 4_000L
@@ -191,4 +221,151 @@ internal fun ImmersiveRowDivider(inset: Dp) {
             .height(0.5.dp)
             .background(Immersive.Separator),
     )
+}
+
+/**
+ * The cover of an album or playlist, full bleed up under the bar and dissolved into the page at
+ * its foot. Drawn behind the list, as [ArtistBackdrop] is on the artist page, and following the
+ * scroll rather than scrolling: the offset is read in layout, so a scroll moves it without
+ * recomposing anything.
+ *
+ * A page with no cover of its own (Liked Songs, a new playlist) is drawn in colour: its gradient
+ * or its tint fills the bleed, so the art never gives way to a plain strip.
+ */
+@OptIn(ExperimentalGlideComposeApi::class)
+@Composable
+internal fun AlbumBackdrop(
+    coverUrl: String?,
+    tint: Color,
+    isLiked: Boolean,
+    artHeight: Dp,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+) {
+    val model = spotifyImageUrl(coverUrl)
+    val artHeightPx = with(LocalDensity.current) { artHeight.toPx() }
+    Box(modifier.clip(androidx.compose.ui.graphics.RectangleShape)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(artHeight)
+                .offset { IntOffset(0, listState.headerTop(artHeightPx).roundToInt()) },
+        ) {
+            Box(
+                Modifier.matchParentSize().background(
+                    if (isLiked) Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5), Color(0xFFC4EFD9)))
+                    else Brush.verticalGradient(listOf(lerp(tint, Color.Black, 0.1f), lerp(tint, Color.Black, 0.62f), Immersive.Page)),
+                ),
+            )
+            when {
+                isLiked -> Icon(
+                    Icons.Rounded.Favorite, contentDescription = null, tint = Color.White,
+                    modifier = Modifier.align(Alignment.Center).size(artHeight * 0.28f),
+                )
+                model != null -> GlideImage(
+                    model = model,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    transition = CrossFade,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            // Dark over the status bar for the bar's controls, clear across the art, then the page
+            // colour at full strength at the foot: no line where the artwork stops.
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.verticalGradient(
+                        0.00f to Color.Black.copy(alpha = 0.42f),
+                        0.20f to Color.Transparent,
+                        0.55f to Immersive.Page.copy(alpha = 0.28f),
+                        0.82f to Immersive.Page.copy(alpha = 0.82f),
+                        1.00f to Immersive.Page,
+                    ),
+                ),
+            )
+        }
+    }
+}
+
+/**
+ * How far a page's bar has folded in: 0 while the large title is still below it, 1 once the title
+ * has gone under it. [titleTop] is that title's top in window coordinates, written by its layout,
+ * so a long title or a description under it moves the moment rather than a guessed height.
+ */
+@Composable
+internal fun rememberImmersiveArtworkCollapse(titleTop: FloatState, fade: Dp = 30.dp): () -> Float {
+    val footPx = with(LocalDensity.current) { immersiveTopBarHeight().toPx() }
+    val fadePx = with(LocalDensity.current) { fade.toPx() }
+    return remember(titleTop, footPx, fadePx) {
+        {
+            val top = titleTop.floatValue
+            if (top.isNaN()) 0f else ((footPx - top) / fadePx).coerceIn(0f, 1f)
+        }
+    }
+}
+
+/** Keeps a touch on the bar from reaching the page under it: being hit is what stops the page being hit. */
+private fun Modifier.holdsPageTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent() }
+}
+
+/**
+ * The top bar of a full-bleed page: the way back and the page's controls always on show, on glass
+ * discs so they read over a bright cover, and — once the large title has gone under it — the bar's
+ * own surface, a small copy of the cover and the title. [collapse] (0..1) is read while drawing,
+ * so a scroll fades them in without recomposing the page.
+ */
+@Composable
+internal fun ImmersiveArtworkBar(
+    title: String,
+    collapse: () -> Float,
+    onBack: () -> Unit,
+    cover: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+) {
+    Box(modifier.fillMaxWidth().holdsPageTouches()) {
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = collapse() }.background(Immersive.Page))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(ImmersiveTopBarContentHeight)
+                .padding(start = Immersive.Gutter, end = Immersive.Gutter),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    // Taps around the disc count too, out to the screen edge and the bar's height.
+                    .wideClickable(horizontal = Immersive.Gutter, vertical = 12.dp, onClick = onBack)
+                    .size(44.dp)
+                    .immersiveGlassSurface(CircleShape),
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                    contentDescription = stringResource(R.string.immersive_shell_back),
+                    tint = Immersive.Text,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            Box(Modifier.graphicsLayer { alpha = collapse() }.padding(start = 12.dp)) { cover() }
+            Text(
+                text = title,
+                style = Immersive.Headline.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp, end = 8.dp)
+                    .graphicsLayer { alpha = collapse() }
+                    .titleMarquee(iterations = 3),
+            )
+            if (actions != null) Row(
+                modifier = Modifier.immersiveGlassSurface(CircleShape),
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+        }
+    }
 }

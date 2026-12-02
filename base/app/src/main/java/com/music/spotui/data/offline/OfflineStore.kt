@@ -6,6 +6,10 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.data.local.LocalTrack
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -105,6 +109,7 @@ object OfflineStore {
 
     fun init(context: Context) {
         if (::root.isInitialized) return
+        mainThread = Thread.currentThread()
         // A network change (Wi-Fi to mobile data, a VPN up or down) is checked again at once.
         runCatching {
             context.getSystemService(android.net.ConnectivityManager::class.java)
@@ -116,22 +121,49 @@ object OfflineStore {
         // Asked once here, so the first song tapped after a launch is not sent to a network that
         // is only nominally there (see [isOnline]).
         probe()
-        val plain = load(File(context.filesDir, "offline"))
-        // Songs downloaded before encryption existed: encrypted once, in the background. One file at a
-        // time under [folderLock], and not after the folder was moved (another account's in its place,
-        // where a file of the same name would be read as this one's): what is left goes at the next launch.
-        val start = moves
-        if (plain.isNotEmpty()) Thread {
-            for (f in plain) {
-                val done = synchronized(folderLock) {
-                    if (moves != start) return@synchronized false
-                    runCatching { OfflineCrypto.encryptInPlace(context.applicationContext, f) }
-                        .onFailure { android.util.Log.w("Offline", "could not encrypt ${f.name}: ${it.message}") }
-                    true
+        root = File(context.filesDir, "offline")
+        // The index (a file check per song, three folder sweeps) and the files of the oldest
+        // downloads are read off the main thread: the downloads appear as they land, and a change
+        // made before then waits for the read ([ensureLoaded]), so none is written over an index
+        // that was not read yet.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            val plain = ensureLoaded()
+            // Songs downloaded before encryption existed: encrypted once, in the background. One file at a
+            // time under [folderLock], and not after the folder was moved (another account's in its place,
+            // where a file of the same name would be read as this one's): what is left goes at the next launch.
+            val start = moves
+            if (plain.isNotEmpty()) Thread {
+                for (f in plain) {
+                    val done = synchronized(folderLock) {
+                        if (moves != start) return@synchronized false
+                        runCatching { OfflineCrypto.encryptInPlace(context.applicationContext, f) }
+                            .onFailure { android.util.Log.w("Offline", "could not encrypt ${f.name}: ${it.message}") }
+                        true
+                    }
+                    if (!done) break
                 }
-                if (!done) break
-            }
-        }.apply { name = "offline-encrypt"; priority = Thread.MIN_PRIORITY }.start()
+            }.apply { name = "offline-encrypt"; priority = Thread.MIN_PRIORITY }.start()
+        }
+    }
+
+    /** The index was read ([init]'s background read, or [reopen]). */
+    @Volatile private var loaded = false
+
+    /** The thread [init] ran on: the one reads answer as they are, never waiting (see [awaitIndexOffMain]). */
+    private var mainThread: Thread? = null
+
+    /** Held while the index is read, so [reopen]'s and the launch's reads never run into each other. */
+    private val loadLock = Any()
+
+    /**
+     * Reads the index if that has not happened yet, and returns the audio files of the songs found
+     * (the oldest of them are encrypted). Blocks its caller, which is never the main thread: what
+     * is about to change the downloads must not do so on top of an index not read yet.
+     */
+    private fun ensureLoaded(): List<File> = synchronized(loadLock) {
+        if (loaded) return emptyList()
+        loaded = true
+        load(root)
     }
 
     /** Held while a downloaded file is encrypted in place, and while the downloads folder is moved. */
@@ -146,11 +178,17 @@ object OfflineStore {
     fun reopen(context: Context) {
         status.clear()
         needsSpace.clear()
-        load(File(context.filesDir, "offline"))
+        // Waits for a launch read still in flight, then reads the folder now in place.
+        synchronized(loadLock) {
+            loaded = true
+            load(File(context.filesDir, "offline"))
+        }
     }
 
     /** Reads the downloads in [dir] into [tracks]; returns the audio files of the songs found. */
     internal fun load(dir: File): List<File> {
+        // The index has been read: a change from here on ([ensureLoaded]) must not read it again.
+        loaded = true
         root = dir
         tracks.clear()
         audioDir.mkdirs(); coverDir.mkdirs()
@@ -218,13 +256,27 @@ object OfflineStore {
     internal val podcastPendingFile: File get() = File(root, "podcasts-pending.json")
     val tmpDir: File get() = File(root, "tmp").apply { mkdirs() }
 
-    fun isDownloaded(trackId: String) = trackId.isNotBlank() && tracks.containsKey(trackId)
+    /**
+     * Off the main thread (the download queue, the car's library, a resumed download) a read that
+     * lands before the index has been read waits for it: read as empty, a song already on the phone
+     * would be downloaded again, or listed as not downloaded. The screens read the map as it is, and
+     * redraw when the index lands.
+     */
+    private fun awaitIndexOffMain() {
+        if (!loaded && mainThread != null && Thread.currentThread() !== mainThread) ensureLoaded()
+    }
+
+    fun isDownloaded(trackId: String): Boolean {
+        awaitIndexOffMain()
+        return trackId.isNotBlank() && tracks.containsKey(trackId)
+    }
 
     /** What the UI shows for a track: downloaded, in the queue, failed… or nothing. */
     fun statusOf(trackId: String): OfflineStatus? =
         if (isDownloaded(trackId)) OfflineStatus.Done else status[trackId]
 
     fun add(t: OfflineTrack) {
+        ensureLoaded()
         synchronized(lock) {
             tracks[t.trackId] = t
             status.remove(t.trackId)
@@ -234,6 +286,7 @@ object OfflineStore {
     }
 
     fun remove(trackId: String) {
+        ensureLoaded()
         synchronized(lock) {
             val t = tracks.remove(trackId) ?: return
             File(audioDir, t.file).delete()
@@ -245,6 +298,7 @@ object OfflineStore {
     }
 
     fun removeAll() {
+        ensureLoaded()
         synchronized(lock) {
             val all = tracks.values.toList()
             tracks.clear()
@@ -333,7 +387,10 @@ object OfflineStore {
     }
 
     /** Downloaded songs, newest first. */
-    fun list(): List<OfflineTrack> = tracks.values.sortedByDescending { it.addedAt }
+    fun list(): List<OfflineTrack> {
+        awaitIndexOffMain()
+        return tracks.values.sortedByDescending { it.addedAt }
+    }
 
     fun audioFile(t: OfflineTrack) = File(audioDir, t.file)
     fun coverFile(t: OfflineTrack): File? = t.cover.takeIf { it.isNotBlank() }?.let { File(coverDir, it) }?.takeIf { it.isFile }
@@ -365,8 +422,10 @@ object OfflineStore {
     fun localIdOf(trackId: String): Long = -1L - (trackId.hashCode().toLong() and 0x7fffffffL)
 
     /** The downloaded track a local id plays, or null for files outside the downloads. */
-    fun byLocalId(id: Long): OfflineTrack? =
-        tracks.values.firstOrNull { localIdOf(it.trackId) == id }
+    fun byLocalId(id: Long): OfflineTrack? {
+        awaitIndexOffMain()
+        return tracks.values.firstOrNull { localIdOf(it.trackId) == id }
+    }
 
     /** An index read from [file]; [complete] is false when some entries could not be read. */
     internal class IndexRead(val file: File, val tracks: List<OfflineTrack>, val complete: Boolean)

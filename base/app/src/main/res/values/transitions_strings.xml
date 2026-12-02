@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Transitions in the Playback settings (both looks): what a song does at its end, and when it cannot. -->
+<resources>
+    <!-- Gapless: the pairs that run into each other keep their own join, with no crossfade over them. -->
+    <string name="settings_gapless_title">Gapless playback</string>
+    <string name="settings_gapless_detail">Album tracks that run into each other join at their own gap, with no crossfade over them, and so do songs with no silence between them. Off, they take the crossfade. Spotify streams and AutoMix keep their own transitions.</string>
+    <!-- A skip is not the length above: it is a short fixed fade of its own. -->
+    <string name="settings_crossfade_skip_line">Skipping a song fades it over a short moment, whatever this length is.</string>
+    <!-- What AutoMix cannot touch: Spotify\'s page, and album tracks left whole. -->
+    <string name="settings_automix_limits">It cannot touch Spotify\'s own streams, which only fade out and in, and leaves album tracks that run on whole.</string>
+</resources>

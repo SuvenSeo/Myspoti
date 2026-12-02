@@ -1,0 +1,81 @@
+#
+# Baseline profile for Myspoti.
+#
+# Human-readable AOT rules ("HSPL": hot, startup, post-startup and listed, the flags androidx's own
+# profiles use). AGP compiles this file into assets/dexopt/baseline.prof, which
+# androidx.profileinstaller installs on sideloaded builds (Play applies it to store installs).
+#
+# It is a starting profile, written from the launch path and the main screens rather than generated
+# by a macrobenchmark run: it marks whole classes ("**->**(**)**;", what AndroidX does for its own
+# startup namespaces) rather than individual methods measured on a device. Regenerate it with the
+# androidx.baselineprofile plugin once startup and navigation can be driven on one.
+#
+# What is covered:
+#  - the launch: Application, the Spotify session (WebView host, API, bridge), the DI graph, the
+#    media session service, and the preferences/local/downloaded stores read before the first frame;
+#  - the first composition: MainActivity, the navigation host, the theme, the home and library
+#    screens in both looks, and the Immersive shell (glass and haze);
+#  - Media3's ExoPlayer path, which ships no profile of its own (Compose's libraries do, so their
+#    classes are left to them).
+# Most of AndroidX is not listed here: those AARs carry their own baseline profiles, and every
+# installed profile is merged into the one asset at build time.
+#
+HSPLapp/myspoti/MyspotiApplication->**(**)**;
+HSPLapp/myspoti/MainActivity->**(**)**;
+HSPLapp/myspoti/host/android/WebPlayerHost->**(**)**;
+HSPLapp/myspoti/host/android/MyspotiRuntime->**(**)**;
+HSPLapp/myspoti/host/android/PlaybackService->**(**)**;
+HSPLapp/myspoti/host/android/Logbook->**(**)**;
+HSPLapp/myspoti/host/android/LastExit->**(**)**;
+HSPLapp/myspoti/host/android/Fingerprint->**(**)**;
+HSPLapp/myspoti/host/android/ControlRelay->**(**)**;
+HSPLapp/myspoti/host/android/MediaProxy->**(**)**;
+HSPLapp/myspoti/host/android/AccountStore->**(**)**;
+HSPLapp/myspoti/host/android/AccountList->**(**)**;
+HSPLapp/myspoti/host/android/AwakeWebView->**(**)**;
+HSPLapp/myspoti/spotify/bridge/Bridge->**(**)**;
+HSPLapp/myspoti/spotify/SpotifyApi->**(**)**;
+HSPLcom/music/spotui/AppKt->**(**)**;
+HSPLcom/music/spotui/di/Graph->**(**)**;
+HSPLcom/music/spotui/di/SongPlayer->**(**)**;
+HSPLcom/music/spotui/di/CurrentSongState->**(**)**;
+HSPLcom/music/spotui/di/LocalPlayer->**(**)**;
+HSPLcom/music/spotui/data/DataSaver->**(**)**;
+HSPLcom/music/spotui/data/local/LibraryOrder->**(**)**;
+HSPLcom/music/spotui/data/local/LibraryChips->**(**)**;
+HSPLcom/music/spotui/data/local/LocalPlaylists->**(**)**;
+HSPLcom/music/spotui/data/local/ListenHistory->**(**)**;
+HSPLcom/music/spotui/data/offline/OfflineStore->**(**)**;
+HSPLcom/music/spotui/data/offline/OfflineCollections->**(**)**;
+HSPLcom/music/spotui/data/offline/OfflineDownloader->**(**)**;
+HSPLcom/music/spotui/data/api/Api->**(**)**;
+HSPLcom/music/spotui/data/api/ProfileCache->**(**)**;
+HSPLcom/music/spotui/data/api/PagePrefetch->**(**)**;
+HSPLcom/music/spotui/data/api/UpdateChecker->**(**)**;
+HSPLcom/music/spotui/extensions/Extensions->**(**)**;
+HSPLcom/music/spotui/ui/immersive/ImmersiveThemeKt->**(**)**;
+HSPLcom/music/spotui/ui/navigation/MyNavHostKt->**(**)**;
+HSPLcom/music/spotui/ui/navigation/MainBottomNavigationKt->**(**)**;
+HSPLcom/music/spotui/ui/navigation/Routes->**(**)**;
+HSPLcom/music/spotui/ui/navigation/TabNavigation->**(**)**;
+HSPLcom/music/spotui/ui/screens/HomeScreenKt->**(**)**;
+HSPLcom/music/spotui/ui/screens/LibraryScreeenKt->**(**)**;
+HSPLcom/music/spotui/ui/screens/PlayerScreenKt->**(**)**;
+HSPLcom/music/spotui/ui/screens/SettingsScreenKt->**(**)**;
+HSPLcom/music/spotui/ui/immersive/screens/ImmersiveLibraryScreenKt->**(**)**;
+HSPLcom/music/spotui/ui/immersive/screens/ImmersiveHomeScreenKt->**(**)**;
+HSPLcom/music/spotui/data/preferences/**->**(**)**;
+HSPLcom/music/spotui/ui/theme/**->**(**)**;
+HSPLcom/music/spotui/ui/immersive/shell/**->**(**)**;
+HSPLandroidx/media3/exoplayer/ExoPlayerImpl->**(**)**;
+HSPLandroidx/media3/exoplayer/ExoPlayer->**(**)**;
+HSPLandroidx/media3/exoplayer/ExoPlayer$Builder->**(**)**;
+HSPLandroidx/media3/exoplayer/DefaultRenderersFactory->**(**)**;
+HSPLandroidx/media3/exoplayer/DefaultLoadControl->**(**)**;
+HSPLandroidx/media3/exoplayer/audio/DefaultAudioSink->**(**)**;
+HSPLandroidx/media3/exoplayer/audio/MediaCodecAudioRenderer->**(**)**;
+HSPLandroidx/media3/exoplayer/source/DefaultMediaSourceFactory->**(**)**;
+HSPLandroidx/media3/exoplayer/mediacodec/MediaCodecUtil->**(**)**;
+HSPLandroidx/media3/exoplayer/analytics/AnalyticsCollector->**(**)**;
+HSPLandroidx/media3/common/Player->**(**)**;
+HSPLandroidx/media3/datasource/DefaultDataSource->**(**)**;

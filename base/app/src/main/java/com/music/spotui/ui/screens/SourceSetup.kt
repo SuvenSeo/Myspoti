@@ -1,0 +1,147 @@
+package com.music.spotui.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.myspoti.engine.R
+import app.myspoti.extensions.Action
+import com.music.spotui.extensions.Extensions
+import com.music.spotui.extensions.Grants
+import kotlinx.coroutines.launch
+
+/**
+ * A source Myspoti knows how to add, with the address it is installed from. [id] is the manifest id
+ * it installs as: what says whether it is there already.
+ */
+internal class KnownSource(val id: String, val name: Int, val detail: Int, val url: String)
+
+/**
+ * The sources listed in Settings > Playback. One row per source, each with a verified address (a
+ * repository holding a Myspoti `manifest.json` with the source actions): a wrong one would offer
+ * the user an install that refuses at the prompt. A source is added, never bundled: nothing of it
+ * ships in the app.
+ */
+internal val KnownSources = listOf(
+    KnownSource(
+        id = "codeberg.kotazi_dev.lossless",
+        name = R.string.sources_mornye_name,
+        detail = R.string.sources_mornye_detail,
+        url = "https://codeberg.org/kotazi-dev/mornye-download-integration",
+    ),
+)
+
+/**
+ * Settings > Playback's Sources block, in both looks: the order songs play in today (one row to
+ * where it is changed), then the sources that can be added in one tap. An install runs
+ * [installFromAddress], the Extensions screen's own path, so the prompt, the permissions and the
+ * checks are the same; the row only says which of them is installed, needs a permission or is off,
+ * and its button does that.
+ */
+@Composable
+internal fun SourcesSetupBlock(look: SourceLook, onOpenOrder: () -> Unit, onOpenExtension: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val registry by Extensions.registry.collectAsState()
+    val errors by Extensions.errors.collectAsState()
+    val statuses by Extensions.statuses.collectAsState()
+    val enable = rememberEnabler()
+    var installing by remember { mutableStateOf<String?>(null) }
+    val order = sourceLineSummary(Action.AUDIO_SOURCE)
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenOrder).padding(horizontal = 20.dp, vertical = 10.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.sources_audio_title), style = look.name)
+                Text(order ?: stringResource(R.string.sources_order_spotify), style = look.line, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.sources_setup_open_order), tint = look.muted, modifier = Modifier.size(20.dp))
+        }
+        KnownSources.forEach { s ->
+            val e = registry.find(s.id)
+            val refused = remember(e) { e?.let { inst -> Extensions.manifest(inst.id)?.let { Grants.refused(inst, it) } }.orEmpty() }
+            val problem = e?.let { stateLine(it, errors[it.id], statuses[it.id]) }
+            val state: Int? = when {
+                e == null -> null
+                refused.isNotEmpty() -> R.string.sources_state_needs_permission
+                !e.enabled -> R.string.sources_state_off
+                else -> R.string.sources_state_installed
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(s.name), style = look.name.copy(color = if (e != null && !e.enabled) look.muted else look.text),
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (state != null) {
+                            Spacer(Modifier.width(6.dp))
+                            val tint = if (state == R.string.sources_state_needs_permission) Warning else if (state == R.string.sources_state_installed) look.accent else look.muted
+                            ExtPill(stringResource(state), tint, tint.copy(alpha = 0.16f))
+                        }
+                    }
+                    Text(stringResource(s.detail), style = look.line, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    problem?.let { Text(it.first, style = look.line.copy(color = it.second), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                }
+                Spacer(Modifier.width(12.dp))
+                when {
+                    installing == s.id -> CircularProgressIndicator(Modifier.size(20.dp), color = look.accent, strokeWidth = 2.dp)
+                    e == null -> SourceAction(look, R.string.sources_action_install) {
+                        installing = s.id
+                        scope.launch {
+                            installFromAddress(ctx, s.url)
+                            installing = null
+                        }
+                    }
+                    refused.isNotEmpty() -> SourceAction(look, R.string.sources_action_review) { onOpenExtension(e.id) }
+                    !e.enabled -> SourceAction(look, R.string.sources_action_turn_on) { enable(e.id, true) }
+                    else -> SourceAction(look, R.string.sources_action_open) { onOpenExtension(e.id) }
+                }
+            }
+        }
+        Text(stringResource(R.string.sources_setup_footer), style = look.line, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+    }
+}
+
+/** A source row's one button: the Immersive look's own, or the classic outline. */
+@Composable
+private fun SourceAction(look: SourceLook, label: Int, onClick: () -> Unit) {
+    val text = stringResource(label)
+    if (com.music.spotui.ui.navigation.isImmersive()) {
+        com.music.spotui.ui.immersive.components.ImmersiveButton(text, onClick)
+        return
+    }
+    OutlinedButton(onClick = onClick, border = BorderStroke(1.dp, look.muted.copy(alpha = 0.5f))) {
+        Text(text, color = look.text, fontSize = 13.sp)
+    }
+}

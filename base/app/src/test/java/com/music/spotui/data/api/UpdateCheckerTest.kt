@@ -36,6 +36,70 @@ class UpdateCheckerTest {
         val body = "- **Local Files**: a folder\n  - nested [link](https://x.y)\n\n**Full Changelog**: https://github.com/a/b/compare/v1...v2"
         assertEquals("• Local Files: a folder\n  • nested link", UpdateChecker.cleanNotes(body))
     }
+    @Test fun aTagAndAVersionNameOfTheSameReleaseAreNotAnUpdate() {
+        // This build is "2.5.0-myspoti.1"; its release tag is "v2.5.0": same release, no update.
+        assertFalse(UpdateChecker.isNewer("2.5.0", "2.5.0-myspoti.1"))
+        assertFalse(UpdateChecker.isNewer("2.5.0-myspoti.1", "2.5.0"))
+        assertFalse(UpdateChecker.isNewer("2.5.0-myspoti.1", "2.5.0-myspoti.1"))
+        assertTrue(UpdateChecker.isNewer("2.5.1", "2.5.0-myspoti.1"))
+        assertTrue(UpdateChecker.isNewer("2.5.0-myspoti.1", "2.4.9"))
+        // A release still outranks its own beta (the rule the recaps' tests pin down). In practice
+        // the two never meet: they are separate apps, and each fetches only its own channel.
+        assertTrue(UpdateChecker.isNewer("2.5.0", "2.5.0-beta.2"))
+        assertTrue(UpdateChecker.isNewer("2.5.0-beta.2", "2.5.0-beta.1"))
+    }
+    @Test fun findsThisReleasesArmv8Armv7AndUniversalApks() {
+        val r = org.json.JSONObject("""{"tag_name":"v2.5.0","assets":[
+            {"name":"Myspoti-2.5.0-universal.apk","browser_download_url":"https://x/universal.apk"},
+            {"name":"Myspoti-2.5.0-ARMv7.apk","browser_download_url":"https://x/v7.apk"},
+            {"name":"Myspoti-2.5.0-ARMv8.apk","browser_download_url":"https://x/v8.apk"},
+            {"name":"Myspoti-2.5.0-TV.apk","browser_download_url":"https://x/tv.apk"},
+            {"name":"myspoti-2.5.0-ARMv8.apk.sha256","browser_download_url":"https://x/sums"}]}""")
+        assertEquals("https://x/v8.apk", UpdateChecker.apkAsset(r, beta = false, abis = arm64))
+        assertEquals("https://x/v7.apk", UpdateChecker.apkAsset(r, beta = false, abis = listOf("armeabi-v7a", "armeabi")))
+        // No split for the phone: the universal APK, never the TV one.
+        assertEquals("https://x/universal.apk", UpdateChecker.apkAsset(r, beta = false, abis = listOf("x86_64")))
+        assertEquals("https://x/universal.apk", UpdateChecker.apkAsset(r, beta = false, abis = emptyList()))
+        // A stable APK never updates the beta app (a different package).
+        assertEquals("", UpdateChecker.apkAsset(r, beta = true, abis = arm64))
+        // The release's APKs named after the build's versionName, not the tag: still found.
+        val byVersionName = org.json.JSONObject("""{"tag_name":"v2.5.0","assets":[
+            {"name":"Myspoti-2.5.0-myspoti.1-ARMv8.apk","browser_download_url":"https://x/bv8.apk"},
+            {"name":"Myspoti-2.5.0-myspoti.1-universal.apk","browser_download_url":"https://x/bu.apk"}]}""")
+        assertEquals("https://x/bv8.apk", UpdateChecker.apkAsset(byVersionName, beta = false, abis = arm64))
+        assertEquals("https://x/bu.apk", UpdateChecker.apkAsset(byVersionName, beta = false, abis = listOf("x86_64")))
+    }
+    @Test fun fallsBackToTheUniversalApkAlone() {
+        val u = org.json.JSONObject("""{"tag_name":"v2.5.0","assets":[
+            {"name":"Myspoti-2.5.0-universal.apk","browser_download_url":"https://x/universal.apk"}]}""")
+        assertEquals("https://x/universal.apk", UpdateChecker.apkAsset(u, beta = false, abis = arm64))
+        assertEquals("https://x/universal.apk", UpdateChecker.apkAsset(u, beta = false, abis = listOf("armeabi-v7a")))
+        // The TV build is the universal one too, but it is packaged for TVs: no link for a phone.
+        val tv = org.json.JSONObject("""{"tag_name":"v2.5.0","assets":[
+            {"name":"Myspoti-2.5.0-TV.apk","browser_download_url":"https://x/tv.apk"}]}""")
+        assertEquals("", UpdateChecker.apkAsset(tv, beta = false, abis = arm64))
+    }
+    @Test fun aReleaseWithNoApkGivesNoLink() {
+        assertEquals("", UpdateChecker.apkAsset(org.json.JSONObject("""{"tag_name":"v2.5.0","assets":[]}"""), beta = false, abis = arm64))
+        val notes = org.json.JSONObject("""{"tag_name":"v2.5.0","assets":[
+            {"name":"CHANGELOG.md","browser_download_url":"https://x/c.md"},
+            {"name":"checksums.txt","browser_download_url":"https://x/c.txt"}]}""")
+        assertEquals("", UpdateChecker.apkAsset(notes, beta = false, abis = arm64))
+        assertEquals("", UpdateChecker.apkAsset(notes, beta = true, abis = arm64))
+    }
+    @Test fun theOlderNamingStillUpdates() {
+        // 2.3.x and before: an ABI suffix spelled out, and one APK with no ABI at all.
+        val split = org.json.JSONObject("""{"tag_name":"v2.3.4","assets":[
+            {"name":"myspoti-stable-2.3.4-arm64-v8a.apk","browser_download_url":"https://x/old-v8.apk"},
+            {"name":"myspoti-stable-2.3.4-armeabi-v7a.apk","browser_download_url":"https://x/old-v7.apk"}]}""")
+        assertEquals("https://x/old-v8.apk", UpdateChecker.apkAsset(split, beta = false, abis = arm64))
+        assertEquals("https://x/old-v7.apk", UpdateChecker.apkAsset(split, beta = false, abis = listOf("armeabi-v7a")))
+        assertEquals("", UpdateChecker.apkAsset(split, beta = true, abis = arm64))
+        val one = org.json.JSONObject("""{"tag_name":"v2.2.1","assets":[
+            {"name":"myspoti-2.2.1.apk","browser_download_url":"https://x/one.apk"}]}""")
+        assertEquals("https://x/one.apk", UpdateChecker.apkAsset(one, beta = false, abis = arm64))
+        assertEquals("https://x/one.apk", UpdateChecker.apkAsset(one, beta = true, abis = arm64))
+    }
     @Test fun findsTheReleaseApkOfThisChannelOnly() {
         // An older release: one APK named after the version, whichever channel the release is.
         val legacy = org.json.JSONObject("""{"tag_name":"v2.0.0-beta.4","assets":[

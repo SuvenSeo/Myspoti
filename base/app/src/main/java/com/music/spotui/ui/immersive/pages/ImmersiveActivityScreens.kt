@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -61,13 +62,17 @@ import app.myspoti.engine.R
 import app.myspoti.host.android.MyspotiRuntime
 import com.music.spotui.data.local.LocalMusic
 import com.music.spotui.data.local.LocalTrack
+import com.music.spotui.di.CollectionQueue
 import com.music.spotui.di.LocalPlayer
 import com.music.spotui.di.SongPlayer
+import com.music.spotui.ui.components.ClearQueueAsk
 import com.music.spotui.ui.components.EpisodeDownloadButton
 import com.music.spotui.ui.components.EpisodeOptionsSheet
 import com.music.spotui.ui.components.episodeClock
 import com.music.spotui.ui.components.episodeDateLabel
 import com.music.spotui.ui.components.episodeMinutes
+import com.music.spotui.ui.components.QueueRowSwipe
+import com.music.spotui.ui.components.immersiveSwipeStyle
 import com.music.spotui.ui.components.shareEpisode
 import com.music.spotui.ui.components.spotifyUri
 import com.music.spotui.ui.immersive.Immersive
@@ -373,22 +378,33 @@ fun ImmersiveEpisodeScreen(navController: NavController, episodeId: String, fall
 
 // ---------------------------------------------------------------- Queue
 
-/** The play queue route of the Immersive look: the song playing, then what is queued and what comes next. Swipe a row to remove it. */
+/**
+ * The play queue route of the Immersive look: the song playing, then what is queued and what comes
+ * next. The same two directions as the Classic page — right moves a "Next from" row into "Next in
+ * queue", left takes a row out — and Clear asks first.
+ */
 @Composable
 fun ImmersiveQueueScreen(navController: NavController) {
     // Spotify's real queue, pushed by the engine.
     val q by SongPlayer.engineQueue
-    ImmersivePage(title = stringResource(R.string.action_queue_label), onBack = { navController.popBackStack() }) {
+    val style = immersiveSwipeStyle()
+    var askClear by remember { mutableStateOf(false) }
+    ImmersivePage(
+        title = stringResource(R.string.action_queue_label),
+        onBack = { navController.popBackStack() },
+        actions = if (q.queued.isEmpty()) null else ({ ImmersiveBarAction(Icons.Rounded.DeleteSweep, stringResource(R.string.clear_queue), onClick = { askClear = true }) }),
+    ) {
         q.current?.let { cur ->
             item(key = "now:header") { SectionHeader(stringResource(R.string.default_notification_channel_name)) }
             item(key = "now") { ImmersiveSongRow(song = cur, playing = true, onClick = {}, onMore = null) }
         }
         if (q.queued.isNotEmpty()) {
             item(key = "queued:header") { SectionHeader(stringResource(R.string.next_in_queue)) }
-            itemsIndexed(q.queued, key = { i, it -> "q" + i + it.uid + it.uri }) { _, item ->
+            itemsIndexed(q.queued, key = { i, it -> "q" + i + it.uid + it.uri }) { i, item ->
                 Column(immersiveItemPlacement()) {
-                    ImmersiveSwipeToRemove(item.uid + item.uri, onRemove = { SongPlayer.removeFromQueue(item) }) {
-                        Box(Modifier.background(Immersive.Page)) { ImmersiveSongRow(song = item.song, playing = false, onClick = { SongPlayer.skipTo(item) }, onMore = null) }
+                    // The queued row after this one: where the Undo of a removal puts it back.
+                    QueueRowSwipe(item, queued = true, before = q.queued.getOrNull(i + 1), style = style) {
+                        ImmersiveSongRow(song = item.song, playing = false, onClick = { SongPlayer.skipTo(item) }, onMore = null)
                     }
                 }
             }
@@ -397,11 +413,17 @@ fun ImmersiveQueueScreen(navController: NavController) {
             item(key = "next:header") { SectionHeader(stringResource(R.string.next_up)) }
             itemsIndexed(q.nextUp, key = { i, it -> "n" + i + it.uid + it.uri }) { _, item ->
                 Column(immersiveItemPlacement()) {
-                    ImmersiveSwipeToRemove(item.uid + item.uri, onRemove = { SongPlayer.removeFromQueue(item) }) {
-                        Box(Modifier.background(Immersive.Page)) { ImmersiveSongRow(song = item.song, playing = false, onClick = { SongPlayer.skipTo(item) }, onMore = null) }
+                    // A "Next from" row: right promotes it into the queue, left takes it out.
+                    QueueRowSwipe(item, queued = false, before = null, style = style) {
+                        ImmersiveSongRow(song = item.song, playing = false, onClick = { SongPlayer.skipTo(item) }, onMore = null)
                     }
                 }
             }
         }
     }
+    if (askClear) ClearQueueAsk(
+        count = q.queued.size,
+        onConfirm = { askClear = false; CollectionQueue.clearQueue() },
+        onDismiss = { askClear = false },
+    )
 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Your year, actually" in the Immersive look: the card on the recap page and the profile sheet's
+     row (EN; the other values-* files are untouched). -->
+<resources>
+    <string name="year_deck_immersive_detail">Your top songs, artists and hours, printed as cards you can share</string>
+    <string name="year_deck_home_detail">The year in cards you can share</string>
+</resources>

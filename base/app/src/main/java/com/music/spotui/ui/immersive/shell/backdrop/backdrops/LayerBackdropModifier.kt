@@ -72,8 +72,12 @@ private class LayerBackdropNode(
     /** Until when the page counts as being used (a touch on it, see [onPointerEvent]): the glass follows it closely. */
     private var activeUntil = 0L
 
+    /** The redraw loop, running while the page arrives and is used; null at rest, when nothing runs. */
+    private var ticker: kotlinx.coroutines.Job? = null
+
     // Seen first and never consumed: a scroll, a swipe of a row of cards or a tap is what changes the
-    // page without it redrawing itself, so the glass is refreshed quickly for a while after one.
+    // page without it redrawing itself, so the glass is refreshed quickly for a while after one, and
+    // the loop that was stopped at rest is started again.
     override fun onPointerEvent(
         pointerEvent: androidx.compose.ui.input.pointer.PointerEvent,
         pass: androidx.compose.ui.input.pointer.PointerEventPass,
@@ -81,6 +85,7 @@ private class LayerBackdropNode(
     ) {
         if (pass == androidx.compose.ui.input.pointer.PointerEventPass.Initial) {
             activeUntil = android.os.SystemClock.uptimeMillis() + ACTIVE_MS
+            wake(settle = false)
         }
     }
 
@@ -126,28 +131,45 @@ private class LayerBackdropNode(
         source.alpha = currentValueOf(LocalBackdropSourceAlpha)
         backdrop.sources.add(source)
         backdrop.moves++
-        // Reported: after a tab change the glass kept what it showed until the page was scrolled.
-        // The glass draws this page's recording inside its own blurred layer, which the renderer
-        // does not redraw when only the page (or a row of it) changes: the recording is drawn in
-        // two places and its damage counts in one. A page that just arrived fills in over its first
-        // moments (its data, its covers), so the glass is redrawn on every frame while it settles.
-        // Only then: a page animating on its own (a playing row) does not keep the blur running.
-        // Past that, the same holds for anything that changes without the page itself redrawing (a
-        // cover that loads late, a row of cards scrolled sideways, an animated header): the glass
-        // is redrawn a few times a second while the page is being used, once a second at rest.
-        // Driven by frames, so nothing runs while the app is in the background.
-        coroutineScope.launch {
-            val end = android.os.SystemClock.uptimeMillis() + SETTLE_MS
-            while (android.os.SystemClock.uptimeMillis() < end) {
-                androidx.compose.runtime.withFrameNanos { }
-                (registeredIn ?: backdrop).moves++
+        activeUntil = android.os.SystemClock.uptimeMillis() + ACTIVE_MS
+        wake(settle = true)
+    }
+
+    /**
+     * Redraws the glass while the page arrives and is used, then stops.
+     *
+     * Reported: after a tab change the glass kept what it showed until the page was scrolled.
+     * The glass draws this page's recording inside its own blurred layer, which the renderer
+     * does not redraw when only the page (or a row of it) changes: the recording is drawn in
+     * two places and its damage counts in one. A page that just arrived fills in over its first
+     * moments (its data, its covers), so the glass is redrawn on every frame while it settles.
+     * Only then: a page animating on its own (a playing row) does not keep the blur running.
+     * Past that, the same holds for anything that changes without the page itself redrawing (a
+     * cover that loads late, a row of cards scrolled sideways, an animated header): the glass
+     * is redrawn a few times a second for [ACTIVE_MS] after the page arrives or is touched, and
+     * then not at all — a page at rest draws nothing new, and the old once-a-second tick kept
+     * every glass surface on screen invalidating for as long as the page stayed open. Any touch
+     * starts it again, and so does a page arriving. Driven by frames, so nothing runs while the
+     * app is in the background.
+     */
+    private fun wake(settle: Boolean) {
+        if (ticker?.isActive == true) return
+        ticker = coroutineScope.launch {
+            val target = { (registeredIn ?: backdrop).moves++ }
+            if (settle) {
+                val end = android.os.SystemClock.uptimeMillis() + SETTLE_MS
+                while (android.os.SystemClock.uptimeMillis() < end) {
+                    androidx.compose.runtime.withFrameNanos { }
+                    target()
+                }
             }
-            activeUntil = android.os.SystemClock.uptimeMillis() + ACTIVE_MS
-            while (true) {
-                kotlinx.coroutines.delay(if (android.os.SystemClock.uptimeMillis() < activeUntil) REFRESH_MS else IDLE_REFRESH_MS)
+            while (android.os.SystemClock.uptimeMillis() < activeUntil) {
+                kotlinx.coroutines.delay(REFRESH_MS)
                 androidx.compose.runtime.withFrameNanos { }
-                (registeredIn ?: backdrop).moves++
+                target()
             }
+            // At rest: nothing is moving, so nothing is redrawn until the page is touched again.
+            ticker = null
         }
     }
 
@@ -165,6 +187,8 @@ private class LayerBackdropNode(
     }
 
     override fun onDetach() {
+        ticker?.cancel()
+        ticker = null
         registeredIn?.retire(source)
         registeredIn = null
         source.coordinates = null
@@ -178,9 +202,6 @@ private const val SETTLE_MS = 3_000L
 
 /** How often, once settled, the glass is redrawn over what the page shows now while it is used. */
 private const val REFRESH_MS = 200L
-
-/** How often at rest (nothing touched for [ACTIVE_MS]). */
-private const val IDLE_REFRESH_MS = 1_000L
 
 /** How long after arriving, or after a touch, the page counts as being used. */
 private const val ACTIVE_MS = 15_000L

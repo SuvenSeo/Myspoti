@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Display, both looks: the player's lyrics and queue round buttons. -->
+    <string name="settings_player_buttons_title">Show lyrics and queue buttons in the player</string>
+    <string name="settings_player_buttons_detail">Off, they move into the player\'s menu.</string>
+    <!-- The player's menu, where those two buttons lead once they are gone. -->
+    <string name="player_menu_lyrics">Lyrics</string>
+    <string name="player_menu_up_next">Up next</string>
+</resources>

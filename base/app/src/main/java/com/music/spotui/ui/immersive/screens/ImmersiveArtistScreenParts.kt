@@ -40,6 +40,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -87,7 +88,7 @@ private val SoftFootMask = Brush.verticalGradient(
  * picture behind it needs. Once it isn't, the picture parks two artwork-heights up — far enough
  * that no part of it comes back down.
  */
-private fun LazyListState.headerTop(artHeightPx: Float): Float =
+internal fun LazyListState.headerTop(artHeightPx: Float): Float =
     if (firstVisibleItemIndex == 0) -firstVisibleItemScrollOffset.toFloat() else -artHeightPx * 2f
 
 /**
@@ -118,7 +119,13 @@ internal fun ArtistBackdrop(
                 .height(artHeight)
                 .offset { IntOffset(0, listState.headerTop(artHeightPx).roundToInt()) },
         ) {
-            Box(Modifier.matchParentSize().background(Immersive.Raised))
+            // No photo of its own (a page still loading, an artist without one): the accent fills
+            // the bleed, so the top of the page is never a plain strip with the art missing.
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.verticalGradient(listOf(lerp(Immersive.Accent, Color.Black, 0.35f), Immersive.Raised, Immersive.Page)),
+                ),
+            )
             if (model != null) {
                 GlideImage(
                     model = model,

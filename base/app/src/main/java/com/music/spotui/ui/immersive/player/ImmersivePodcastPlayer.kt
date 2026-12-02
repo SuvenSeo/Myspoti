@@ -16,11 +16,12 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,7 +29,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Devices
@@ -92,6 +92,8 @@ import com.music.spotui.ui.look.rememberPauseScale
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.episodeRoute
 import com.music.spotui.ui.navigation.showRoute
+import com.music.spotui.ui.screens.artScrim
+import com.music.spotui.ui.screens.artTopScrim
 import com.music.spotui.ui.screens.episodeShowId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -99,10 +101,7 @@ import kotlinx.coroutines.withContext
 
 /** The height of the line holding the title, the show and the round glyphs. */
 private val TITLE_HEIGHT = 60.dp
-private val ART_TITLE_GAP = 20.dp
-private val ART_TOP_PAD = 8.dp
 private val DISMISS_STRIP_HEIGHT = 32.dp
-private val ArtCorner = RoundedCornerShape(8.dp)
 
 /** The cover is always decoded at the size of the largest cover, whatever the box measures. */
 private const val COVER_DECODE_PX = 640
@@ -120,6 +119,9 @@ private const val SKIP_MS = 15_000L
 @OptIn(ExperimentalGlideComposeApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun ImmersivePodcastPlayer(navController: NavController) {
+    // The sleeve fills the screen, under both bars: they are painted over it while this player
+    // is up, and put back by the effect when it leaves.
+    com.music.spotui.ui.components.ClearSystemBars()
     val bridge = rememberImmersivePlayer(navController)
     val state = bridge.state
     val actions = bridge.actions
@@ -150,20 +152,16 @@ fun ImmersivePodcastPlayer(navController: NavController) {
         if (showId.isNotBlank()) navController.navigate(showRoute(showId, showName))
     }
 
-    val coverArt: @Composable (Dp) -> Unit = { size ->
+    val coverArt: @Composable (Modifier) -> Unit = { outside ->
         Box(
-            Modifier
-                .size(size)
+            outside
                 .graphicsLayer {
                     // The pause step back, as on the music player.
                     val scale = if (reduce) 1f else pauseScale.value
                     scaleX = scale
                     scaleY = scale
-                    shadowElevation = 10.dp.toPx()
-                    shape = ArtCorner
-                    clip = true
                 }
-                .background(Color.Black.copy(alpha = 0.18f))
+                .background(Color.Black)
                 .dragToClose(),
         ) {
             GlideImage(
@@ -187,14 +185,15 @@ fun ImmersivePodcastPlayer(navController: NavController) {
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = 22.sp),
-                maxLines = 1,
+                style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = 24.sp),
+                // Over the sleeve a long episode title wraps to two lines and stops, rather than
+                // crawling: there is no row above it to push off the screen anyway.
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                        navController.navigate(episodeRoute(episodeId, title))
-                    }
-                    .titleMarquee(iterations = Int.MAX_VALUE),
+                modifier = Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { navController.navigate(episodeRoute(episodeId, title)) },
             )
             Text(
                 text = showName,
@@ -264,7 +263,9 @@ fun ImmersivePodcastPlayer(navController: NavController) {
                 onClick = { showDevices = true },
                 highlighted = state.deviceName != null,
             )
-            BottomGlyph(
+            // With "Show lyrics and queue buttons in the player" off, the queue opens from the
+            // episode's menu instead (Up next), as in the song player.
+            if (com.music.spotui.data.preferences.PlayerButtonsPref.on) BottomGlyph(
                 icon = Icons.AutoMirrored.Rounded.QueueMusic,
                 contentDescription = stringResource(R.string.immersive_player_queue),
                 onClick = { showQueue = true },
@@ -277,6 +278,17 @@ fun ImmersivePodcastPlayer(navController: NavController) {
         // Wider than tall (a phone on its side, a tablet): the cover beside the controls.
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
         MeshGradientBackground(palette = palette, trackKey = state.coverUrl)
+        if (!landscape) {
+            // The episode's sleeve is the page here: square artwork is cropped to fill, never
+            // stretched, and it runs under both bars.
+            coverArt(Modifier.fillMaxSize())
+            // The dim its words read on, from the sleeve's own brightest colour.
+            Box(
+                Modifier.fillMaxSize()
+                    .background(artScrim(palette.colors.maxOfOrNull { it.luminance() } ?: 0.5f))
+                    .background(artTopScrim()),
+            )
+        }
         CompositionLocalProvider(LocalPlayerTint provides tint) {
             if (landscape) Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 // The handle: always hands its drags to the sheet.
@@ -293,7 +305,7 @@ fun ImmersivePodcastPlayer(navController: NavController) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        coverArt(minOf(maxWidth, maxHeight))
+                        coverArt(Modifier.fillMaxSize())
                     }
                     // Scrolls if a small window cannot hold the right-hand side: no control is out of reach.
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
@@ -315,68 +327,26 @@ fun ImmersivePodcastPlayer(navController: NavController) {
                                     modifier = Modifier.titleMarquee(),
                                 )
                             }
-                            Row(Modifier.fillMaxWidth().height(TITLE_HEIGHT), verticalAlignment = Alignment.CenterVertically) { credits() }
+                            Row(Modifier.fillMaxWidth().heightIn(min = TITLE_HEIGHT), verticalAlignment = Alignment.CenterVertically) { credits() }
                             Spacer(Modifier.height(8.dp))
                             controls()
                         }
                     }
                 }
-            } else Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                // The handle: always hands its drags to the sheet.
+            } else Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+                // The handle: always hands its drags to the sheet. It is the only thing inset
+                // here, so the sleeve behind it runs to the very top of the screen.
                 Box(
-                    Modifier.fillMaxWidth().height(DISMISS_STRIP_HEIGHT).dragToClose()
+                    Modifier.fillMaxWidth().statusBarsPadding().height(DISMISS_STRIP_HEIGHT).dragToClose()
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.close() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).background(tint.copy(alpha = 0.35f)))
                 }
 
-                // Where the episode plays from: a tap opens the show.
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = PLAYER_GUTTER)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { openShow() },
-                ) {
-                    Text(
-                        stringResource(R.string.podcast_playing_from),
-                        style = Immersive.Caption,
-                        color = tint.copy(alpha = 0.55f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        showName,
-                        style = Immersive.BodyStrong.copy(fontSize = 14.sp, lineHeight = 18.sp),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.titleMarquee(),
-                    )
-                }
+                Spacer(Modifier.weight(1f))
 
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val contentWidth = minOf(maxWidth - PLAYER_GUTTER * 2, PLAYER_MAX_WIDTH)
-                    val art = minOf(contentWidth, maxHeight - ART_TOP_PAD - ART_TITLE_GAP - TITLE_HEIGHT - 16.dp).coerceAtLeast(96.dp)
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(top = ART_TOP_PAD),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        coverArt(art)
-                        Spacer(Modifier.height(ART_TITLE_GAP))
-                        // The episode and its show, the star of the saved episodes and the episode's menu.
-                        Row(
-                            modifier = Modifier.width(contentWidth).height(TITLE_HEIGHT).dragToClose(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            credits()
-                        }
-                    }
-                }
-
-                // ---- Bottom: scrubber, podcast transport, speed / sleep / devices / queue ----
+                // The episode and its show sit over the sleeve's foot, the controls under them.
                 Column(
                     modifier = Modifier
                         .widthIn(max = PLAYER_MAX_WIDTH + PLAYER_GUTTER * 2)
@@ -384,6 +354,39 @@ fun ImmersivePodcastPlayer(navController: NavController) {
                         .padding(horizontal = PLAYER_GUTTER)
                         .align(Alignment.CenterHorizontally),
                 ) {
+                    // Where the episode plays from: a tap opens the show.
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { openShow() },
+                    ) {
+                        Text(
+                            stringResource(R.string.podcast_playing_from),
+                            style = Immersive.Caption,
+                            color = tint.copy(alpha = 0.65f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            showName,
+                            style = Immersive.BodyStrong.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.titleMarquee(),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    // The episode and its show, the star of the saved episodes and the episode's menu.
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = TITLE_HEIGHT).dragToClose(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        credits()
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    // ---- Scrubber, podcast transport, speed / sleep / devices / queue ----
                     controls()
                 }
             }
@@ -415,6 +418,7 @@ fun ImmersivePodcastPlayer(navController: NavController) {
                 }
             },
             onOpen = { navController.navigate(episodeRoute(episodeId, title)) },
+            onOpenQueue = { showQueue = true },
             onDismiss = { showMenu = false },
         )
     }

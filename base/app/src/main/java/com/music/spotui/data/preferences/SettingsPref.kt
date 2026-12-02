@@ -40,6 +40,24 @@ object LyricsRomanizationPref {
     }
 }
 
+/**
+ * "Song meanings from Genius" (Settings > Lyrics, both looks): the dotted underlines and quote-mark
+ * marks on the lines Genius explains, their note, the meaning's light bulb, and the background
+ * lookup of the song playing. Off by default: the lyrics read as plain text and Genius is never
+ * asked. Read as state by both looks, so turning it off while the lyrics are open takes them away,
+ * and turning it on looks the song on screen up at once.
+ */
+object GeniusMeaningsPref {
+    private const val KEY = "genius_meanings"
+    var on by androidx.compose.runtime.mutableStateOf(prefs(com.music.spotui.di.Graph.app).getBoolean(KEY, false))
+        private set
+
+    fun set(c: Context, value: Boolean) {
+        on = value
+        prefs(c).edit().putBoolean(KEY, value).apply()
+    }
+}
+
 /** The bottom bar: fading into the list (the default), or solid black. Read by the bar as state. */
 object SolidNavBar {
     private const val KEY = "solid_nav_bar"
@@ -161,9 +179,11 @@ fun setLibraryGridView(c: Context, v: Boolean) = prefs(c).edit().putBoolean(KEY_
 /**
  * Crossfade length in seconds, 0 = off (the default: nothing changes unless asked for).
  *
- * It is a fade, not an overlap: the page plays one media element, so the next song cannot
- * start before this one ends. The song fades out over its last N seconds, the next one fades
- * in. The value is Compose state, so the settings row redraws when it changes.
+ * Songs from extensions, downloads and phone files overlap for its length: the end of one fades
+ * out while the next fades in (see [com.music.spotui.di.CrossfadeRamp]). Spotify's page plays one
+ * media element, so its songs only ramp, over the short window of TransitionPolicy; album tracks
+ * meant to run on join without a crossfade while gapless is on (see [GaplessPref]). The value is
+ * Compose state, so the settings row redraws when it changes.
  */
 object CrossfadePref {
     const val MAX = 12
@@ -185,13 +205,10 @@ object CrossfadePref {
  * How the local player's songs follow each other: one choice over [CrossfadePref] and AutoMix,
  * which never run together (AutoMix on, the crossfade's length is kept for later but unused).
  * Spotify songs, which AutoMix cannot mix (the app never has the Web Player's audio), then change
- * with a short fade of [SPOTIFY_FADE_SECONDS] rather than with that kept length (up to 12 s).
+ * with the page's short level ramp, whatever length is kept (see TransitionPolicy.pageFadeSeconds).
  */
 object TransitionPref {
     enum class Mode { OFF, CROSSFADE, AUTOMIX }
-
-    /** The Spotify songs' fade while AutoMix is on, seconds. */
-    const val SPOTIFY_FADE_SECONDS = 3
 
     val mode: Mode get() = when {
         com.music.spotui.automix.AutoMix.on -> Mode.AUTOMIX
@@ -211,6 +228,25 @@ object TransitionPref {
             Mode.CROSSFADE -> if (CrossfadePref.seconds == 0) CrossfadePref.set(c, 6)
             Mode.AUTOMIX -> Unit
         }
+    }
+}
+
+/**
+ * "Gapless playback" (Settings > Playback, both looks, shown with a crossfade set): songs meant to
+ * run into each other join with no crossfade at all — consecutive tracks of one album, and any pair
+ * with no silence at the junction as AutoMix's analysis measures it. On by default: a live album
+ * keeps its own flow. Off, those pairs take the crossfade like any other. AutoMix keeps its own
+ * album rule (see AutoMix.albumOrder) and Spotify's page cannot be joined at all: its songs always
+ * ramp. Read as state by [com.music.spotui.di.LocalPlayer].
+ */
+object GaplessPref {
+    private const val KEY = "gapless_playback"
+    var on by androidx.compose.runtime.mutableStateOf(prefs(com.music.spotui.di.Graph.app).getBoolean(KEY, true))
+        private set
+
+    fun set(c: Context, value: Boolean) {
+        on = value
+        prefs(c).edit().putBoolean(KEY, value).apply()
     }
 }
 
@@ -255,8 +291,11 @@ fun getCrossfadeSeconds(c: Context): Int =
 fun applyCrossfade(seconds: Int) {
     val runtime = app.myspoti.host.android.MyspotiRuntime
     if (!runtime.isStarted) return
-    // AutoMix on: the crossfade length is only kept for later, the Spotify songs get a short fade.
-    runtime.spotify.player.crossfadeSeconds = if (com.music.spotui.automix.AutoMix.on) TransitionPref.SPOTIFY_FADE_SECONDS else seconds
+    // The page plays one media element: a transition into, out of or between its songs can only ramp
+    // that element's level, never overlap two streams. So its fade is the short one, whatever length
+    // the crossfade has here (see TransitionPolicy.pageFadeSeconds); AutoMix keeps it too.
+    runtime.spotify.player.crossfadeSeconds =
+        app.myspoti.automix.TransitionPolicy.pageFadeSeconds(seconds, com.music.spotui.automix.AutoMix.on)
 }
 
 fun getLyricTranslateLang(c: Context): String =
@@ -312,6 +351,23 @@ object PlayerSourceLinePref {
 
     /** Shown: on here and not hidden by an extension's look (`player.source`). */
     val shown: Boolean get() = on && !com.music.spotui.extensions.ExtensionLook.hides(app.myspoti.extensions.UiPart.PLAYER_SOURCE)
+
+    fun set(c: Context, value: Boolean) {
+        on = value
+        prefs(c).edit().putBoolean(KEY, value).apply()
+    }
+}
+
+/**
+ * "Show lyrics and queue buttons in the player" (Settings > Display, both looks, the podcast
+ * players too): the round lyrics and queue glyphs the player ends on. On by default, the player
+ * as it was; off, they leave the player and the same two actions open from its menu instead
+ * (Lyrics, and Go to queue / Up next). Read as state, so the open player redraws at once.
+ */
+object PlayerButtonsPref {
+    private const val KEY = "player_lyrics_queue_buttons"
+    var on by androidx.compose.runtime.mutableStateOf(prefs(com.music.spotui.di.Graph.app).getBoolean(KEY, true))
+        private set
 
     fun set(c: Context, value: Boolean) {
         on = value

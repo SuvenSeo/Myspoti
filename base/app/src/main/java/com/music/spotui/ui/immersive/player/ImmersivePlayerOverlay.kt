@@ -68,10 +68,14 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     val scope = rememberCoroutineScope()
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     var heightPx by remember { mutableIntStateOf(0) }
-    // How far down the sheet is (px): 0 open, the window's height away.
+    // How far down the sheet is (px): 0 open, [restPx] away when it is down.
     val offset = remember { Animatable(0f) }
+    // Where the sheet comes to rest on its way down: the mini player's top edge, which the capsule
+    // publishes (PlayerSheet.miniTop), so the player grows out of the bar it replaces, as iOS's
+    // does. The foot of the window when that edge is not known (no capsule on screen).
+    fun restPx(): Float = PlayerSheet.miniTop.takeIf { it > 0f && it < heightPx } ?: heightPx.toFloat()
     var shown by remember { mutableStateOf(false) }
-    // Invisible until it has been put below the window: no frame of it at rest before the rise.
+    // Invisible until it has been put under the capsule: no frame of it at rest before the rise.
     var primed by remember { mutableStateOf(false) }
     // The finger's hold on the sheet, or NaN when it has none.
     var held by remember { mutableFloatStateOf(Float.NaN) }
@@ -85,7 +89,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
             if (!wasShown) {
                 settled.value = false
                 snapshotFlow { heightPx }.first { it > 0 }
-                offset.snapTo(heightPx.toFloat())
+                offset.snapTo(restPx())
                 primed = true
             }
             offset.animateTo(0f, slideSpec(reduce))
@@ -94,7 +98,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
             settled.value = false
             val velocity = closeVelocity.coerceAtLeast(0f)
             closeVelocity = 0f
-            offset.animateTo(heightPx.toFloat(), slideSpec(reduce), initialVelocity = velocity)
+            offset.animateTo(restPx(), slideSpec(reduce), initialVelocity = velocity)
             shown = false
             primed = false
         }
@@ -115,7 +119,8 @@ fun ImmersivePlayerOverlay(navController: NavController) {
             override fun drag(delta: Float) {
                 if (!PlayerSheet.open.value) return
                 if (held.isNaN()) held = offset.value
-                held = (held + delta).coerceIn(0f, heightPx.toFloat())
+                // Down to the capsule and no further: past it the player would leave the bar behind.
+                held = (held + delta).coerceIn(0f, restPx())
             }
 
             override fun release(velocity: Float) {
@@ -124,7 +129,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                 val close = when {
                     velocity >= FLING_VELOCITY -> true
                     velocity <= -FLING_VELOCITY -> false
-                    else -> from > heightPx / 2f
+                    else -> from > restPx() / 2f
                 }
                 scope.launch {
                     offset.snapTo(from)

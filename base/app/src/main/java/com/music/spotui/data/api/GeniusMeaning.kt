@@ -99,6 +99,8 @@ object GeniusMeaning {
      * the light bulb and the underlined lines are there the moment the lyrics open.
      */
     fun prefetch(trackId: String, title: String, artist: String, lang: String) {
+        // Off (Settings > Lyrics): Genius is not asked at all, by any of the callers.
+        if (!com.music.spotui.data.preferences.GeniusMeaningsPref.on) return
         if (trackId.isBlank() || title.isBlank() || current.value?.first == trackId) return
         if (prefetchFor == trackId && prefetchJob?.isActive == true) return
         prefetchFor = trackId

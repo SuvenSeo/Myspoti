@@ -2,11 +2,12 @@
  * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord), GPL-3.0-or-later,
  * app/src/main/java/com/music/bitchord/ui/components/SongActionsSheet.kt (TintedSheet, ActionRow,
  * SheetTrackHeader, SheetHeading, GroupSeparator) and ArtworkBackdrop.kt at edc1e6f.
- * Modified for Myspoti, 2026-10.
+ * Modified for Myspoti, 2026-10. 2026-12: the sheet's own ground and its blurred cover wash are
+ * gone: every sheet is drawn on the look's one material (ImmersiveGlassSheet), and only the
+ * cover's accent is kept from the song.
  */
 package com.music.spotui.ui.immersive.sheets
 
-import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -16,61 +17,42 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.LocalOverscrollFactory
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
-import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
-import com.bumptech.glide.integration.compose.GlideImage
 import com.music.spotui.ui.components.spotifyImageUrl
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersiveSongTitle
 import com.music.spotui.ui.immersive.components.immersiveClickable
-import com.music.spotui.ui.immersive.components.rememberImmersiveOverscrollFactory
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.look.rememberArtworkColors
 import com.music.spotui.ui.look.rememberReduceMotion
@@ -78,15 +60,12 @@ import com.music.spotui.ui.look.rememberReduceMotion
 /** The sheets' top corners (BitChord's `SHEET_SHAPE`). */
 val ImmersiveSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
-/** The ground of a sheet that is not about one cover (BitChord's player drawer, without its blur). */
-private val FlatSheetColor = Color(0xFF121212)
-
-/** What a sheet is painted in: [background] under everything, [accent] for values, ticks and highlights. */
-@Immutable
-data class ImmersiveSheetTint(val background: Color, val accent: Color)
-
-/** The tint of the sheet being drawn, read by the rows so they take the cover's accent. */
-val LocalImmersiveSheetTint = compositionLocalOf { ImmersiveSheetTint(FlatSheetColor, Immersive.Accent) }
+/**
+ * The accent the sheet being drawn gives its values, ticks and highlights. The ground is never a
+ * colour of its own any more: it is the look's glass, and the accent is what still comes from the
+ * song (see [rememberImmersiveSheetAccent]).
+ */
+val LocalImmersiveSheetAccent = compositionLocalOf { Immersive.Accent }
 
 /** How a row is drawn: the sheet's full-width list, or the compact rows of a held item's popup. */
 enum class ImmersiveRowStyle { Sheet, Menu }
@@ -95,44 +74,36 @@ enum class ImmersiveRowStyle { Sheet, Menu }
 val LocalImmersiveRowStyle = staticCompositionLocalOf { ImmersiveRowStyle.Sheet }
 
 /**
- * A cover's colours made into a sheet tint: a deep wash of its dominant colour for the ground
- * and a brightened version for the accent. Without a cover ([imageUrl] null) the flat ground and
- * Myspoti's own accent. The first sight of a cover warms in; a known one is right on the first
- * frame, and "reduce motion" turns the fade into a cut.
+ * A cover's accent: its dominant colour brightened. Without a cover ([imageUrl] null) Myspoti's
+ * own accent. The first sight of a cover warms in; a known one is right on the first frame, and
+ * "reduce motion" turns the fade into a cut.
  */
 @Composable
-fun rememberImmersiveSheetTint(imageUrl: String?): ImmersiveSheetTint {
+fun rememberImmersiveSheetAccent(imageUrl: String?): Color {
     val hasCover = !imageUrl.isNullOrBlank()
     val colors = rememberArtworkColors(if (hasCover) spotifyImageUrl(imageUrl) ?: imageUrl else null).colors
     val seed = colors.firstOrNull() ?: Immersive.Accent
     val target = remember(seed, hasCover) {
-        if (!hasCover) return@remember ImmersiveSheetTint(FlatSheetColor, Immersive.Accent)
+        if (!hasCover) return@remember Immersive.Accent
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(seed.toArgb(), hsl)
-        val ground = floatArrayOf(hsl[0], hsl[1].coerceIn(0.25f, 0.6f), 0.14f)
-        val accent = floatArrayOf(hsl[0], hsl[1].coerceIn(0.55f, 1f), 0.68f)
-        ImmersiveSheetTint(
-            Color(ColorUtils.HSLToColor(ground)),
-            Color(ColorUtils.HSLToColor(accent)),
-        )
+        Color(ColorUtils.HSLToColor(floatArrayOf(hsl[0], hsl[1].coerceIn(0.55f, 1f), 0.68f)))
     }
     val spec = if (rememberReduceMotion()) snap<Color>() else tween(ImmersiveMotion.SHEET_TINT_MS)
-    val background by animateColorAsState(target.background, spec, label = "sheetTintBackground")
-    val accent by animateColorAsState(target.accent, spec, label = "sheetTintAccent")
-    return ImmersiveSheetTint(background, accent)
+    return animateColorAsState(target, spec, label = "sheetAccent").value
 }
 
 /**
- * The bottom sheet of the Immersive look. A Material modal sheet, so it drags with the finger,
- * flings away with velocity and settles on the usual dismissal thresholds, but painted here:
- * with an [imageUrl] it wears that cover's colours (the cover blurred across the top, dissolving
- * into the tint, as BitChord's song sheet does), without one a flat dark ground.
+ * The song sheets of the Immersive look — song options, meaning, the sleep timer: a modal sheet
+ * that drags, flings and settles like Material's, painted on the look's glass ([ImmersiveGlassSheet])
+ * rather than on a ground of its own. With an [imageUrl] the rows take that cover's accent,
+ * without one the look's own.
  *
  * The rows scroll inside, capped at [maxHeightFraction] of the screen (or exactly that when
  * [expand] is set, for lists that bring their own scrolling), with the iOS rubber band.
  * [content] is a column; use [ImmersiveSheetRow] and friends for what goes in it.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalGlideComposeApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ImmersiveSheet(
     onDismiss: () -> Unit,
@@ -143,80 +114,18 @@ fun ImmersiveSheet(
     scrollable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val tint = rememberImmersiveSheetTint(imageUrl)
-    val maxHeight = LocalConfiguration.current.screenHeightDp.dp * maxHeightFraction
-    val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
+    ImmersiveSheetOnGlass(
+        onDismiss = onDismiss,
+        accent = rememberImmersiveSheetAccent(imageUrl),
+        // Straight to full height, as the song sheets have always opened.
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        // The sheet paints its own ground, corners and handle: a transparent container has
-        // nothing to clip or to hang a handle on, which is why they are drawn below.
-        containerColor = Color.Transparent,
-        tonalElevation = 0.dp,
-        dragHandle = null,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-    ) {
-        CompositionLocalProvider(
-            LocalImmersiveSheetTint provides tint,
-            LocalOverscrollFactory provides rememberImmersiveOverscrollFactory(),
-        ) {
-            Box(modifier.fillMaxWidth().clip(ImmersiveSheetShape)) {
-                Box(Modifier.matchParentSize().background(tint.background)) {
-                    if (canBlur && !imageUrl.isNullOrBlank()) {
-                        GlideImage(
-                            model = spotifyImageUrl(imageUrl) ?: imageUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight(WASH_FRACTION)
-                                // Overscaled so the blur's clamped edges never reach a visible one.
-                                .graphicsLayer { scaleX = 1.4f; scaleY = 1.4f }
-                                .blur(72.dp, BlurredEdgeTreatment.Unbounded),
-                        )
-                    }
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(
-                                0f to tint.background.copy(alpha = 0.40f),
-                                0.20f to tint.background.copy(alpha = 0.55f),
-                                0.55f to tint.background.copy(alpha = 0.85f),
-                                WASH_FRACTION to tint.background,
-                            ),
-                        ),
-                    )
-                }
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .then(if (expand) Modifier.height(maxHeight) else Modifier.heightIn(max = maxHeight)),
-                ) {
-                    // Drawn rather than taken from BottomSheetDefaults, whose handle carries 22 dp of
-                    // padding each side. Outside the scrolling rows so it stays put as a grab target.
-                    Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
-                        Box(
-                            Modifier
-                                .size(width = 34.dp, height = 4.dp)
-                                .clip(CircleShape)
-                                .background(Immersive.Text.copy(alpha = 0.35f)),
-                        )
-                    }
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = expand)
-                            .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                            .navigationBarsPadding(),
-                        content = content,
-                    )
-                }
-            }
-        }
-    }
+        maxHeight = LocalConfiguration.current.screenHeightDp.dp * maxHeightFraction,
+        expand = expand,
+        scrollable = scrollable,
+        modifier = modifier,
+        content = content,
+    )
 }
-
-/** How far down a tinted sheet the blurred cover reaches. */
-private const val WASH_FRACTION = 0.75f
 
 /** The sheet's heading: [title] in the page-title face, an optional quiet [subtitle] under it. */
 @Composable
@@ -288,7 +197,7 @@ fun ImmersiveSheetRow(
     modifier: Modifier = Modifier,
     value: String? = null,
     tint: Color? = null,
-    accent: Color = LocalImmersiveSheetTint.current.accent,
+    accent: Color = LocalImmersiveSheetAccent.current,
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
@@ -352,7 +261,7 @@ fun ImmersiveSheetOption(
     danger: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val accent = LocalImmersiveSheetTint.current.accent
+    val accent = LocalImmersiveSheetAccent.current
     Row(
         modifier = modifier
             .fillMaxWidth()

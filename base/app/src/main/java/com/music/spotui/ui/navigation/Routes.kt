@@ -40,6 +40,8 @@ sealed class Routes(
     object Recent : Routes(0, "Recent", "recent")
     /** The "What's New" feed behind the bell on Home. */
     object WhatsNew : Routes(0, "WhatsNew", "whatsnew")
+    /** The inbox behind the bell on Home: releases, episodes and the app's own announcements. */
+    object Messages : Routes(0, "Messages", "messages")
     object Friends : Routes(icon = R.drawable.ic_friends_big, label = "Amis", route = "friends", labelRes = R.string.friends_tab)
     object Settings : Routes(0, "Settings", "settings")
     object Extensions : Routes(0, "Extensions", "extensions")

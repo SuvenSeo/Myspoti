@@ -358,38 +358,44 @@ private fun libraryEntries(entries: Response<List<LibraryEntry>>): Pair<List<Lib
         com.music.spotui.data.offline.OfflineDownloader.requests.isNotEmpty()
     val radioOn = com.music.spotui.radio.RadioFeaturePref.on
     val base = (entries as? Response.Success)?.data ?: emptyList()
-    val rootPinned = base.indexOfFirst { it.spotifyId == Api.HomeCache.LIKED_SONGS_ID } + 2 +
-        (if (radioOn) 1 else 0) + (if (hasDownloads) 1 else 0)
-    val all = base.map {
-        if (it.spotifyId == Api.HomeCache.LIKED_SONGS_ID) it.copy(name = likedName, subtitle = "") else it
-    }.let { list ->
-        val local = LibraryEntry(
-            spotifyId = Api.HomeCache.LOCAL_FILES_ID, name = localName, subtitle = "",
-            coverUri = "android.resource://$packageName/drawable/local_files_cover", isPlaylist = true,
-        )
-        // Live Radio, right under Local Files — behind the Settings > Playback toggle.
-        val radio = LibraryEntry(
-            spotifyId = com.music.spotui.radio.RadioFeaturePref.LIBRARY_ENTRY_ID, name = radioName, subtitle = "",
-            coverUri = "android.resource://$packageName/drawable/live_radio_cover", isPlaylist = true,
-        )
-        val downloads = LibraryEntry(
-            spotifyId = Api.HomeCache.DOWNLOADS_ID, name = downloadsName, subtitle = "", coverUri = "", isPlaylist = true,
-        )
-        val at = list.indexOfFirst { it.spotifyId == Api.HomeCache.LIKED_SONGS_ID } + 1
-        // The phone's own playlists: files of this phone, not on the account.
-        val localLists = com.music.spotui.data.local.LocalPlaylists.list().map { p ->
-            LibraryEntry(
-                spotifyId = LOCAL_PLAYLIST_PREFIX + p.id, name = p.name,
-                subtitle = localSubtitle, coverUri = "", isPlaylist = true,
+    // The sort, the custom order and the phone's own playlists: read in composition (a snapshot
+    // read, so the page redraws when they change), but the arrangement below only runs when one of
+    // them moves — not on every recomposition of the page.
+    val sort = LibraryOrder.sort
+    val orderVersion = LibraryOrder.version
+    val saved = remember(orderVersion) { LibraryOrder.custom(LibraryOrder.ROOT) }
+    val localLists = com.music.spotui.data.local.LocalPlaylists.list()
+    return remember(base, localName, downloadsName, localSubtitle, likedName, radioName, packageName, hasDownloads, radioOn, sort, saved, localLists) {
+        val rootPinned = base.indexOfFirst { it.spotifyId == Api.HomeCache.LIKED_SONGS_ID } + 2 +
+            (if (radioOn) 1 else 0) + (if (hasDownloads) 1 else 0)
+        val all = base.map {
+            if (it.spotifyId == Api.HomeCache.LIKED_SONGS_ID) it.copy(name = likedName, subtitle = "") else it
+        }.let { list ->
+            val local = LibraryEntry(
+                spotifyId = Api.HomeCache.LOCAL_FILES_ID, name = localName, subtitle = "",
+                coverUri = "android.resource://$packageName/drawable/local_files_cover", isPlaylist = true,
             )
+            // Live Radio, right under Local Files — behind the Settings > Playback toggle.
+            val radio = LibraryEntry(
+                spotifyId = com.music.spotui.radio.RadioFeaturePref.LIBRARY_ENTRY_ID, name = radioName, subtitle = "",
+                coverUri = "android.resource://$packageName/drawable/live_radio_cover", isPlaylist = true,
+            )
+            val downloads = LibraryEntry(
+                spotifyId = Api.HomeCache.DOWNLOADS_ID, name = downloadsName, subtitle = "", coverUri = "", isPlaylist = true,
+            )
+            val at = list.indexOfFirst { it.spotifyId == Api.HomeCache.LIKED_SONGS_ID } + 1
+            // The phone's own playlists: files of this phone, not on the account.
+            val own = localLists.map { p ->
+                LibraryEntry(
+                    spotifyId = LOCAL_PLAYLIST_PREFIX + p.id, name = p.name,
+                    subtitle = localSubtitle, coverUri = "", isPlaylist = true,
+                )
+            }
+            list.take(at) + local + (if (radioOn) listOf(radio) else emptyList()) +
+                (if (hasDownloads) listOf(downloads) else emptyList()) + own + list.drop(at)
         }
-        list.take(at) + local + (if (radioOn) listOf(radio) else emptyList()) +
-            (if (hasDownloads) listOf(downloads) else emptyList()) + localLists + list.drop(at)
-    }.let { list ->
-        LibraryOrder.version
-        LibraryOrder.arrange(list, LibraryOrder.sort, LibraryOrder.custom(LibraryOrder.ROOT), rootPinned)
+        LibraryOrder.arrange(all, sort, saved, rootPinned) to rootPinned
     }
-    return all to rootPinned
 }
 
 /** Title, sort and view controls, the optional search field and the kind pills: one list item. */

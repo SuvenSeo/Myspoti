@@ -153,6 +153,11 @@ fun MyNavHost(
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveWhatsNewScreen(navHostController) else com.music.spotui.ui.screens.WhatsNewScreen(navHostController)
         }
 
+        // The inbox (the bell on Home): the releases and episodes the app found, kept until read.
+        page(Routes.Messages.route) {
+            if (isImmersive()) com.music.spotui.ui.immersive.screens.ImmersiveMessagesScreen(navHostController) else com.music.spotui.ui.screens.MessagesScreen(navHostController)
+        }
+
         page(Routes.Liked.route){
             if (isImmersive()) com.music.spotui.ui.immersive.screens.ImmersiveContextScreen(navHostController, type = "liked", id = "") else ContextScreen(navHostController, type = "liked", id = "")
         }

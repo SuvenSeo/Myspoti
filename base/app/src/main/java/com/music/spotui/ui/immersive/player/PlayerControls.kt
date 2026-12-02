@@ -469,6 +469,10 @@ private fun BottomGlyph(
  * up; with "Shuffle and repeat in the player" off it holds devices alone, as in 2.1.0 (the
  * queue panel keeps the modes). With the queue up the lyrics glyph steps aside and the capsule
  * slides over into its place, leaving the queue glyph, lit, as the way back.
+ *
+ * With "Show lyrics and queue buttons in the player" off both glyphs are gone and their actions
+ * live in the player's menu; the capsule keeps its own setting, and with that off too the row is
+ * not there at all, so nothing is left holding a gap.
  */
 @Composable
 internal fun PlayerActionRow(
@@ -486,13 +490,16 @@ internal fun PlayerActionRow(
 ) {
     val modes = com.music.spotui.data.preferences.PlayerModesPref.on
     val capsule = com.music.spotui.data.preferences.PlayerCapsulePref.shown
+    val buttons = com.music.spotui.data.preferences.PlayerButtonsPref.on
+    if (!buttons && !capsule) return
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val widestRow = BOTTOM_ACTION_SIZE * 2 + pillWidth(if (modes) 3 else 2)
-        val edgeInset = ((maxWidth - widestRow) / 4).coerceAtLeast(0.dp)
+        // Without the glyphs there is no edge to line up with: the capsule is simply centred.
+        val edgeInset = if (buttons) ((maxWidth - widestRow) / 4).coerceAtLeast(0.dp) else 0.dp
         // 0 with the capsule centred between lyrics and queue, 1 with it moved over to where the
         // lyrics glyph sits. Read only while placing, so the slide relays out the row and recomposes nothing.
         val toStart = animateFloatAsState(
-            targetValue = if (queueOpen) 1f else 0f,
+            targetValue = if (queueOpen && buttons) 1f else 0f,
             animationSpec = tween(PILL_SLIDE_MS, easing = FastOutSlowInEasing),
             label = "playerBottomPillSlide",
         )
@@ -502,7 +509,7 @@ internal fun PlayerActionRow(
         ) {
             // Gone while the queue is up: the capsule slides over into its place.
             AnimatedVisibility(
-                visible = !queueOpen,
+                visible = buttons && !queueOpen,
                 enter = fadeIn(tween(180, delayMillis = 120)),
                 exit = fadeOut(tween(120)),
                 modifier = Modifier.align(Alignment.CenterStart),
@@ -569,7 +576,7 @@ internal fun PlayerActionRow(
                     )
                 }
             }
-            Box(Modifier.align(Alignment.CenterEnd)) {
+            if (buttons) Box(Modifier.align(Alignment.CenterEnd)) {
                 BottomGlyph(
                     icon = Icons.AutoMirrored.Rounded.QueueMusic,
                     contentDescription = stringResource(if (queueOpen) R.string.immersive_player_queue_close else R.string.immersive_player_queue),

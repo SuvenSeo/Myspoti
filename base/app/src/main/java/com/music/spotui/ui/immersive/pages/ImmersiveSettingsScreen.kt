@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Search
@@ -49,11 +51,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -72,6 +76,7 @@ import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.screens.installedRoute
 import com.music.spotui.ui.screens.shareDiagnosticReport
+import com.music.spotui.ui.screens.SourcesSetupBlock
 import kotlinx.coroutines.launch
 
 /** Where the Immersive Settings are: the list of categories, one category, or a choice inside it. */
@@ -153,6 +158,8 @@ fun ImmersiveSettingsScreen(navController: NavController) {
             SettingsPage.Accounts -> AccountsPage(back)
         }
     }
+    // A source installed from Playback: the same prompt the Extensions screen shows.
+    com.music.spotui.ui.screens.InstallPrompt()
 }
 
 @Composable
@@ -331,6 +338,14 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
     val ext = remember(registry, session) { com.music.spotui.extensions.Extensions.sectionPlacement(app.myspoti.extensions.SettingSection.PLAYBACK) }
     val extHeader = ext?.let { stringResource(R.string.ext_section_settings, it.name) }
     ImmersivePage(title = stringResource(R.string.settings_section_playback), onBack = back) {
+        // What plays now, and the sources that can be added from here: at the top, where a source
+        // is looked for before anything else in Playback.
+        immersiveGroup("sources-setup", headerRes = R.string.sources_setup_title) {
+            row {
+                SourcesSetupBlock(ImmersiveSourceLook, onOpenOrder = { open(SettingsPage.Sources) },
+                    onOpenExtension = { navController.navigate(com.music.spotui.ui.screens.installedRoute(it)) })
+            }
+        }
         if (ext != null && extHeader != null) extensionSectionGroup(ext, extHeader)
         if (ext?.hidesAppQuality != true) immersiveGroup("quality", footerRes = R.string.quality_streaming_detail) {
             row {
@@ -505,6 +520,15 @@ private fun LyricsPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     detail = stringResource(R.string.settings_lyrics_romanization_detail),
                 )
             }
+            // Genius's explanations of the lines, drawn on them (off by default: the lyrics are plain text).
+            row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_lyrics_genius_title),
+                    checked = com.music.spotui.data.preferences.GeniusMeaningsPref.on,
+                    onChecked = { com.music.spotui.data.preferences.GeniusMeaningsPref.set(ctx, it) },
+                    detail = stringResource(R.string.settings_lyrics_genius_detail),
+                )
+            }
             row {
                 val translateTo = com.music.spotui.data.preferences.getLyricTranslateLang(ctx)
                 ImmersiveGroupRow(
@@ -581,6 +605,18 @@ private fun CrossfadePage(back: () -> Unit) {
                     Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             }
         }
+        // Gapless: the pairs meant to run on keep their own join, whatever the length above. A skip
+        // is not that length either: it fades over its own short moment (see TransitionPolicy).
+        if (mode == TransitionMode.CROSSFADE) immersiveGroup("gapless", footerRes = R.string.settings_crossfade_skip_line) {
+            row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_gapless_title),
+                    checked = com.music.spotui.data.preferences.GaplessPref.on,
+                    onChecked = { com.music.spotui.data.preferences.GaplessPref.set(ctx, it) },
+                    detail = stringResource(R.string.settings_gapless_detail),
+                )
+            }
+        }
         if (mode == TransitionMode.AUTOMIX) immersiveGroup("automix", headerRes = R.string.settings_automix_title, footerRes = R.string.settings_automix_detail) {
             row {
                 ImmersiveSwitchRow(stringResource(R.string.settings_automix_segue), checked = automix.segue,
@@ -637,6 +673,10 @@ private fun CrossfadePage(back: () -> Unit) {
             listOf(R.string.settings_crossfade_off, R.string.settings_automix_pulse_subtle, R.string.settings_automix_pulse_strong).forEachIndexed { i, label ->
                 row { ImmersiveChoiceRow(stringResource(label), selected = automix.pulseLevel == i, onClick = { automix.changePulseLevel(i) }) }
             }
+        }
+        // What AutoMix cannot touch: Spotify's own streams, and album tracks it leaves whole.
+        if (mode == TransitionMode.AUTOMIX) immersiveGroup("automix-limits") {
+            row { ImmersiveGroupRow(stringResource(R.string.settings_automix_limits)) }
         }
         // The analyses kept on the phone: dropped, the songs are analysed again when they play.
         if (mode == TransitionMode.AUTOMIX) immersiveGroup("automix-cache") {
@@ -893,6 +933,8 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     ),
                 )
             }
+            // How strong that material is, in the three steps iOS gave its glass (see GlassIntensity).
+            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row { GlassRow() }
             row {
                 ImmersiveSwitchRow(stringResource(R.string.settings_amoled_theme), checked = energy.blackPreference,
                     onChecked = app.myspoti.power.EnergySettings::setBlackBackground, detail = stringResource(R.string.settings_amoled_theme_subtitle))
@@ -932,6 +974,10 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                 ImmersiveSwitchRow(stringResource(R.string.settings_player_source_title), checked = com.music.spotui.data.preferences.PlayerSourceLinePref.on,
                     onChecked = { com.music.spotui.data.preferences.PlayerSourceLinePref.set(ctx, it) }, detail = stringResource(R.string.settings_player_source_detail))
             }
+            row {
+                ImmersiveSwitchRow(stringResource(R.string.settings_player_buttons_title), checked = com.music.spotui.data.preferences.PlayerButtonsPref.on,
+                    onChecked = { com.music.spotui.data.preferences.PlayerButtonsPref.set(ctx, it) }, detail = stringResource(R.string.settings_player_buttons_detail))
+            }
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
                 row {
                     ImmersiveSwitchRow(stringResource(R.string.settings_player_capsule_title), checked = com.music.spotui.data.preferences.PlayerCapsulePref.on,
@@ -969,6 +1015,66 @@ private fun rotationLabel(mode: String): Int = when (mode) {
     com.music.spotui.data.preferences.OrientationPref.AUTO -> R.string.settings_rotation_auto
     com.music.spotui.data.preferences.OrientationPref.LANDSCAPE -> R.string.settings_rotation_landscape
     else -> R.string.settings_rotation_portrait
+}
+
+/**
+ * "Glass": how strong the look's glass is, in three steps (iOS 27's opacity slider). Clear lets
+ * more of the page through every bar, sheet and plate, Strong diffuses it more and carries text
+ * better; Balanced is the material as it was tuned, and the default.
+ */
+@Composable
+private fun GlassRow() {
+    val ctx = LocalContext.current
+    val pref = com.music.spotui.data.preferences.GlassIntensityPref
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(stringResource(R.string.settings_glass_title), style = Immersive.Body)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Immersive.Separator),
+        ) {
+            for (step in com.music.spotui.data.preferences.GlassIntensity.entries) {
+                val selected = pref.level == step
+                val name = stringResource(
+                    when (step) {
+                        com.music.spotui.data.preferences.GlassIntensity.CLEAR -> R.string.settings_glass_clear
+                        com.music.spotui.data.preferences.GlassIntensity.BALANCED -> R.string.settings_glass_balanced
+                        com.music.spotui.data.preferences.GlassIntensity.STRONG -> R.string.settings_glass_strong
+                    },
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (selected) Immersive.Text.copy(alpha = 0.16f) else Color.Transparent)
+                        .semantics {
+                            contentDescription = name
+                            role = Role.RadioButton
+                            this.selected = selected
+                        }
+                        .clickable { pref.set(ctx, step) }
+                        .heightIn(min = 40.dp),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    Text(
+                        name,
+                        style = Immersive.Subhead.copy(
+                            color = if (selected) Immersive.Text else Immersive.TextSecondary,
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Text(
+            stringResource(R.string.settings_glass_detail),
+            style = Immersive.Caption.copy(color = Immersive.TextTertiary),
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
 }
 
 /** The accent colour of one look, for everyone (the same palette the supporter sheet uses). */

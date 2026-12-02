@@ -2,21 +2,33 @@ package com.music.spotui.ui.components
 
 import app.myspoti.engine.R
 
-import androidx.compose.ui.res.stringResource
-
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,76 +37,272 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.music.spotui.data.entity.SongsModel
+import com.music.spotui.di.CollectionQueue
+import com.music.spotui.di.SongPlayer
+import com.music.spotui.ui.theme.AppAccent
+import com.music.spotui.ui.theme.AppBackground
+import com.music.spotui.ui.theme.AppText
+import com.music.spotui.ui.theme.tone
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Spotify's gesture: swipe a song row sideways to add it to the queue. The row
- * follows the finger over a green strip, ticks once with a vibration when it
- * passes the threshold, adds the song ONCE on release, then springs back.
+ * The app's one horizontal gesture, in every list: **right = sooner, left = out**. Right never
+ * deletes anything, left never adds anything, and both hit the same 96dp threshold. A queue row
+ * that is already as soon as it can be does not travel right, and a list row with nothing to take
+ * out does not travel left: a side with no action has no strip and no movement.
+ */
+
+/** How far a row travels, either way, before the swipe commits. The same on every surface. */
+private val SWIPE_THRESHOLD = 96.dp
+
+/** What one side of a swipe does, and the words drawn on the strip that reveals it. */
+class SwipeAction(val label: String, val icon: ImageVector, val onAction: () -> Unit)
+
+/** A swipe's colours: Classic's. The Immersive look passes its own (see [immersiveSwipeStyle]). */
+data class SwipeStyle(
+    /** Opaque, so the strip stays behind the row rather than showing through it. */
+    val row: Color = AppBackground,
+    val accent: Color = AppAccent,
+    val onAccent: Color = Color.Black,
+    val destructive: Color = Color(0xFF7A1F1F),
+    val onDestructive: Color = AppText,
+)
+
+/** The Immersive look's swipe: the row paints its page, the strips its accent. */
+@Composable
+fun immersiveSwipeStyle(): SwipeStyle = SwipeStyle(
+    row = com.music.spotui.ui.immersive.Immersive.Page,
+    accent = com.music.spotui.ui.immersive.Immersive.Accent,
+    onAccent = Color.White,
+)
+
+/**
+ * One row and its two directions. Dragging right reveals [start] at the leading edge, left reveals
+ * [end] at the trailing edge; each strip is an icon and a word, so the gesture is read before the
+ * finger commits. The action runs once, on release past the threshold, then the row springs back.
+ *
+ * Both actions are also custom accessibility actions, because a swipe alone is invisible to TalkBack.
  */
 @Composable
-fun SwipeToQueue(song: SongsModel, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val context = LocalContext.current
+fun SwipeRow(
+    key: Any,
+    start: SwipeAction?,
+    end: SwipeAction?,
+    modifier: Modifier = Modifier,
+    style: SwipeStyle = SwipeStyle(),
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val threshold = with(LocalDensity.current) { 96.dp.toPx() }
+    val threshold = with(LocalDensity.current) { SWIPE_THRESHOLD.toPx() }
     val maxDrag = threshold * 1.4f
     val offset = remember { Animatable(0f) }
-    var armed by remember { mutableStateOf(false) }
+    // The side the finger has armed: 1 start, -1 end, 0 neither.
+    var armed by remember { mutableStateOf(0) }
+    val actions = listOfNotNull(start, end)
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics {
+                customActions = actions.map { a -> CustomAccessibilityAction(a.label) { a.onAction(); true } }
+            },
+    ) {
         if (offset.value != 0f) {
-            Box(
-                contentAlignment = if (offset.value > 0) Alignment.CenterStart else Alignment.CenterEnd,
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(if (armed) com.music.spotui.ui.theme.AppAccent else com.music.spotui.ui.theme.AppAccent.copy(alpha = 0.6f)),
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.PlaylistAdd,
-                    contentDescription = stringResource(R.string.add_to_queue_action_content_description),
-                    tint = Color.Black,
-                    modifier = Modifier.padding(horizontal = 24.dp).size(26.dp),
-                )
+            val forward = offset.value > 0
+            val action = if (forward) start else end
+            if (action != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background((if (forward) style.accent else style.destructive).let { if (armed == 0) it.copy(alpha = 0.62f) else it })
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = if (forward) Arrangement.Start else Arrangement.End,
+                ) {
+                    val tint = if (forward) style.onAccent else style.onDestructive
+                    Icon(action.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                    Text(
+                        action.label,
+                        color = tint,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
             }
         }
         Box(
             modifier = Modifier
                 .offset { IntOffset(offset.value.roundToInt(), 0) }
-                .background(com.music.spotui.ui.theme.AppBackground)
-                .pointerInput(song.id) {
+                .background(style.row)
+                .pointerInput(key, start, end, enabled) {
+                    // A row under a drag handle belongs to the drag; its finger never swipes.
+                    if (!enabled) return@pointerInput
                     detectHorizontalDragGestures(
                         onDragEnd = {
-                            if (armed && song.spotifyTrackId.isNotBlank()) {
-                                com.music.spotui.di.SongPlayer.addToQueue(song.spotifyTrackId)
-                                android.widget.Toast.makeText(context, context.getString(R.string.snackbar_added_to_queue), android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                            armed = false
+                            val done = when (armed) { 1 -> start; -1 -> end; else -> null }
+                            armed = 0
+                            done?.onAction()
                             scope.launch { offset.animateTo(0f, spring()) }
                         },
                         onDragCancel = {
-                            armed = false
+                            armed = 0
                             scope.launch { offset.animateTo(0f, spring()) }
                         },
                     ) { change, dx ->
                         change.consume()
-                        val next = (offset.value + dx).coerceIn(-maxDrag, maxDrag)
+                        val low = if (end != null) -maxDrag else 0f
+                        val high = if (start != null) maxDrag else 0f
+                        val next = (offset.value + dx).coerceIn(low, high)
                         scope.launch { offset.snapTo(next) }
-                        val nowArmed = abs(next) >= threshold
-                        if (nowArmed && !armed) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                        armed = nowArmed
+                        val now = when {
+                            start != null && next >= threshold -> 1
+                            end != null && next <= -threshold -> -1
+                            else -> 0
+                        }
+                        if (now != 0 && armed == 0) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                        armed = now
                     }
                 },
         ) { content() }
+    }
+}
+
+/**
+ * A song row in a list (album, playlist, search, library): right adds it to the queue; left does
+ * [end], which is nothing at all where the list cannot be changed.
+ */
+@Composable
+fun SwipeToQueue(
+    song: SongsModel,
+    modifier: Modifier = Modifier,
+    end: SwipeAction? = null,
+    style: SwipeStyle = SwipeStyle(),
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    SwipeRow(
+        key = song.id,
+        start = SwipeAction(stringResource(R.string.queue_swipe_queue), Icons.AutoMirrored.Filled.PlaylistAdd) { addToQueue(song) },
+        end = end,
+        modifier = modifier,
+        style = style,
+        enabled = enabled,
+        content = content,
+    )
+}
+
+/** Adds [song] and offers its Undo: taking the row that was just added back out of the queue. */
+private fun addToQueue(song: SongsModel) {
+    if (song.spotifyTrackId.isBlank()) return
+    SongPlayer.addToQueue(song.spotifyTrackId)
+    QueueUndo.post(QueueUndo.app.getString(R.string.snackbar_added_to_queue)) {
+        // The row this added is the last one of that song in the queue: the one Spotify appended.
+        val uri = "spotify:track:" + song.spotifyTrackId
+        SongPlayer.engineQueue.value.queued.lastOrNull { it.uri == uri }?.let(SongPlayer::removeFromQueue)
+    }
+}
+
+/**
+ * A queue page's row: right moves a "Next from" row up into "Next in queue" (a row already queued
+ * cannot be any sooner, so it does not travel), left takes the row out of the queue. [before] is
+ * the queued row this one ran ahead of, where the Undo puts it back.
+ */
+@Composable
+fun QueueRowSwipe(
+    item: SongPlayer.QueueItem,
+    queued: Boolean,
+    before: SongPlayer.QueueItem?,
+    style: SwipeStyle = SwipeStyle(),
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    SwipeRow(
+        key = item.uid + item.uri,
+        start = if (queued) null else SwipeAction(stringResource(R.string.queue_swipe_move_up), Icons.Default.KeyboardArrowUp) { CollectionQueue.promote(item) },
+        end = SwipeAction(stringResource(R.string.queue_swipe_remove), Icons.Default.Delete) { CollectionQueue.remove(item, before) },
+        style = style,
+        enabled = enabled,
+        content = content,
+    )
+}
+
+/** "Clear queue" asks first: it drops every row the user queued, in one tap. */
+@Composable
+fun ClearQueueAsk(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    LookAlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = tone(0xFF282828),
+        title = { Text(stringResource(R.string.queue_swipe_clear_title), color = AppText) },
+        text = { Text(stringResource(R.string.queue_swipe_clear_body, count), color = AppText.copy(alpha = 0.8f)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(stringResource(R.string.clear_queue), color = AppAccent, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = AppText) }
+        },
+    )
+}
+
+/**
+ * The one Undo of everything the queue's gestures do: a song added by a swipe, a row moved or
+ * taken out of the queue, a row taken out of a playlist, a cleared queue. Reported once, drawn by
+ * [QueueUndoBar] at the app's root, so leaving the page that made the change does not lose it.
+ */
+object QueueUndo {
+    class Done(val message: String, val undo: () -> Unit)
+
+    var last: Done? by mutableStateOf(null)
+
+    val app: android.content.Context get() = com.music.spotui.di.Graph.app
+
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    fun post(message: String, undo: () -> Unit) {
+        val done = Done(message, undo)
+        // Queue edits run off the main thread; the snackbar is drawn on it.
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) last = done else main.post { last = done }
+    }
+}
+
+/** [QueueUndo]'s snackbar: above the bars, under nothing. Drawn by the app's root over both looks. */
+@Composable
+fun QueueUndoBar() {
+    val context = LocalContext.current
+    val host = remember { SnackbarHostState() }
+    val done = QueueUndo.last
+    LaunchedEffect(done) {
+        val d = done ?: return@LaunchedEffect
+        val chosen = host.showSnackbar(
+            message = d.message,
+            actionLabel = context.getString(R.string.undo),
+            duration = SnackbarDuration.Long,
+        )
+        if (chosen == SnackbarResult.ActionPerformed) d.undo()
+        if (QueueUndo.last === d) QueueUndo.last = null
+    }
+    Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 140.dp, start = 8.dp, end = 8.dp), contentAlignment = Alignment.BottomCenter) {
+        SnackbarHost(host) { data ->
+            Snackbar(snackbarData = data, containerColor = tone(0xFF282828), contentColor = AppText, actionContentColor = AppAccent)
+        }
     }
 }

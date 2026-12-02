@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.animation.core.animateDpAsState
@@ -322,6 +323,43 @@ fun ImmersiveBarAction(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(size * 0.5f))
+    }
+}
+
+/**
+ * The inbox bell for a bar or a floating header: the bell, and the unread count on it while there
+ * is one — nothing at all at zero, so a quiet inbox leaves the bar as it was. A caller that wants a
+ * wider tap area (a floating header's full height) wraps it in its own clickable box, as the
+ * profile disc is.
+ */
+@Composable
+fun ImmersiveBell(unread: Int, contentDescription: String?, modifier: Modifier = Modifier) {
+    val size = LocalBarControlSize.current
+    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+        Icon(
+            Icons.Rounded.NotificationsNone,
+            contentDescription = contentDescription,
+            tint = Immersive.Text,
+            modifier = Modifier.size(size * 0.5f),
+        )
+        if (unread > 0) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 2.dp)
+                    .clip(CircleShape)
+                    .background(Immersive.Accent)
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    text = if (unread > 9) "9+" else unread.toString(),
+                    color = Color.Black,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
     }
 }
 

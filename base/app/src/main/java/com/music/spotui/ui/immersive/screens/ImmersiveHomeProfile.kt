@@ -160,6 +160,10 @@ internal fun ImmersiveProfileSheet(onOpen: (route: String) -> Unit, onDismiss: (
             SheetRow(stringResource(R.string.recap_title), stringResource(R.string.recap_detail)) {
                 onOpen(Routes.Recap.route)
             }
+            // The year in cards, beside the recap it belongs to: the deck is one tap from home.
+            SheetRow(stringResource(R.string.year_deck_title), stringResource(R.string.year_deck_home_detail)) {
+                onOpen(Routes.YearDeck.route)
+            }
             SheetRow(stringResource(R.string.recents_title), stringResource(R.string.recents_detail)) {
                 onOpen(Routes.Recent.route)
             }

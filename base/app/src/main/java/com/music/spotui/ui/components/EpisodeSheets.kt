@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Add
@@ -109,6 +110,8 @@ fun EpisodeOptionsSheet(
     onMarkFinished: (Boolean) -> Unit,
     /** The episode page: shown only where there is a page to open. */
     onOpen: (() -> Unit)? = null,
+    /** The queue sheet, where the player's queue glyph leads once it is turned off in Settings. */
+    onOpenQueue: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -176,6 +179,13 @@ fun EpisodeOptionsSheet(
             SheetAction(Icons.Outlined.PlaylistAdd, stringResource(R.string.episode_add_queue)) {
                 SongPlayer.addEpisodeToQueue(song.url)
                 onDismiss()
+            }
+            // The player's queue glyph is turned off: its sheet is here instead.
+            if (onOpenQueue != null && !com.music.spotui.data.preferences.PlayerButtonsPref.on) {
+                SheetAction(Icons.AutoMirrored.Outlined.QueueMusic, stringResource(R.string.player_menu_up_next)) {
+                    onDismiss()
+                    onOpenQueue()
+                }
             }
             SheetAction(Icons.Default.PlayArrow, stringResource(R.string.episode_play)) {
                 onDismiss()

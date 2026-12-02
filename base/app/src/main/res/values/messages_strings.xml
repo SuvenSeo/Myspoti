@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The inbox (MessageStore): the bell, both looks' pages, and what a release, episode or recap says. -->
+<resources>
+    <string name="messages_title">Messages</string>
+    <string name="messages_empty_title">No messages yet</string>
+    <string name="messages_empty_body">New releases from the artists you follow, new episodes of your shows and app updates will show up here.</string>
+    <string name="messages_empty_whats_new">See what\'s new</string>
+    <string name="messages_mark_all_read">Mark all read</string>
+    <string name="messages_delete">Delete</string>
+    <string name="messages_bell">Messages</string>
+    <plurals name="messages_unread_count">
+        <item quantity="one">%d unread</item>
+        <item quantity="other">%d unread</item>
+    </plurals>
+    <plurals name="messages_bell_unread">
+        <item quantity="one">Messages, %d unread</item>
+        <item quantity="other">Messages, %d unread</item>
+    </plurals>
+    <string name="messages_release_headline">New release from %1$s</string>
+    <string name="messages_episode_headline">New episode of %1$s</string>
+    <string name="messages_app_updated">Myspoti updated</string>
+    <string name="messages_app_version">You are now on version %1$s.</string>
+    <string name="messages_extension_updated">%1$s updated</string>
+    <string name="messages_extension_version">You are now on version %1$s.</string>
+    <string name="messages_recap_headline">Your %1$d in review</string>
+    <string name="messages_recap_detail">The year of listening you have on this phone, put together.</string>
+</resources>

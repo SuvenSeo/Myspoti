@@ -178,6 +178,7 @@ fun PodcastPlayerScreen(navController: NavController) {
             }
         },
         onOpen = { navController.navigate(com.music.spotui.ui.navigation.episodeRoute(episodeId, title)) },
+        onOpenQueue = { showQueue = true },
         onDismiss = { showMenu = false },
     )
 

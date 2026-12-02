@@ -228,11 +228,20 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         purgeRemovedProfiles()
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    var view: WebView = createView()
+    /**
+     * The page itself, built by the first [attach] and not with the host. A WebView is the heaviest
+     * object this process builds (its browser side, its renderer, its disk cache), and until it is
+     * in a window there is nothing to show on it: built in Application.onCreate it delayed the first
+     * frame of every launch, including launches that never show it (a widget update, a media button).
+     * A load asked for before then is kept ([loadAsked]) and started by [attach].
+     */
+    private var page: WebView? = null
+
+    /** The page, once [attach] has built it. */
+    val view: WebView get() = page ?: error("the page is built when the host is attached")
 
     /**
-     * Builds the page view. Called once at startup, and again after a renderer crash: a WebView
+     * Builds the page view. Called by [attach], and again after a renderer crash: a WebView
      * whose renderer died can never be reused, and Android kills the process if one is used after
      * [onRenderProcessGone] returns false (see [rebuild]).
      */
@@ -464,7 +473,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
             override fun onRenderProcessGone(gone: WebView, detail: RenderProcessGoneDetail): Boolean {
                 // Killed (memory pressure) or crashed: both end here. A late callback from a view
                 // that was already replaced must not tear down the healthy new one.
-                if (gone !== this@WebPlayerHost.view) return true
+                if (gone !== page) return true
                 Logbook.log("renderer gone (crashed=${detail.didCrash()}, priority=${detail.rendererPriorityAtExit()}): rebuilding the page")
                 // The page is gone with it: the calls it had fail now, not each after its timeout.
                 onPageStarting?.invoke()
@@ -491,11 +500,14 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         // Mid sign-in: the page comes back to the sign-in, not to an anonymous player in front of the user.
         val wasLogin = _loginRequired.value || _loginLoad.value != LoginLoad.NONE
         val box = container
-        box?.let { runCatching { it.removeView(view) } }
-        (view as? AwakeWebView)?.releaseFromWindow()
-        runCatching { view.stopLoading() }
-        runCatching { view.destroy() }
-        view = createView()
+        val dead = page
+        box?.let { b -> dead?.let { runCatching { b.removeView(it) } } }
+        (dead as? AwakeWebView)?.releaseFromWindow()
+        dead?.let { runCatching { it.stopLoading() } }
+        dead?.let { runCatching { it.destroy() } }
+        // A replaced page is on screen: it is built here rather than by attach(), which posts and
+        // would leave the load just below asking a page that does not exist yet.
+        page = createView()
         pageStarts = 0
         _url.value = ""
         // attach() loads the page itself when a load is pending; the pending load is asked again
@@ -506,8 +518,8 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         if (then != null) { then(); return@post }
         // The new view's first navigation can be lost while the browser side still settles after
         // the kill (seen: no page start for 4 s): the watchdog looks again after 1.5 s, not 4 s.
-        if (wasLogin) { loadAsked = wasLoaded; beginLoginLoad(); view.loadUrl(LOGIN_URL) }
-        else if (wasLoaded) load(firstWatchMs = REBUILD_WATCH_MS) else view.loadUrl("about:blank")
+        if (wasLogin) { loadAsked = wasLoaded; beginLoginLoad(); page?.loadUrl(LOGIN_URL) }
+        else if (wasLoaded) load(firstWatchMs = REBUILD_WATCH_MS) else page?.loadUrl("about:blank")
     }
 
     /** Spotify's sign-in pages and the "Continue with Google / Facebook / Apple" ones (see [LoginLoad.isLoginUrl]). */
@@ -518,7 +530,9 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     private fun load(firstWatchMs: Long) = main.post {
         pageStarts = 0
         loadAsked = true
-        view.loadUrl(playerRoot())
+        // No page yet (start() before the first attach): attach() builds it and starts this load.
+        val v = page ?: return@post
+        v.loadUrl(playerRoot())
         watchLoad(playerRoot(), attempt = 1, firstWatchMs)
     }
 
@@ -538,9 +552,10 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     private fun watchLoad(url: String, attempt: Int, firstWatchMs: Long = LOAD_WATCH_MS) {
         main.postDelayed({
             if (pageStarts > 0 || !loadAsked || attempt > LOAD_RETRIES) return@postDelayed
+            val v = page ?: return@postDelayed
             Logbook.log("page never started: loading again (attempt $attempt)")
-            if (attempt > 1) view.stopLoading()
-            view.loadUrl(url)
+            if (attempt > 1) v.stopLoading()
+            v.loadUrl(url)
             watchLoad(url, attempt + 1)
         }, if (attempt == 1) firstWatchMs else LOAD_WATCH_MS * attempt)
     }
@@ -569,11 +584,12 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
 
     /** The player's own URL, not the page's current one: the bridge parks the page on an empty route. */
     fun reload() = main.post {
+        val v = page ?: return@post
         // A page whose player never started is not helped by loading it again in the same renderer.
         if (pageStarts > 0 && !drmAsked && _url.value.startsWith(PLAYER_URL) && newViewAllowed()) {
             Logbook.log("reload: the player never started on this page (no DRM request): new WebView instead")
             rebuild()
-        } else view.loadUrl(playerRoot())
+        } else v.loadUrl(playerRoot())
     }
 
     /**
@@ -608,7 +624,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
      * Spotify's desktop player (reported: it flashed before the first screen). [attach] and
      * [openLogin] show it again.
      */
-    fun veil(on: Boolean) = main.post { view.alpha = if (on) 0f else 1f }
+    fun veil(on: Boolean) = main.post { page?.alpha = if (on) 0f else 1f }
 
     /*
      * A player page that did not load (Spotify answering 504 to a reload, the network down at that
@@ -622,13 +638,15 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         if (!loadAsked || _loginRequired.value) return@Runnable
         // Offline, the load could only fail again: [setOnline] loads it when the network is back.
         if (!_online.value) { Logbook.log("player page: offline, loaded again when the network is back"); return@Runnable }
+        val v = page ?: return@Runnable
         Logbook.log("player page: load again (attempt ${pageFailures + 1})")
-        view.stopLoading()
-        view.loadUrl(playerRoot())
+        v.stopLoading()
+        v.loadUrl(playerRoot())
     }
     private val loadTimeout = Runnable {
         if (!loadAsked || _loginRequired.value) return@Runnable
-        view.stopLoading()
+        val v = page ?: return@Runnable
+        v.stopLoading()
         playerPageFailed("still loading after ${PAGE_LOAD_TIMEOUT_MS / 1000} s")
     }
 
@@ -646,7 +664,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         main.removeCallbacks(retryPlayerPage)
         main.removeCallbacks(loadTimeout)
         beginLoginLoad()
-        view.loadUrl(LOGIN_URL)
+        page?.loadUrl(LOGIN_URL)
     }
 
     /** Signs out of Spotify in this WebView, then shows the login page. */
@@ -655,7 +673,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         // The profile stays, with no account in it: the next sign-in on it is read as whoever it is.
         accounts.update { it.signedOut(profile) }
         beginLoginLoad()
-        cleanSlate { view.loadUrl(LOGIN_URL) }
+        cleanSlate { page?.loadUrl(LOGIN_URL) }
     }
 
     /**
@@ -663,7 +681,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
      * a sign-in behind (the cookies and storage of a flow that never finished), and Spotify's page
      * answers "Oops! Something went wrong" to a flow it cannot match with its own state.
      */
-    fun retryLogin() = main.post { beginLoginLoad(); cleanSlate { view.loadUrl(LOGIN_URL) } }
+    fun retryLogin() = main.post { beginLoginLoad(); cleanSlate { page?.loadUrl(LOGIN_URL) } }
 
     /**
      * Before a report sent from the sign-in: what the page shows right now (its path, title, the
@@ -679,7 +697,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         Logbook.log("report asked from the sign-in: ${Logbook.noQuery(url).take(120)} load=${_loginLoad.value} steps=$loginSteps")
         if (!isLoginPage(url) && !LoginLoad.isSpotifyAccounts(url)) { finish(); return@post }
         main.postDelayed({ finish() }, 1_500)
-        view.evaluateJavascript(LOGIN_PAGE_STATE_JS) { answer ->
+        page?.evaluateJavascript(LOGIN_PAGE_STATE_JS) { answer ->
             Logbook.log("sign-in page now: ${answer?.take(600)}")
             finish()
         }
@@ -691,7 +709,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
                 // Web storage too: localStorage/IndexedDB hold the player's session
                 // state, and clearCache(true) also drops the disk cache (false kept it).
                 webStorage().deleteAllData()
-                view.clearCache(true)
+                page?.clearCache(true)
                 then()
             }
         }
@@ -741,7 +759,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         if (!multiProfile) return
         var name = ""
         accounts.update { list -> list.adding(System.currentTimeMillis()).also { name = it.second }.first }
-        moveTo(name) { loadAsked = true; beginLoginLoad(); view.loadUrl(LOGIN_URL) }
+        moveTo(name) { loadAsked = true; beginLoginLoad(); page?.loadUrl(LOGIN_URL) }
     }
 
     /**
@@ -802,7 +820,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         main.removeCallbacks(loginProbe)
         main.removeCallbacks(loginTimeout)
         _loginLoad.value = LoginLoad.LOADING
-        view.alpha = 0f
+        page?.alpha = 0f
         main.postDelayed(loginTimeout, LoginLoad.TIMEOUT_MS)
         Logbook.log("sign-in page: opening")
     }
@@ -811,7 +829,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         if (_loginLoad.value == state) return
         _loginLoad.value = state
         if (state != LoginLoad.LOADING) { main.removeCallbacks(loginProbe); main.removeCallbacks(loginTimeout) }
-        if (state == LoginLoad.SHOWN || state == LoginLoad.NONE) view.alpha = 1f
+        if (state == LoginLoad.SHOWN || state == LoginLoad.NONE) page?.alpha = 1f
         if (state == LoginLoad.NONE) return
         Logbook.log("sign-in page: ${state.name.lowercase()}")
     }
@@ -819,17 +837,18 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     private fun loginFailed(what: String) {
         if (_loginLoad.value == LoginLoad.FAILED) return
         Logbook.log("sign-in page failed ($what)")
-        runCatching { view.stopLoading() }
-        view.alpha = 0f
+        runCatching { page?.stopLoading() }
+        page?.alpha = 0f
         setLoginLoad(LoginLoad.FAILED)
     }
 
     private val loginTimeout = Runnable {
         if (_loginLoad.value != LoginLoad.LOADING) return@Runnable
+        val v = page ?: return@Runnable
         // A page can show everything and still be "loading" (a stuck script or tracker): content decides.
-        view.evaluateJavascript(LoginLoad.PAINT_JS) { answer ->
+        v.evaluateJavascript(LoginLoad.PAINT_JS) { answer ->
             if (_loginLoad.value != LoginLoad.LOADING) return@evaluateJavascript
-            if (LoginLoad.painted(answer) && isLoginPage(view.url)) setLoginLoad(LoginLoad.SHOWN)
+            if (LoginLoad.painted(answer) && isLoginPage(v.url)) setLoginLoad(LoginLoad.SHOWN)
             else loginFailed("no content after ${LoginLoad.TIMEOUT_MS / 1000} s")
         }
     }
@@ -837,7 +856,8 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     /** Asks the page how much it shows; empty after its load finished means a page that did not run. */
     private val loginProbe: Runnable = Runnable {
         if (_loginLoad.value != LoginLoad.LOADING) return@Runnable
-        view.evaluateJavascript(LoginLoad.PAINT_JS) { answer ->
+        val v = page ?: return@Runnable
+        v.evaluateJavascript(LoginLoad.PAINT_JS) { answer ->
             if (_loginLoad.value != LoginLoad.LOADING) return@evaluateJavascript
             if (LoginLoad.painted(answer)) { setLoginLoad(LoginLoad.SHOWN); return@evaluateJavascript }
             when (LoginLoad.blank(++loginProbes, loginReloaded)) {
@@ -846,7 +866,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
                     Logbook.log("sign-in page: finished but blank, loading it again")
                     loginReloaded = true
                     loginProbes = 0
-                    view.loadUrl(LOGIN_URL)
+                    v.loadUrl(LOGIN_URL)
                 }
                 LoginLoad.Blank.FAIL -> loginFailed("blank after a second load")
             }
@@ -856,7 +876,9 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     override suspend fun evaluate(script: String) {
         val done = CompletableDeferred<Unit>()
         main.post {
-            runCatching { view.evaluateJavascript(script, null) }
+            val v = page
+            if (v == null) Logbook.log("script not run in the page: no page yet")
+            else runCatching { v.evaluateJavascript(script, null) }
                 .onFailure { Logbook.log("script not run in the page: ${it.message}") }
             done.complete(Unit)
         }
@@ -867,7 +889,9 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     override suspend fun evaluateValue(script: String): String? {
         val done = CompletableDeferred<String?>()
         main.post {
-            runCatching { view.evaluateJavascript(script) { value -> done.complete(value) } }
+            val v = page
+            if (v == null) done.completeExceptionally(app.myspoti.spotify.bridge.BridgeException("page not reachable: no page yet"))
+            else runCatching { v.evaluateJavascript(script) { value -> done.complete(value) } }
                 .onFailure { done.completeExceptionally(app.myspoti.spotify.bridge.BridgeException("page not reachable: ${it.message}")) }
         }
         return done.await()
@@ -887,32 +911,39 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
     fun attach(container: ViewGroup, visible: Boolean) = main.post {
         this.container = container
         lastVisible = visible
+        // The page is built here, on the first attach, and not with the host (see [page]).
+        val built = page == null
+        val v = page ?: createView().also { page = it }
         // A <select> (the birth month on Spotify's sign-up page) opens its list as a dialog, which
         // needs an Activity: shown, the page works on the activity's context; hidden, on the
         // application's again, so no activity is kept by a page that outlives them. Same page, no reload.
-        (view.context as? android.content.MutableContextWrapper)?.baseContext =
+        (v.context as? android.content.MutableContextWrapper)?.baseContext =
             if (visible) container.context else context.applicationContext
         // Re-added each time: addView converts the params to the container's own type
         // (assigning plain ViewGroup.LayoutParams to a FrameLayout child crashes on measure).
-        (view.parent as? ViewGroup)?.removeView(view)
+        (v.parent as? ViewGroup)?.removeView(v)
         val size = if (visible) ViewGroup.LayoutParams.MATCH_PARENT else 1
-        container.addView(view, ViewGroup.LayoutParams(size, size))
-        keepClearOfSystemBars(visible)
+        container.addView(v, ViewGroup.LayoutParams(size, size))
+        keepClearOfSystemBars(v, visible)
         // Still opening or failed, the sign-in page stays out of sight (the app's own screen covers it).
-        view.alpha = if (_loginLoad.value == LoginLoad.LOADING || _loginLoad.value == LoginLoad.FAILED) 0f else 1f
-        view.visibility = if (visible) View.VISIBLE else View.INVISIBLE
-        view.importantForAccessibility = if (visible) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        v.alpha = if (_loginLoad.value == LoginLoad.LOADING || _loginLoad.value == LoginLoad.FAILED) 0f else 1f
+        v.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+        v.importantForAccessibility = if (visible) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         // Typing in the login form needs touch focus, or the keyboard never opens.
-        view.isFocusable = visible
-        view.isFocusableInTouchMode = visible
-        view.descendantFocusability = if (visible) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        if (visible) view.requestFocus()
-        view.requestLayout()
+        v.isFocusable = visible
+        v.isFocusableInTouchMode = visible
+        v.descendantFocusability = if (visible) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        if (visible) v.requestFocus()
+        v.requestLayout()
         // Shown again after being hidden at 1 px: a page that was not told to redraw can stay white.
-        if (visible) view.postInvalidateOnAnimation()
-        // Now in a window: a first navigation that never started gets another go. Not over a
-        // sign-in page being opened on a new view (another account's, or after a dead renderer).
-        if (loadAsked && _url.value.isEmpty() && pageStarts == 0 && _loginLoad.value == LoginLoad.NONE) view.loadUrl(playerRoot())
+        if (visible) v.postInvalidateOnAnimation()
+        // Now in a window: a first navigation that never started gets another go, and a load asked
+        // for before the page existed starts here. Not over a sign-in page being opened on a new
+        // view (another account's, or after a dead renderer), which the caller loads itself.
+        if (loadAsked && _url.value.isEmpty() && pageStarts == 0 && _loginLoad.value == LoginLoad.NONE) {
+            v.loadUrl(playerRoot())
+            if (built) watchLoad(playerRoot(), attempt = 1)
+        }
     }
 
     /**
@@ -920,8 +951,7 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
      * (reported: Spotify's logo under the clock) and its form under the keyboard. Shown, the page
      * keeps clear of the system bars, the cutout and the keyboard; hidden, it takes no room.
      */
-    private fun keepClearOfSystemBars(visible: Boolean) {
-        val v = view
+    private fun keepClearOfSystemBars(v: WebView, visible: Boolean) {
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(v) { _, insets ->
             val lp = v.layoutParams as? ViewGroup.MarginLayoutParams
             if (lp != null) {
@@ -946,12 +976,14 @@ class WebPlayerHost(private val context: Context) : BridgeHost {
         if (container !== from) return@post
         container = null
         lastVisible = false
-        (view.parent as? ViewGroup)?.removeView(view)
-        (view.context as? android.content.MutableContextWrapper)?.baseContext = context.applicationContext
+        page?.let { v ->
+            (v.parent as? ViewGroup)?.removeView(v)
+            (v.context as? android.content.MutableContextWrapper)?.baseContext = context.applicationContext
+        }
     }
 
     /** Frees the page (data saver, low memory). [load] brings it back. */
-    fun unload() = main.post { loadAsked = false; view.loadUrl("about:blank") }
+    fun unload() = main.post { loadAsked = false; page?.loadUrl("about:blank") }
 
     companion object {
         /** Logcat tag of the engine: `adb logcat -s Myspoti`. */

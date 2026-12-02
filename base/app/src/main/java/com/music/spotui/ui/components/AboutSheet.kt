@@ -21,9 +21,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,12 +39,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.myspoti.engine.BuildConfig
 import app.myspoti.engine.R
+import com.music.spotui.data.api.AppUpdater
 import com.music.spotui.data.api.SupportReminder
+import com.music.spotui.data.api.rememberUpdateCheckState
 import com.music.spotui.ui.theme.AppAccent
+import kotlinx.coroutines.launch
 
 const val DISCORD_URL = "https://discord.gg/jXKnGVFnGS"
 private val repo get() = BuildConfig.UPDATE_REPO.ifBlank { "kota-zo/myspoti" }
@@ -75,6 +88,7 @@ fun AboutSheet(onDismiss: () -> Unit) {
             }
             Text(stringResource(R.string.about_free), color = AppMuted, fontSize = 13.sp,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp))
+            UpdateSection()
             AboutRow(stringResource(R.string.about_discord), stringResource(R.string.about_discord_detail)) { openUrl(context, DISCORD_URL) }
             AboutRow(stringResource(R.string.about_github), stringResource(R.string.about_github_detail)) { openUrl(context, "https://github.com/$repo") }
             Text(stringResource(R.string.support_body), color = AppMuted, fontSize = 13.sp,
@@ -85,6 +99,110 @@ fun AboutSheet(onDismiss: () -> Unit) {
                     .background(AppAccent).pressable(0.96f) { SupportReminder.open(context) },
             ) { Text(stringResource(R.string.support_action), color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
             GitHubSponsorButton(Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp))
+        }
+    }
+}
+
+/**
+ * The version's update check, under the name: "Check for updates" asks GitHub now and says what
+ * happened; a newer release is a card with its version, what changed and one Install action that
+ * downloads the APK and hands it to the system installer. Android's "Install unknown apps" switch
+ * is a detour the card names and offers when it is off.
+ */
+@Composable
+private fun UpdateSection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val check = rememberUpdateCheckState(context, openCard = false)
+    val updater = AppUpdater
+    val state by updater.state.collectAsState()
+    val release = check.release
+    // Back from the "Install unknown apps" page with the switch on: carry on by itself.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, release?.version) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && release != null &&
+                updater.state.value == AppUpdater.State.NeedsPermission && updater.canInstall(context)) {
+                scope.launch { updater.update(context, release) }
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                // A release found speaks for itself in the card below; an error is always said.
+                val line = check.message?.takeIf { check.isError || release == null } ?: check.lastCheckedText
+                Text(line, color = if (check.isError) MaterialTheme.colorScheme.error else AppMuted, fontSize = 12.sp)
+            }
+            if (check.checking) {
+                CircularProgressIndicator(Modifier.padding(horizontal = 8.dp).size(20.dp), strokeWidth = 2.dp, color = AppMuted)
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, AppText.copy(alpha = 0.35f), RoundedCornerShape(50))
+                        .pressable(0.96f) { scope.launch { check.run() } }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) { Text(stringResource(R.string.updates_check), color = AppText, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+        if (release != null) UpdateCard(release, state) { scope.launch { updater.update(context, release) } }
+    }
+}
+
+/** The release found: its version, what changed and the one action that starts the install. */
+@Composable
+private fun UpdateCard(release: com.music.spotui.data.api.UpdateChecker.Release, state: AppUpdater.State, install: () -> Unit) {
+    val context = LocalContext.current
+    val busy = state is AppUpdater.State.Downloading || state == AppUpdater.State.Installing
+    val status = when (state) {
+        is AppUpdater.State.Downloading -> context.getString(R.string.update_downloading, (state.progress.coerceIn(0f, 1f) * 100).toInt())
+        AppUpdater.State.Installing -> context.getString(R.string.update_installing)
+        AppUpdater.State.NeedsPermission -> context.getString(R.string.update_needs_permission)
+        is AppUpdater.State.Failed -> context.getString(R.string.update_failed, state.message)
+        AppUpdater.State.Idle -> null
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp))
+            .background(tone(0xFF1E1E1E)).padding(16.dp),
+    ) {
+        Text(stringResource(R.string.updates_available, release.version), color = AppAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        if (release.notes.isNotBlank()) {
+            Text(stringResource(R.string.updates_changes), color = AppText, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 12.dp))
+            Text(release.notes, color = AppMuted, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 8,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+        }
+        status?.let {
+            Text(it, color = if (state is AppUpdater.State.Failed) MaterialTheme.colorScheme.error else AppMuted,
+                fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(50))
+                .background(if (busy) AppAccent.copy(alpha = 0.4f) else AppAccent)
+                .pressable(0.96f, enabled = !busy) {
+                    when {
+                        // A release without an APK for this phone: its page, where GitHub shows the files.
+                        release.apkUrl.isBlank() -> openUrl(context, release.pageUrl)
+                        state == AppUpdater.State.NeedsPermission && !AppUpdater.canInstall(context) ->
+                            AppUpdater.openInstallSettings(context)
+                        else -> install()
+                    }
+                },
+        ) {
+            Text(
+                stringResource(
+                    when {
+                        state == AppUpdater.State.NeedsPermission && !AppUpdater.canInstall(context) -> R.string.update_allow
+                        state is AppUpdater.State.Failed -> R.string.update_retry
+                        release.apkUrl.isBlank() -> R.string.updates_open_page
+                        else -> R.string.updates_install
+                    },
+                ),
+                color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+            )
         }
     }
 }

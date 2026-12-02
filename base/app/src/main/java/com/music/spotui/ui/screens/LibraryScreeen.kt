@@ -368,72 +368,84 @@ fun LibraryScreen(navController: NavController) {
                 // official app (it is the account's history, not a library folder).
                 val radioOn = com.music.spotui.radio.RadioFeaturePref.on
                 val radioName = stringResource(R.string.live_radio_title)
-                val rootPinned = ((entries as? Response.Success)?.data ?: emptyList())
-                    .indexOfFirst { it.spotifyId == Api.HomeCache.LIKED_SONGS_ID } + 2 + (if (hasDownloads) 1 else 0) + (if (radioOn) 1 else 0)
-                val allEntries = ((entries as? Response.Success)?.data ?: emptyList()).map {
-                    if (it.spotifyId == Api.HomeCache.LIKED_SONGS_ID) it.copy(name = likedName, subtitle = "") else it
-                }.let { list ->
-                    // "Local Files" pinned right under Liked Songs, as in the official app.
-                    val local = com.music.spotui.data.entity.LibraryEntry(
-                        spotifyId = Api.HomeCache.LOCAL_FILES_ID, name = localName, subtitle = "",
-                        coverUri = "android.resource://${LocalContext.current.packageName}/drawable/local_files_cover", isPlaylist = true,
-                    )
-                    // Live Radio, right under Local Files — behind the Settings > Playback toggle.
-                    val radio = com.music.spotui.data.entity.LibraryEntry(
-                        spotifyId = com.music.spotui.radio.RadioFeaturePref.LIBRARY_ENTRY_ID, name = radioName, subtitle = "",
-                        coverUri = "android.resource://${LocalContext.current.packageName}/drawable/live_radio_cover", isPlaylist = true,
-                    )
-                    // "Downloaded" right after it, once something was downloaded.
-                    val downloads = com.music.spotui.data.entity.LibraryEntry(
-                        spotifyId = Api.HomeCache.DOWNLOADS_ID, name = downloadsName, subtitle = "", coverUri = "", isPlaylist = true,
-                    )
-                    val at = list.indexOfFirst { it.spotifyId == Api.HomeCache.LIKED_SONGS_ID } + 1
-                    // Then the phone's own playlists (files of this phone, not on Spotify).
-                    val localLists = com.music.spotui.data.local.LocalPlaylists.list().map { p ->
-                        com.music.spotui.data.entity.LibraryEntry(
-                            spotifyId = LOCAL_PLAYLIST_PREFIX + p.id, name = p.name,
-                            subtitle = localSubtitle, coverUri = "", isPlaylist = true,
+                val packageName = LocalContext.current.packageName
+                val base = (entries as? Response.Success)?.data ?: emptyList()
+                // The sort, the custom order and the phone's own playlists are read here, so the page
+                // redraws when they change; the arrangement below only runs when one of them does.
+                val sort = com.music.spotui.data.local.LibraryOrder.sort
+                val orderVersion = com.music.spotui.data.local.LibraryOrder.version
+                val saved = remember(orderVersion) { com.music.spotui.data.local.LibraryOrder.custom(com.music.spotui.data.local.LibraryOrder.ROOT) }
+                val localLists = com.music.spotui.data.local.LocalPlaylists.list()
+                val rootPinned = base.indexOfFirst { it.spotifyId == Api.HomeCache.LIKED_SONGS_ID } + 2 +
+                    (if (hasDownloads) 1 else 0) + (if (radioOn) 1 else 0)
+                val allEntries = remember(base, localName, downloadsName, localSubtitle, likedName, radioName, packageName, hasDownloads, radioOn, sort, saved, localLists) {
+                    base.map {
+                        if (it.spotifyId == Api.HomeCache.LIKED_SONGS_ID) it.copy(name = likedName, subtitle = "") else it
+                    }.let { list ->
+                        // "Local Files" pinned right under Liked Songs, as in the official app.
+                        val local = com.music.spotui.data.entity.LibraryEntry(
+                            spotifyId = Api.HomeCache.LOCAL_FILES_ID, name = localName, subtitle = "",
+                            coverUri = "android.resource://$packageName/drawable/local_files_cover", isPlaylist = true,
                         )
-                    }
-                    list.take(at) + local + (if (radioOn) listOf(radio) else emptyList()) +
-                        (if (hasDownloads) listOf(downloads) else emptyList()) + localLists + list.drop(at)
-                }.let { list ->
-                    LibraryOrder.version
-                    LibraryOrder.arrange(list, LibraryOrder.sort, LibraryOrder.custom(LibraryOrder.ROOT), rootPinned)
+                        // Live Radio, right under Local Files — behind the Settings > Playback toggle.
+                        val radio = com.music.spotui.data.entity.LibraryEntry(
+                            spotifyId = com.music.spotui.radio.RadioFeaturePref.LIBRARY_ENTRY_ID, name = radioName, subtitle = "",
+                            coverUri = "android.resource://$packageName/drawable/live_radio_cover", isPlaylist = true,
+                        )
+                        // "Downloaded" right after it, once something was downloaded.
+                        val downloads = com.music.spotui.data.entity.LibraryEntry(
+                            spotifyId = Api.HomeCache.DOWNLOADS_ID, name = downloadsName, subtitle = "", coverUri = "", isPlaylist = true,
+                        )
+                        val at = list.indexOfFirst { it.spotifyId == Api.HomeCache.LIKED_SONGS_ID } + 1
+                        // Then the phone's own playlists (files of this phone, not on Spotify).
+                        val own = localLists.map { p ->
+                            com.music.spotui.data.entity.LibraryEntry(
+                                spotifyId = LOCAL_PLAYLIST_PREFIX + p.id, name = p.name,
+                                subtitle = localSubtitle, coverUri = "", isPlaylist = true,
+                            )
+                        }
+                        list.take(at) + local + (if (radioOn) listOf(radio) else emptyList()) +
+                            (if (hasDownloads) listOf(downloads) else emptyList()) + own + list.drop(at)
+                    }.let { list -> com.music.spotui.data.local.LibraryOrder.arrange(list, sort, saved, rootPinned) }
                 }
                 // Read through the name, which redraws the screen once the account is known.
                 val myId = com.music.spotui.data.api.ProfileCache.name?.let { com.music.spotui.data.api.ProfileCache.id }
                 // Each chosen chip keeps its rows by LibraryChips' own rule (the immersive library's
                 // too); what is on screen is the rows of all of them together, none chosen: everything.
-                val (chipEntries, chipArtists) = if (chips.isEmpty()) allEntries to followedArtists else {
-                    val parts = chips.map { chosen ->
-                        // A show is saved like an album but is not one: it has the Podcasts chip of its
-                        // own, which LibraryChips reads the kind from (neither playlist nor folder).
-                        val pool = if (chosen == com.music.spotui.data.local.LibraryChip.ALBUMS)
-                            allEntries.filterNot { it.uri.startsWith("spotify:show:") } else allEntries
-                        com.music.spotui.data.local.LibraryChips.apply(chosen, pool, followedArtists,
-                            setOf(Api.HomeCache.LIKED_SONGS_ID, Api.HomeCache.LOCAL_FILES_ID, Api.HomeCache.DOWNLOADS_ID,
-                                com.music.spotui.radio.RadioFeaturePref.LIBRARY_ENTRY_ID),
-                            myId, followedShows, setOf(Api.HomeCache.EPISODES_ID))
+                // The chips' own pass (one per chosen chip) only runs when one of these changes.
+                val (chipEntries, chipArtists) = remember(chips, allEntries, followedArtists, followedShows, myId) {
+                    if (chips.isEmpty()) allEntries to followedArtists else {
+                        val parts = chips.map { chosen ->
+                            // A show is saved like an album but is not one: it has the Podcasts chip of its
+                            // own, which LibraryChips reads the kind from (neither playlist nor folder).
+                            val pool = if (chosen == com.music.spotui.data.local.LibraryChip.ALBUMS)
+                                allEntries.filterNot { it.uri.startsWith("spotify:show:") } else allEntries
+                            com.music.spotui.data.local.LibraryChips.apply(chosen, pool, followedArtists,
+                                setOf(Api.HomeCache.LIKED_SONGS_ID, Api.HomeCache.LOCAL_FILES_ID, Api.HomeCache.DOWNLOADS_ID,
+                                    com.music.spotui.radio.RadioFeaturePref.LIBRARY_ENTRY_ID),
+                                myId, followedShows, setOf(Api.HomeCache.EPISODES_ID))
+                        }
+                        val keptRows = parts.flatMapTo(HashSet()) { part -> part.first.map { com.music.spotui.data.local.LibraryOrder.key(it) } }
+                        val keptArtists = parts.flatMapTo(HashSet()) { part -> part.second.map { it.id } }
+                        // The library's own order whichever chips kept a row, then the rows read apart from
+                        // it (a show filed in a folder, "New episodes"); that one keeps the top of the
+                        // shows, where it was read first.
+                        val libraryKeys = allEntries.mapTo(HashSet()) { com.music.spotui.data.local.LibraryOrder.key(it) }
+                        val fromLibrary = allEntries.filter { com.music.spotui.data.local.LibraryOrder.key(it) in keptRows }
+                        val apart = parts.flatMap { it.first }.filter { com.music.spotui.data.local.LibraryOrder.key(it) !in libraryKeys }
+                        val newEpisodes = apart.firstOrNull { it.spotifyId == Api.HomeCache.NEW_EPISODES_ID }
+                        (listOfNotNull(newEpisodes) + fromLibrary + apart).distinctBy { com.music.spotui.data.local.LibraryOrder.key(it) } to
+                            followedArtists.filter { it.id in keptArtists }
                     }
-                    val keptRows = parts.flatMapTo(HashSet()) { part -> part.first.map { LibraryOrder.key(it) } }
-                    val keptArtists = parts.flatMapTo(HashSet()) { part -> part.second.map { it.id } }
-                    // The library's own order whichever chips kept a row, then the rows read apart from
-                    // it (a show filed in a folder, "New episodes"); that one keeps the top of the
-                    // shows, where it was read first.
-                    val libraryKeys = allEntries.mapTo(HashSet()) { LibraryOrder.key(it) }
-                    val fromLibrary = allEntries.filter { LibraryOrder.key(it) in keptRows }
-                    val apart = parts.flatMap { it.first }.filter { LibraryOrder.key(it) !in libraryKeys }
-                    val newEpisodes = apart.firstOrNull { it.spotifyId == Api.HomeCache.NEW_EPISODES_ID }
-                    (listOfNotNull(newEpisodes) + fromLibrary + apart).distinctBy { LibraryOrder.key(it) } to
-                        followedArtists.filter { it.id in keptArtists }
                 }
                 val filteredEntries = if (searchQuery.isBlank()) chipEntries
                     else chipEntries.filter {
                         it.name.contains(searchQuery, ignoreCase = true) ||
                         it.subtitle.contains(searchQuery, ignoreCase = true)
                     }
-                val filteredArtists = LibraryOrder.arrangeArtists(chipArtists, LibraryOrder.sort).let { sorted ->
+                val filteredArtists = remember(chipArtists, sort) {
+                    com.music.spotui.data.local.LibraryOrder.arrangeArtists(chipArtists, sort)
+                }.let { sorted ->
                     if (searchQuery.isBlank()) sorted else sorted.filter { it.name.contains(searchQuery, ignoreCase = true) }
                 }
                 // Moving rows only makes sense on the whole list.

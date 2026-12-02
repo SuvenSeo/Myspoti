@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,14 +23,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,8 +51,11 @@ import com.bumptech.glide.integration.compose.CrossFade
 import com.bumptech.glide.integration.compose.GlideImage
 import com.bumptech.glide.integration.compose.placeholder
 import app.myspoti.engine.R
+import com.music.spotui.di.CollectionQueue
 import com.music.spotui.di.Haptics
 import com.music.spotui.di.SongPlayer
+import com.music.spotui.ui.components.ClearQueueAsk
+import com.music.spotui.ui.components.QueueRowSwipe
 import com.music.spotui.ui.immersive.lyrics.QueueDragMath
 import com.music.spotui.ui.theme.AppPalette
 import kotlinx.coroutines.delay
@@ -65,10 +63,10 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
- * The "play queue" — the track that's playing now plus everything coming up
- * (Spotify's Queue view). Tapping an upcoming track jumps straight to it; dragging its handle
- * reorders it, within its section or up into the queue; swiping a row removes it, and the
- * queue's own tracks are cleared at once.
+ * The "play queue" — the track that's playing now plus everything coming up (Spotify's Queue
+ * view). Tapping an upcoming track jumps straight to it; dragging its handle reorders it, within
+ * its section or up into the queue; swiping a row right moves a "Next from" row into "Next in
+ * queue" and left takes the row out, both with the app's one Undo. Clearing the queue asks first.
  */
 @OptIn(ExperimentalGlideComposeApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -102,6 +100,19 @@ fun QueueScreen(navController: NavController) {
     var dragRows by remember { mutableStateOf<Map<String, QueueRow>>(emptyMap()) }
     val order = dragOrder ?: flatOrder(rows)
     val byKey = if (dragOrder != null) dragRows else rows.associateBy { it.key }
+    // The queued row each queued row runs ahead of: where the Undo of a removal puts it back.
+    val queuedBelow = remember(order, byKey) {
+        var below: SongPlayer.QueueItem? = null
+        val belowOf = HashMap<String, SongPlayer.QueueItem>()
+        for (k in order.asReversed()) {
+            val row = byKey[k]?.takeIf { it.queued } ?: continue
+            below?.let { belowOf[k] = it }
+            below = row.item
+        }
+        belowOf
+    }
+    // "Clear queue" asks first: one tap drops every row the user queued.
+    var askClear by remember { mutableStateOf(false) }
     // The queue's own tracks can leave it for "next up" only when the app plays them itself
     // (Spotify has no such move); nothing crosses the autoplay line (see [QueueDragMath.swap]).
     val blockOf: (String) -> Int = { k -> if (dragRows[k]?.item?.provider == AUTOPLAY) 1 else 0 }
@@ -183,7 +194,7 @@ fun QueueScreen(navController: NavController) {
                 stringResource(R.string.clear_queue),
                 color = AppText.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier
-                    .clickable { pending = null; Haptics.confirm(); SongPlayer.clearQueue() }
+                    .clickable { askClear = true }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             )
         }
@@ -221,7 +232,7 @@ fun QueueScreen(navController: NavController) {
                 val onStartNow by rememberUpdatedState<(androidx.compose.ui.geometry.Offset) -> Unit>({ onDragStarted(k) })
                 val onStopNow by rememberUpdatedState<() -> Unit>({ onDragStopped(k) })
                 ReorderableItem(reorder, key = k, animateItemModifier = animatedRow()) { dragging ->
-                    SwipeRemove(row.item, enabled = !dragging) {
+                    QueueRowSwipe(row.item, row.queued, queuedBelow[k], enabled = !dragging) {
                         QueueRow(
                             song = row.item.song,
                             highlight = false,
@@ -243,6 +254,16 @@ fun QueueScreen(navController: NavController) {
             }
         }
     }
+    if (askClear) ClearQueueAsk(
+        count = rows.count { it.queued },
+        onConfirm = {
+            askClear = false
+            pending = null
+            Haptics.confirm()
+            CollectionQueue.clearQueue()
+        },
+        onDismiss = { askClear = false },
+    )
 }
 
 /** One upcoming row of the page: the song, the queue row behind it, and the section it is in. */
@@ -286,36 +307,6 @@ private fun QueueHeader(text: String, modifier: Modifier = Modifier) {
         fontSize = 16.sp,
         fontWeight = FontWeight.Bold,
         modifier = modifier.padding(16.dp, 18.dp, 16.dp, 6.dp)
-    )
-}
-
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun SwipeRemove(item: SongPlayer.QueueItem, enabled: Boolean = true, content: @Composable () -> Unit) {
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value != SwipeToDismissBoxValue.Settled) {
-                SongPlayer.removeFromQueue(item)
-                true
-            } else false
-        }
-    )
-    SwipeToDismissBox(
-        state = dismissState,
-        // No swipe while the row is carried: the drag owns the finger.
-        gesturesEnabled = enabled,
-        backgroundContent = {
-            Box(
-                contentAlignment = Alignment.CenterEnd,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFF7A1F1F))
-                    .padding(horizontal = 24.dp),
-            ) {
-                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.aligned_curation_first_save_default_row_remove_action_description), tint = AppText)
-            }
-        },
-        content = { content() }
     )
 }
 

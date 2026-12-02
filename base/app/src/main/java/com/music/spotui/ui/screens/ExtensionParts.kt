@@ -137,6 +137,22 @@ internal fun offer(ctx: Context, zip: ByteArray, source: String, origin: app.mys
         .onFailure { toastError(ctx, it) }
 }
 
+/**
+ * The address a user gives ([url]): a repository's newest release (or its archive), or a `.zip`;
+ * downloaded and read, then the install prompt. What "Install from an address" does, for every
+ * screen that offers an address of its own (Settings > Playback's sources).
+ */
+internal suspend fun installFromAddress(ctx: Context, url: String) {
+    // (GitHub, GitLab or Codeberg; `gitlab:group/name` and `codeberg:owner/name` work too.)
+    val gitHub = app.myspoti.extensions.GitHubRepo.parse(url)?.takeIf { !url.endsWith(".zip") }
+    runCatching {
+        if (gitHub != null) com.music.spotui.extensions.ExtensionUpdates.fromGitHub(gitHub)
+        else Extensions.downloadPackage(url).let { (zip, p) -> com.music.spotui.extensions.ExtensionUpdates.Fetched(zip, p, null) }
+    }
+        .onSuccess { f -> offer(ctx, f.zip, f.origin?.page() ?: url, f.origin) }
+        .onFailure { toastError(ctx, it) }
+}
+
 /** Downloads a repository's package for [entry] (a spinner on its button meanwhile), then the prompt. */
 internal suspend fun installFromStore(ctx: Context, repo: String, entry: Catalog.Entry) {
     ExtensionStore.busy.value = ExtensionStore.busy.value + entry.id

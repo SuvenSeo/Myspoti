@@ -5,6 +5,7 @@ import app.myspoti.engine.R
 import com.music.spotui.data.entity.ContextPageModel
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.data.api.Response
+import com.music.spotui.ui.components.QueueUndo
 import com.music.spotui.ui.screens.TrackOrder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,46 @@ object CollectionQueue {
                     else app.resources.getQuantityString(if (next) R.plurals.queue_list_next else R.plurals.queue_list_added, count, count)
                 Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    /**
+     * Right swipe in a queue page: [item] leaves "Next from" and enters the queue, first. Shown at
+     * once through [SongPlayer.showQueueOrder]: Spotify reports a move late and in steps, and the
+     * row would appear back under the heading before it landed.
+     */
+    fun promote(item: SongPlayer.QueueItem) {
+        val shown = SongPlayer.engineQueue.value
+        SongPlayer.moveIntoQueue(item, null, after = false)
+        SongPlayer.showQueueOrder(listOf(item) + shown.queued, shown.nextUp.filterNot { it == item })
+        // Spotify has no move from the queue back into the context: the Undo takes the row out of
+        // the queue again, and the engine lists it once more in "Next from", at its own place.
+        QueueUndo.post(Graph.app.getString(R.string.queue_swipe_promoted)) { SongPlayer.removeFromQueue(item) }
+    }
+
+    /** Left swipe in a queue page: [item] out of the queue, with the one Undo that puts it back. */
+    fun remove(item: SongPlayer.QueueItem, before: SongPlayer.QueueItem?) {
+        SongPlayer.removeFromQueue(item)
+        QueueUndo.post(Graph.app.getString(R.string.queue_swipe_removed)) { restore(item, before) }
+    }
+
+    /**
+     * A removed row back where it was: added again, then placed before the queued row it ran ahead
+     * of. Only the queue takes a song back by position — a "Next from" row comes back in the queue,
+     * not in the context it came from, so it is restored from [before] alone when it had one.
+     */
+    private fun restore(item: SongPlayer.QueueItem, before: SongPlayer.QueueItem?) {
+        SongPlayer.queueSongs(listOf(item.song), next = false) { }
+        before?.let { SongPlayer.reorder(item, it, after = false) }
+    }
+
+    /** "Clear queue", once the confirmation is answered: the queued rows go, and the one Undo brings them back in order. */
+    fun clearQueue() {
+        val cleared = SongPlayer.engineQueue.value.queued
+        if (cleared.isEmpty()) return
+        SongPlayer.clearQueue()
+        QueueUndo.post(Graph.app.getString(R.string.queue_swipe_cleared)) {
+            SongPlayer.queueSongs(cleared.map { it.song }, next = false) { }
         }
     }
 

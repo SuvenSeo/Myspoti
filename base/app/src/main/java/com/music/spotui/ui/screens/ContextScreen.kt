@@ -10,6 +10,7 @@ import com.music.spotui.ui.theme.headerTint
 import com.music.spotui.ui.theme.AppMuted
 
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -24,7 +25,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -71,10 +75,14 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -569,6 +577,8 @@ class ContextViewModel(
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 fun ContextScreen(navController: NavController, type: String, id: String) {
+    // The artwork runs to the screen's edges: the bars are cleared while the page is up.
+    com.music.spotui.ui.components.ClearSystemBars()
     val vm: ContextViewModel = viewModel(key = "$type:$id")
     // During composition, so a cached page is there for the very first frame.
     remember(type, id) { vm.load(type, id) }
@@ -626,6 +636,8 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
     var albumMenu by remember { mutableStateOf(false) }
     var addingSongs by remember { mutableStateOf(false) }
     var leaveAsk by remember { mutableStateOf(false) }
+    // Collaborative playlist: everyone who adds to it, opened from the faces on the artwork.
+    var showMembers by remember { mutableStateOf(false) }
     // The profile id comes once per session (and is no Compose state): `name` is set just before it,
     // so reading it here redraws the page when the id is there.
     LaunchedEffect(Unit) { com.music.spotui.data.api.ProfileCache.ensure(context) }
@@ -633,12 +645,8 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
         cache.name
         cache.id?.let { id -> p.ownerUri == "spotify:user:$id" } == true
     }
-    // A11: confirmations (and their Undo) float above the list, not inside a menu that closes.
-    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-
-    // A11: the row goes at once, then the removal is written to Spotify. The snackbar keeps
-    // the mistake reversible: Undo adds the track back and the page is read again.
+    // The row goes at once, then the removal is written to Spotify. The app's one Undo, at the
+    // root, keeps the mistake reversible: it adds the track back and the page is read again.
     fun removeFromThisPlaylist(song: SongsModel) {
         val playlistId = p.uri.substringAfterLast(':')
         vm.dropTrack(song)
@@ -646,19 +654,10 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
             if (!ok) {
                 vm.reload()
                 android.widget.Toast.makeText(context, context.getString(R.string.playlist_change_refused), android.widget.Toast.LENGTH_SHORT).show()
-            } else scope.launch {
-                val chosen = snackbar.showSnackbar(
-                    message = context.getString(R.string.removed_from, p.name),
-                    actionLabel = context.getString(R.string.undo),
-                    withDismissAction = false,
-                    // Long: the write has just gone through, the mistake deserves time to be undone.
-                    duration = androidx.compose.material3.SnackbarDuration.Long,
-                )
-                if (chosen == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                    com.music.spotui.data.api.SpotifySync.addTrackToPlaylist(context, playlistId, song.spotifyTrackId) { back ->
-                        if (back) vm.reload()
-                        else android.widget.Toast.makeText(context, context.getString(R.string.playlist_change_refused), android.widget.Toast.LENGTH_SHORT).show()
-                    }
+            } else com.music.spotui.ui.components.QueueUndo.post(context.getString(R.string.removed_from, p.name)) {
+                com.music.spotui.data.api.SpotifySync.addTrackToPlaylist(context, playlistId, song.spotifyTrackId) { back ->
+                    if (back) vm.reload()
+                    else android.widget.Toast.makeText(context, context.getString(R.string.playlist_change_refused), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -692,6 +691,17 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
         onDeleted = { navController.navigateUp() },
         onProfile = { navController.navigate(com.music.spotui.ui.navigation.profileRoute(it, p.ownerName)) },
     )
+    if (showMembers) MembersSheet(
+        members = vm.members.value, navController = navController,
+        // The owner manages everyone; a guest only has "Leave playlist" on their own row.
+        ownPlaylist = ownPlaylist, me = com.music.spotui.data.api.ProfileCache.id, canLeave = p.canLeave,
+        onChange = { m, collaborator ->
+            vm.changeMember(p, m, collaborator) { ok ->
+                if (!ok) android.widget.Toast.makeText(context, R.string.playlist_change_refused, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        },
+        onLeave = { showMembers = false; leaveAsk = true },
+    ) { showMembers = false }
     if (askRemoveDownloads) androidx.compose.material3.AlertDialog(
         onDismissRequest = { askRemoveDownloads = false },
         containerColor = tone(0xFF282828),
@@ -713,18 +723,17 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
     savedInSong?.let { sel ->
         com.music.spotui.ui.components.SavedInSheet(song = sel, context = context, onDismiss = { savedInSong = null })
     }
+    // The removal entry only exists on a playlist page the user may change: nowhere else is there
+    // a list to take a track out of, and the left swipe below asks the same question.
+    val canRemoveFromPlaylist = p.type == "playlist" && vm.editableContext.value
     menuSong?.let { sel ->
-        val inPlaylist = p.type == "playlist"
-        val canRemove = inPlaylist && vm.editableContext.value
         com.music.spotui.ui.components.SongOptionsSheet(
             song = sel,
             navController = navController,
             context = context,
             onDismiss = { menuSong = null },
-            // The removal entry only exists on a playlist page the user may change: nowhere else
-            // is there a list to take the track out of.
-            onRemoveFromPlaylist = if (canRemove) ({ removeFromThisPlaylist(sel) }) else null,
-            currentPlaylistId = if (inPlaylist) p.uri.substringAfterLast(':') else null,
+            onRemoveFromPlaylist = if (canRemoveFromPlaylist) ({ removeFromThisPlaylist(sel) }) else null,
+            currentPlaylistId = if (p.type == "playlist") p.uri.substringAfterLast(':') else null,
         )
     }
 
@@ -764,6 +773,9 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
     val rows = shown.first
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Where the large title sits in the window, written by its layout: the bar above folds in once
+    // the title has gone under it, whatever its length or the lines under it.
+    val titleTop = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
     val drag = rememberPlaylistDrag(listState)
     drag.rows = rows
     drag.onDrop = { move ->
@@ -793,7 +805,10 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
             if (first > 3 && findNow.isBlank() && !downloadsNow) extrasShown = false
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // The artwork is the page's width and starts at the top of the screen; on a tall window it is
+    // kept short enough that its title is read before anything is scrolled.
+    val artHeight = minOf(maxWidth, maxHeight * 0.62f)
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = { vm.refresh() },
@@ -809,115 +824,147 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
         },
     ) {
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().nestedScroll(revealPull)) {
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(headerTint(tint, 0.25f), PageBackground)))
-                    .statusBarsPadding()
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .padding(12.dp)
-                        .wideClickable { navController.navigateUp() }
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.35f))
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.accessibility_navigate_back), tint = AppText)
-                }
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
-                    if (p.type == "liked" || p.type == "liked-artist") LikedCover(Modifier.fillMaxWidth(0.66f).aspectRatio(1f).shadow(16.dp, RoundedCornerShape(4.dp))) else
-                    GlideImage(
+        item(key = "header") {
+            Column(Modifier.fillMaxWidth()) {
+                // The artwork runs to the screen's edges, up under the status bar, and ends on the
+                // page's own colour: the songs below read as the same surface, not a picture in a box.
+                Box(Modifier.fillMaxWidth().height(artHeight)) {
+                    // What a page with no cover of its own is drawn as, so the bleed is never a strip.
+                    Box(
+                        Modifier.matchParentSize().background(
+                            Brush.verticalGradient(listOf(headerTint(tint, 0.1f), tint, PageBackground)),
+                        ),
+                    )
+                    if (p.type == "liked" || p.type == "liked-artist") LikedCover(
+                        Modifier.matchParentSize(),
+                        shape = androidx.compose.ui.graphics.RectangleShape,
+                        iconFraction = 0.26f,
+                    ) else GlideImage(
                         transition = CrossFade,
                         model = p.coverUri,
                         contentDescription = "",
                         contentScale = ContentScale.Crop,
                         // No cover at all (a new playlist): the app's own image, not an empty square.
                         failure = com.bumptech.glide.integration.compose.placeholder(R.drawable.placeholder),
-                        modifier = Modifier
-                            .fillMaxWidth(0.66f)
-                            .aspectRatio(1f)
-                            .shadow(16.dp, RoundedCornerShape(4.dp))
-                            .clip(RoundedCornerShape(4.dp)),
+                        loading = com.bumptech.glide.integration.compose.placeholder(R.drawable.placeholder),
+                        modifier = Modifier.matchParentSize(),
                     )
-                }
-                Spacer(Modifier.height(20.dp))
-                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    com.music.spotui.ui.components.FitText(p.name, fontSize = 26.sp, minSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2)
-                    if (p.description.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(com.music.spotui.ui.components.rememberLinkedText(p.description, com.music.spotui.ui.theme.AppAccent), color = AppText.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    // Dark over the status bar so its glyphs read, clear across the middle of the art,
+                    // then the page colour at full strength at the foot: no line where the art stops.
+                    Box(
+                        Modifier.matchParentSize().background(
+                            Brush.verticalGradient(
+                                0.00f to Color.Black.copy(alpha = 0.40f),
+                                0.20f to Color.Transparent,
+                                0.52f to PageBackground.copy(alpha = 0.30f),
+                                0.80f to PageBackground.copy(alpha = 0.82f),
+                                1.00f to PageBackground,
+                            ),
+                        ),
+                    )
+                    // Back, sort and the menu float on the art, each on its own disc: a bright cover
+                    // swallows a bare glyph.
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(4.dp).wideClickable { navController.navigateUp() }.artworkDisc(),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.accessibility_navigate_back), tint = AppText)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        // Sorting stays in reach here (the search field is folded away under the songs).
+                        if (findable && all.isNotEmpty()) Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(4.dp).artworkDisc(),
+                        ) {
+                            TrackSortButton(sort) { sort = it; TrackOrder.save(ctx, p.uri, it) }
+                        }
+                        if (p.type == "playlist" || p.type == "album" || p.type == "liked" || p.type == "liked-artist") Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(4.dp).pressable(0.9f) { if (p.type == "playlist") playlistMenu = true else albumMenu = true }.artworkDisc(),
+                        ) {
+                            Icon(Icons.Default.MoreVert, stringResource(R.string.content_description_context_menu), tint = AppText, modifier = Modifier.size(24.dp))
+                        }
                     }
-                    val crew = vm.members.value
-                    if (crew.size > 1) {
-                        // Collaborative: everyone who adds to it, as the official app shows them.
-                        Spacer(Modifier.height(10.dp))
-                        var showMembers by remember { mutableStateOf(false) }
-                        if (showMembers) MembersSheet(
-                            members = crew, navController = navController,
-                            // The owner manages everyone; a guest only has "Leave playlist" on their own row.
-                            ownPlaylist = ownPlaylist, me = com.music.spotui.data.api.ProfileCache.id, canLeave = p.canLeave,
-                            onChange = { m, collaborator ->
-                                vm.changeMember(p, m, collaborator) { ok ->
-                                    if (!ok) android.widget.Toast.makeText(context, R.string.playlist_change_refused, android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            onLeave = { showMembers = false; leaveAsk = true },
-                        ) { showMembers = false }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pressable(0.96f) { showMembers = true }) {
-                            Box(Modifier.width((24 + 16 * (crew.size.coerceAtMost(4) - 1)).dp).height(24.dp)) {
-                                crew.take(4).forEachIndexed { n, m ->
-                                    Box(Modifier.padding(start = (16 * n).dp).size(24.dp).clip(CircleShape).background(tone(0xFF121212)).padding(1.dp)) {
-                                        com.music.spotui.ui.components.ProfileAvatar(m.imageUrl, m.name, 22.dp)
+                    // Title, owner and meta line on the foot of the artwork, where the scrim has already
+                    // turned to the page colour. A long title takes two lines and is cut short before it
+                    // reaches the controls above it; so is a long artist + count + duration line.
+                    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
+                        com.music.spotui.ui.components.FitText(
+                            p.name, fontSize = 30.sp, minSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2,
+                            modifier = Modifier.onGloballyPositioned { titleTop.floatValue = it.positionInRoot().y },
+                        )
+                        val crew = vm.members.value
+                        if (crew.size > 1) {
+                            // Collaborative: everyone who adds to it, as the official app shows them.
+                            Spacer(Modifier.height(10.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pressable(0.96f) { showMembers = true }) {
+                                Box(Modifier.width((24 + 16 * (crew.size.coerceAtMost(4) - 1)).dp).height(24.dp)) {
+                                    crew.take(4).forEachIndexed { n, m ->
+                                        Box(Modifier.padding(start = (16 * n).dp).size(24.dp).clip(CircleShape).background(tone(0xFF121212)).padding(1.dp)) {
+                                            com.music.spotui.ui.components.ProfileAvatar(m.imageUrl, m.name, 22.dp)
+                                        }
                                     }
                                 }
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (crew.size <= 2) crew.joinToString(", ") { it.name }
-                                else stringResource(R.string.playlist_members_more, crew.first().name, crew.size - 1),
-                                color = AppText, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    } else if (p.ownerName.isNotBlank()) {
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.pressable(0.96f) {
-                                if (p.ownerUri.startsWith("spotify:artist:")) {
-                                    navController.navigate(artistRoute(p.ownerName.substringBefore(",").trim(), p.ownerUri.substringAfterLast(":")))
-                                } else if (p.ownerUri.startsWith("spotify:user:")) {
-                                    navController.navigate(com.music.spotui.ui.navigation.profileRoute(p.ownerUri.substringAfterLast(":"), p.ownerName))
-                                }
-                            },
-                        ) {
-                            if (p.ownerAvatar.isNotBlank()) {
-                                GlideImage(
-                                    transition = CrossFade,
-                                    model = p.ownerAvatar,
-                                    contentDescription = "",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(24.dp).clip(CircleShape),
-                                )
                                 Spacer(Modifier.width(8.dp))
+                                Text(
+                                    if (crew.size <= 2) crew.joinToString(", ") { it.name }
+                                    else stringResource(R.string.playlist_members_more, crew.first().name, crew.size - 1),
+                                    color = AppText, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
                             }
-                            Text(p.ownerName, color = AppText, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else if (p.ownerName.isNotBlank()) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.pressable(0.96f) {
+                                    if (p.ownerUri.startsWith("spotify:artist:")) {
+                                        navController.navigate(artistRoute(p.ownerName.substringBefore(",").trim(), p.ownerUri.substringAfterLast(":")))
+                                    } else if (p.ownerUri.startsWith("spotify:user:")) {
+                                        navController.navigate(com.music.spotui.ui.navigation.profileRoute(p.ownerUri.substringAfterLast(":"), p.ownerName))
+                                    }
+                                },
+                            ) {
+                                if (p.ownerAvatar.isNotBlank()) {
+                                    GlideImage(
+                                        transition = CrossFade,
+                                        model = p.ownerAvatar,
+                                        contentDescription = "",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(24.dp).clip(CircleShape),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text(p.ownerName, color = AppText, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
-                    }
-                    if (p.metaLine.isNotBlank() || p.explicit) {
-                        Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (p.explicit && p.type == "album") {
-                                ExplicitBadge()
-                                Spacer(Modifier.width(6.dp))
+                        if (p.metaLine.isNotBlank() || p.explicit) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (p.explicit && p.type == "album") {
+                                    ExplicitBadge()
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(
+                                    p.metaLine, color = AppText.copy(alpha = 0.7f), fontSize = 13.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                                )
                             }
-                            Text(p.metaLine, color = AppText.copy(alpha = 0.7f), fontSize = 13.sp)
                         }
                     }
                 }
-                // Action row: save, shuffle, big green play.
+                // Under the artwork, on the page's own colour: the description and the controls.
+                if (p.description.isNotBlank()) {
+                    Text(
+                        com.music.spotui.ui.components.rememberLinkedText(p.description, com.music.spotui.ui.theme.AppAccent),
+                        color = AppText.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
+                    )
+                }
+                // Action row: save, download, shuffle, big green play.
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -962,16 +1009,6 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
                                 android.widget.Toast.makeText(context, context.getString(R.string.download_notification_downloading), android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
-                    }
-                    if (p.type == "playlist" || p.type == "album" || p.type == "liked" || p.type == "liked-artist") {
-                        Spacer(Modifier.width(16.dp))
-                        Icon(Icons.Default.MoreVert, stringResource(R.string.content_description_context_menu), tint = AppText.copy(alpha = 0.8f),
-                            modifier = Modifier.size(26.dp).pressable(0.9f) { if (p.type == "playlist") playlistMenu = true else albumMenu = true })
-                    }
-                    // Sorting stays in reach in the header (the search field above the songs is folded).
-                    if (findable && all.isNotEmpty()) {
-                        Spacer(Modifier.width(16.dp))
-                        TrackSortButton(sort) { sort = it; TrackOrder.save(ctx, p.uri, it) }
                     }
                     // "Move": a handle on each song, to put them in another order (again: done).
                     if (canMove) {
@@ -1104,7 +1141,18 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
         // While a song is moved: the rows in the order under the finger.
         val (listed, keys) = drag.order?.takeIf { reordering }?.let { o -> o to o.map(PlaylistReorder::key) } ?: shown
         itemsIndexed(listed, key = { i, _ -> keys[i] }) { _, song ->
-            com.music.spotui.ui.components.SwipeToQueue(song, if (reordering) movableRow(drag, song, tone(0xFF2A2A2A)) else animatedRow()) { TrackRow(
+            com.music.spotui.ui.components.SwipeToQueue(
+                song,
+                if (reordering) movableRow(drag, song, tone(0xFF2A2A2A)) else animatedRow(),
+                // Left takes the song out of a playlist the user owns; nowhere else is there a list
+                // to take it out of, so there the row does not travel left at all.
+                end = if (canRemoveFromPlaylist) com.music.spotui.ui.components.SwipeAction(
+                    stringResource(R.string.queue_swipe_remove),
+                    Icons.Default.Delete,
+                ) { removeFromThisPlaylist(song) } else null,
+                // While a row is carried, the drag owns the finger.
+                enabled = !reordering,
+            ) { TrackRow(
                 song = song,
                 showCover = p.type != "album",
                 isCurrent = song.id == currentSongId,
@@ -1137,37 +1185,37 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
     }
     }
     com.music.spotui.ui.components.FastScrollbar(listState, Modifier.align(Alignment.CenterEnd))
-    // As in the official app: once the header has mostly scrolled away, a bar in the page's colour
-    // fades in at the top with the back arrow and the name; the list no longer runs bare under the
-    // status bar. Its opacity follows the scroll in the draw phase (no recomposition per frame).
-    val barAlpha = remember(listState) {
-        androidx.compose.runtime.derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) 1f else {
-                val h = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.size?.toFloat() ?: return@derivedStateOf 0f
-                ((listState.firstVisibleItemScrollOffset - h * 0.6f) / (h * 0.2f)).coerceIn(0f, 1f)
-            }
-        }
-    }
-    val barShown by remember(listState) { androidx.compose.runtime.derivedStateOf { barAlpha.value > 0f } }
-    if (barShown) Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer { alpha = barAlpha.value }
-            .background(headerTint(tint, 0.45f))
-            .statusBarsPadding()
-            .height(56.dp),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 8.dp).wideClickable(horizontal = 8.dp, vertical = 8.dp) { navController.navigateUp() }.size(40.dp),
-        ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.accessibility_navigate_back), tint = AppText)
-        }
-        // Centred, as on the artist page.
-        Text(p.name, color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f).padding(end = 56.dp).titleMarquee(iterations = 3))
-    }
+    // As in the official app: once the large title has gone under the top of the page, a bar with a
+    // small copy of the cover takes over. Read from where the title actually is rather than from a
+    // guessed header height, so a two-line title or a description never makes it appear late; the
+    // fade happens while drawing, so a scroll frame never recomposes the page.
+    val collapse = rememberArtworkCollapse(titleTop)
+    val barShown by remember(collapse) { androidx.compose.runtime.derivedStateOf { collapse() > 0f } }
+    if (barShown) CollapsedHeaderBar(
+        title = p.name,
+        tint = tint,
+        collapse = collapse,
+        onBack = { navController.navigateUp() },
+        cover = {
+            if (p.type == "liked" || p.type == "liked-artist") LikedCover(Modifier.size(34.dp), iconFraction = 0.5f)
+            else GlideImage(
+                transition = CrossFade,
+                model = p.coverUri,
+                contentDescription = "",
+                contentScale = ContentScale.Crop,
+                failure = com.bumptech.glide.integration.compose.placeholder(R.drawable.placeholder),
+                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(4.dp)),
+            )
+        },
+        actions = {
+            if (findable && all.isNotEmpty()) TrackSortButton(sort) { sort = it; TrackOrder.save(ctx, p.uri, it) }
+            if (p.type == "playlist" || p.type == "album" || p.type == "liked" || p.type == "liked-artist") Icon(
+                Icons.Default.MoreVert, stringResource(R.string.content_description_context_menu), tint = AppText.copy(alpha = 0.8f),
+                modifier = Modifier.padding(start = 12.dp, end = 8.dp).size(26.dp)
+                    .pressable(0.9f) { if (p.type == "playlist") playlistMenu = true else albumMenu = true },
+            )
+        },
+    )
     // Opened from a collaborative-playlist invitation (…?pt=): the playlist is joined from here.
     val invite by com.music.spotui.data.api.InviteLinks.pending.collectAsState()
     var joining by remember { mutableStateOf(false) }
@@ -1200,17 +1248,6 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
             },
         ) { Text(stringResource(R.string.playlist_invite_join), fontWeight = FontWeight.Bold) }
     }
-    androidx.compose.material3.SnackbarHost(
-        hostState = snackbar,
-        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = com.music.spotui.ui.components.bottomBarsSpace()),
-    ) { data ->
-        androidx.compose.material3.Snackbar(
-            snackbarData = data,
-            containerColor = tone(0xFF282828),
-            contentColor = AppText,
-            actionContentColor = SpotifyGreen,
-        )
-    }
     }
 }
 
@@ -1218,6 +1255,71 @@ private val UnfoldIn = androidx.compose.animation.expandVertically(androidx.comp
     androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60))
 private val FoldOut = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220)) +
     androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+
+/** Height of the bar an album, playlist or artist page folds into. */
+internal val CollapsedBarHeight = 56.dp
+
+/**
+ * How far a page's bar has folded in: 0 while the large title is still below it, 1 once the title
+ * has gone under it. [titleTop] is that title's top in window coordinates, written by its layout,
+ * so a longer title or a description under it moves the moment instead of a guessed height.
+ */
+@Composable
+internal fun rememberArtworkCollapse(titleTop: androidx.compose.runtime.FloatState, fade: Dp = 30.dp): () -> Float {
+    val foot = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + CollapsedBarHeight
+    val footPx = with(LocalDensity.current) { foot.toPx() }
+    val fadePx = with(LocalDensity.current) { fade.toPx() }
+    return remember(titleTop, footPx, fadePx) {
+        {
+            val top = titleTop.floatValue
+            if (top.isNaN()) 0f else ((footPx - top) / fadePx).coerceIn(0f, 1f)
+        }
+    }
+}
+
+/** A round, translucent disc the artwork's controls sit on: a bright cover swallows a bare glyph. */
+private fun Modifier.artworkDisc(): Modifier =
+    size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.38f))
+
+/**
+ * The bar a page folds into once its large title has gone under it: the way back, a small copy of
+ * the cover and the page's name, with the controls that sat on the artwork still in reach.
+ * [collapse] (0..1) is read while drawing, so scrolling fades the bar in without recomposing.
+ */
+@Composable
+internal fun CollapsedHeaderBar(
+    title: String,
+    tint: Color,
+    collapse: () -> Float,
+    onBack: () -> Unit,
+    cover: @Composable () -> Unit,
+    actions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = collapse() }
+            // The page's own colour, darkened with the cover's: what scrolls under it is never seen.
+            .background(headerTint(tint, 0.6f))
+            .statusBarsPadding()
+            .height(CollapsedBarHeight)
+            .padding(start = 4.dp, end = 4.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.wideClickable(horizontal = 8.dp, vertical = 8.dp, onClick = onBack).size(40.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.accessibility_navigate_back), tint = AppText)
+        }
+        cover()
+        Text(
+            title, color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 12.dp, end = 8.dp).titleMarquee(iterations = 3),
+        )
+        actions?.invoke(this)
+    }
+}
 
 /**
  * The pull that unfolds a page's folded parts (search, Blend line). It sits between the list and
@@ -1480,14 +1582,19 @@ private fun TrackRow(
 
 /** The Liked Songs artwork: purple-to-blue gradient with a white heart. */
 @Composable
-private fun LikedCover(modifier: Modifier) {
+private fun LikedCover(
+    modifier: Modifier,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(4.dp),
+    /** The heart's share of the tile: smaller when the artwork is the whole width of the page. */
+    iconFraction: Float = 0.4f,
+) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(shape)
             .background(Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5), Color(0xFFC4EFD9)))),
     ) {
-        Icon(Icons.Default.Favorite, contentDescription = null, tint = AppText, modifier = Modifier.fillMaxWidth(0.4f).aspectRatio(1f))
+        Icon(Icons.Default.Favorite, contentDescription = null, tint = AppText, modifier = Modifier.fillMaxWidth(iconFraction).aspectRatio(1f))
     }
 }
 
