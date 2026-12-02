@@ -290,8 +290,9 @@ def play_control(candidates: list, width: int, height: int) -> dict | None:
 
     def score(b):
         x0, y0, x1, y1 = b["box"]
+        # A play button sits on the centre line: that matters more than a bigger glyph elsewhere.
         centred = abs((x0 + x1) // 2 - width // 2) < width // 6
-        return (b["area"], centred)
+        return (centred, b["area"])
 
     best = max(controls, key=score)
     x0, y0, x1, y1 = best["box"]
