@@ -10,6 +10,7 @@
  */
 package com.music.spotui.ui.immersive.player
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -47,6 +48,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,11 +63,14 @@ import com.music.spotui.di.Haptics
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.titleMarquee
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
+import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.PlayerSheet
 import com.music.spotui.ui.navigation.miniPlayerAnchor
 import com.music.spotui.ui.viewmodel.PlayerViewModel
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val GLYPH_SLOT = 40.dp
 private val GLYPH_SIZE = 32.dp
@@ -75,10 +80,14 @@ private val MINI_HEIGHT = 56.dp
 /** How far the capsule is swiped along to change track. */
 private val TRACK_SWIPE_THRESHOLD = 72.dp
 
+/** How far the capsule travels as it arrives and as it leaves: enough to read as a rise, not a hop. */
+private val MINI_RISE = 16.dp
+
 /**
  * The floating capsule over the pages: cover, title and artist, play/pause and next. A tap (or a
- * pull up) opens the player ([PlayerSheet.show]); a swipe along it changes track. Nothing is drawn
- * while nothing is playing. Give it the horizontal margin and the room above the tab bar through
+ * pull up) opens the player ([PlayerSheet.show]); a swipe along it changes track. It fades and
+ * rises in over the tab bar when a song starts, and fades and sinks when playback stops, taking
+ * its room with it. Give it the horizontal margin and the room above the tab bar through
  * [modifier]; it fills the width it is given.
  */
 @OptIn(ExperimentalGlideComposeApi::class)
@@ -89,7 +98,6 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
     val blend = com.music.spotui.ui.components.rememberSongBlend()
     val outgoing = blend?.takeIf { it.outgoingWords }?.song
     val title = outgoing?.title ?: vm.currentSongTitle.value
-    if (title.isBlank()) return
     val singer = outgoing?.artist ?: vm.currentSongSinger.value
     val cover = vm.currentSongCoverUri.value
     val playing = vm.currentSongPlayingState.value
@@ -98,91 +106,103 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(MINI_HEIGHT / 2)
     val capsuleSource = remember { MutableInteractionSource() }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(MINI_HEIGHT)
-            // Where the full player rises from and sinks back to; cleared with this capsule.
-            .miniPlayerAnchor()
-            .miniPlayerGestures()
-            .immersiveGlassSurface(shape, interactionSource = capsuleSource)
-            .clip(shape)
-            .clickable(interactionSource = capsuleSource, indication = null) { PlayerSheet.show() }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    // Arrives and leaves the way the Classic mini player does: a fade behind a short rise,
+    // with the room it takes above the tab bar opening and closing with it, so the bar slides
+    // instead of jumping when a song starts or stops. Gone, it is not composed at all and the
+    // bar sits back at the screen's edge (the chrome lays out only what it is given).
+    val reduceMotion = rememberReduceMotion()
+    val rise = with(LocalDensity.current) { MINI_RISE.roundToPx() }
+    AnimatedVisibility(
+        visible = title.isNotBlank(),
+        enter = ImmersiveMotion.miniPlayerEnter(reduceMotion, rise),
+        exit = ImmersiveMotion.miniPlayerExit(reduceMotion, rise),
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(ART_CORNER)).background(Color.Black.copy(alpha = 0.18f))) {
-            GlideImage(
-                model = cover.takeIf { it.isNotBlank() },
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                transition = CrossFade,
-                loading = placeholder(R.drawable.placeholder),
-                failure = placeholder(R.drawable.placeholder),
-                modifier = Modifier.size(40.dp),
-            )
-            // The outgoing cover dissolving into this one.
-            com.music.spotui.ui.components.SongBlendCover(blend, Modifier.size(40.dp))
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f).graphicsLayer { alpha = blend?.wordsAlpha() ?: 1f }) {
-            Text(
-                text = if (adPlaying) stringResource(R.string.immersive_player_ad) else title,
-                // Title and artist set close, as the official mini player: the default line heights left a gap.
-                style = Immersive.BodyStrong.copy(fontSize = 15.sp, lineHeight = 19.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                // Once per song then rests: the mini player is always on screen.
-                modifier = Modifier.titleMarquee(iterations = 1),
-            )
-            if (!adPlaying) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(MINI_HEIGHT)
+                // Where the full player rises from and sinks back to; cleared with this capsule.
+                .miniPlayerAnchor()
+                .miniPlayerGestures()
+                .immersiveGlassSurface(shape, interactionSource = capsuleSource)
+                .clip(shape)
+                .clickable(interactionSource = capsuleSource, indication = null) { PlayerSheet.show() }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(ART_CORNER)).background(Color.Black.copy(alpha = 0.18f))) {
+                GlideImage(
+                    model = cover.takeIf { it.isNotBlank() },
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    transition = CrossFade,
+                    loading = placeholder(R.drawable.placeholder),
+                    failure = placeholder(R.drawable.placeholder),
+                    modifier = Modifier.size(40.dp),
+                )
+                // The outgoing cover dissolving into this one.
+                com.music.spotui.ui.components.SongBlendCover(blend, Modifier.size(40.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f).graphicsLayer { alpha = blend?.wordsAlpha() ?: 1f }) {
                 Text(
-                    text = singer, style = Immersive.Subhead.copy(lineHeight = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    text = if (adPlaying) stringResource(R.string.immersive_player_ad) else title,
+                    // Title and artist set close, as the official mini player: the default line heights left a gap.
+                    style = Immersive.BodyStrong.copy(fontSize = 15.sp, lineHeight = 19.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    // Once per song then rests: the mini player is always on screen.
                     modifier = Modifier.titleMarquee(iterations = 1),
                 )
-            }
-        }
-        // The spinner and the button hand over in a short fade, not in one frame.
-        com.music.spotui.ui.components.LoadedFade(buffering) { loading ->
-        if (loading) {
-            Box(Modifier.size(GLYPH_SLOT), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Immersive.Text, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
-            }
-        } else {
-            Box(
-                Modifier.size(GLYPH_SLOT).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                    Haptics.click()
-                    // The same optimistic update as the Classic mini player: the glyph flips at once.
-                    if (playing) SongPlayer.pause() else SongPlayer.play()
-                    vm.updateSongState(cover, vm.currentSongTitle.value, vm.currentSongSinger.value, !playing, vm.currentSongId.value, vm.currentSongIndex.value, vm.currentSongAlbum.value)
-                },
-                contentAlignment = Alignment.Center,
-            ) {
-                // Play and pause swap as in the full player.
-                com.music.spotui.ui.components.GlyphSwap(playing) { on ->
-                    Icon(
-                        imageVector = if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(if (on) R.string.immersive_player_pause else R.string.immersive_player_play),
-                        tint = Immersive.Text,
-                        modifier = Modifier.size(GLYPH_SIZE),
+                if (!adPlaying) {
+                    Text(
+                        text = singer, style = Immersive.Subhead.copy(lineHeight = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.titleMarquee(iterations = 1),
                     )
                 }
             }
-        }
-        }
-        Box(
-            Modifier.size(GLYPH_SLOT).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                Haptics.click()
-                SongPlayer.swipeNext()
-            },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.SkipNext,
-                contentDescription = stringResource(R.string.immersive_player_next),
-                tint = Immersive.Text,
-                modifier = Modifier.size(GLYPH_SIZE),
-            )
+            // The spinner and the button hand over in a short fade, not in one frame.
+            com.music.spotui.ui.components.LoadedFade(buffering) { loading ->
+            if (loading) {
+                Box(Modifier.size(GLYPH_SLOT), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Immersive.Text, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                }
+            } else {
+                Box(
+                    Modifier.size(GLYPH_SLOT).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        Haptics.click()
+                        // The same optimistic update as the Classic mini player: the glyph flips at once.
+                        if (playing) SongPlayer.pause() else SongPlayer.play()
+                        vm.updateSongState(cover, vm.currentSongTitle.value, vm.currentSongSinger.value, !playing, vm.currentSongId.value, vm.currentSongIndex.value, vm.currentSongAlbum.value)
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // Play and pause swap as in the full player.
+                    com.music.spotui.ui.components.GlyphSwap(playing) { on ->
+                        Icon(
+                            imageVector = if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(if (on) R.string.immersive_player_pause else R.string.immersive_player_play),
+                            tint = Immersive.Text,
+                            modifier = Modifier.size(GLYPH_SIZE),
+                        )
+                    }
+                }
+            }
+            }
+            Box(
+                Modifier.size(GLYPH_SLOT).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    Haptics.click()
+                    SongPlayer.swipeNext()
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = stringResource(R.string.immersive_player_next),
+                    tint = Immersive.Text,
+                    modifier = Modifier.size(GLYPH_SIZE),
+                )
+            }
         }
     }
 }

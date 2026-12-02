@@ -3,14 +3,21 @@ package com.music.spotui.ui.immersive.motion
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavBackStackEntry
@@ -74,12 +81,40 @@ object ImmersiveMotion {
     private const val PAGE_MS = 380
 
     /**
-     * Enter/exit specs for `NavHost` in the Immersive look. Switching between the three tabs is
-     * a short fade, as in Classic (tabs are siblings, not a stack); with "reduce motion" every
-     * page change is that short fade. Pass them as `enterTransition`, `exitTransition`,
-     * `popEnterTransition`, `popExitTransition`.
+     * The mini player's arrival over the tab bar and its departure: one beat for both, and for
+     * the room it takes up, so the two never drift apart.
      */
+    private const val MINI_PLAYER_MS = 250
+
+    /** The one curve and length of the arrival and the departure: fade, travel and room agree. */
+    private fun <T> miniPlayerSpec(): androidx.compose.animation.core.FiniteAnimationSpec<T> =
+        tween(MINI_PLAYER_MS, easing = FastOutSlowInEasing)
+
     /**
+     * The mini player arriving over the tab bar, and leaving it: a fade behind a rise (or sink)
+     * of [risePx], with the height it occupies opening or closing on the same beat — the bar
+     * underneath then glides instead of jumping the moment a song starts or stops. A cut under
+     * "reduce motion".
+     */
+    fun miniPlayerEnter(reduce: Boolean, risePx: Int): EnterTransition =
+        if (reduce) EnterTransition.None
+        else fadeIn(miniPlayerSpec()) +
+            slideInVertically(miniPlayerSpec()) { risePx } +
+            expandVertically(miniPlayerSpec(), expandFrom = Alignment.Bottom)
+
+    fun miniPlayerExit(reduce: Boolean, risePx: Int): ExitTransition =
+        if (reduce) ExitTransition.None
+        else fadeOut(miniPlayerSpec()) +
+            slideOutVertically(miniPlayerSpec()) { risePx } +
+            shrinkVertically(miniPlayerSpec(), shrinkTowards = Alignment.Bottom)
+
+    /**
+     * Enter/exit specs for `NavHost` in the Immersive look. Switching between the three tabs is
+     * a short fade, as in Classic (tabs are siblings, not a stack): the tab arriving fades in
+     * over the one leaving, which fades out on the same beat instead of vanishing between two
+     * frames. With "reduce motion" a page change is a cut. Pass them as `enterTransition`,
+     * `exitTransition`, `popEnterTransition`, `popExitTransition`.
+     *
      * Page transitions: the slides here, the fades run by the page itself ([PageFade], see
      * MyNavHost's `page`), so the Liquid Glass sampling a page fades with it frame by frame
      * instead of jumping once the transition is over.
@@ -98,9 +133,16 @@ object ImmersiveMotion {
         }
 
         fun exit(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-            val still = reduce || isTabSwitch()
-            PageFade.exitMs = if (still) FADE_MS else PAGE_MS
-            if (still) ExitTransition.None else slideOutHorizontally(tween(PAGE_MS)) { -it / 3 }
+            val tab = isTabSwitch()
+            PageFade.exitMs = if (reduce || tab) FADE_MS else PAGE_MS
+            when {
+                // "Remove animations": the page is gone in the same frame, as before.
+                reduce -> ExitTransition.None
+                // Tabs cross-fade: the outgoing one leaves over the same beat the incoming one
+                // arrives on, instead of vanishing between two frames (#172, the other half).
+                tab -> fadeOut(tween(FADE_MS))
+                else -> slideOutHorizontally(tween(PAGE_MS)) { -it / 3 }
+            }
         }
 
         fun popEnter(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
@@ -111,9 +153,13 @@ object ImmersiveMotion {
         }
 
         fun popExit(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-            val still = reduce || isTabSwitch()
-            PageFade.exitMs = if (still) FADE_MS else PAGE_MS / 2
-            if (still) ExitTransition.None else slideOutHorizontally(tween(PAGE_MS)) { it }
+            val tab = isTabSwitch()
+            PageFade.exitMs = if (reduce || tab) FADE_MS else PAGE_MS / 2
+            when {
+                reduce -> ExitTransition.None
+                tab -> fadeOut(tween(FADE_MS))
+                else -> slideOutHorizontally(tween(PAGE_MS)) { it }
+            }
         }
     }
 
