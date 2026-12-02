@@ -105,6 +105,8 @@ import com.music.spotui.ui.immersive.components.SectionHeader
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.immersiveLibrarySkeleton
 import com.music.spotui.ui.immersive.components.immersiveThumbnailBorder
+import com.music.spotui.ui.immersive.motion.ImmersiveCoverFlight
+import com.music.spotui.ui.immersive.motion.immersiveCoverFlight
 import com.music.spotui.ui.immersive.shell.ImmersiveBarAction
 import com.music.spotui.ui.immersive.shell.ImmersiveLargeTitle
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
@@ -474,6 +476,15 @@ internal fun Modifier.immersiveBleed(inset: Dp): Modifier = layout { measurable,
     layout(constraints.maxWidth, placeable.height) { placeable.place(-px, 0) }
 }
 
+/**
+ * The key of this row's artwork: the album or playlist it opens, and nothing for the app's own
+ * entries (downloads, local files, radio), a folder, or a show — none of those pages has a cover
+ * of its own to fly into.
+ */
+private fun LibraryEntry.coverKey(): String? =
+    uri.takeIf { it.startsWith("spotify:album:") || it.startsWith("spotify:playlist:") }
+        ?.let(ImmersiveCoverFlight::key)
+
 /** Albums, playlists and folders start loading under the finger. */
 private fun prefetchLibraryEntry(entry: LibraryEntry) = when {
     entry.isFolder || entry.spotifyId.startsWith(LOCAL_PLAYLIST_PREFIX) || entry.spotifyId.startsWith(Api.HomeCache.SHOW_PREFIX) -> Unit
@@ -485,6 +496,9 @@ private fun prefetchLibraryEntry(entry: LibraryEntry) = when {
 }
 
 private fun openLibraryEntry(entry: LibraryEntry, navController: NavController) {
+    // The cover rides into the page it opens (see ImmersiveCoverFlight); the entries that open
+    // something other than a collection page carry nothing.
+    entry.coverKey()?.let(ImmersiveCoverFlight::launch)
     if (entry.isFolder) navController.navigate(folderRoute(entry.folderUri, entry.name))
     else if (entry.spotifyId.startsWith(LOCAL_PLAYLIST_PREFIX)) navController.navigate(localPlaylistRoute(entry.spotifyId.removePrefix(LOCAL_PLAYLIST_PREFIX)))
     else if (entry.spotifyId.startsWith(Api.HomeCache.SHOW_PREFIX)) navController.navigate(showRoute(entry.spotifyId.removePrefix(Api.HomeCache.SHOW_PREFIX), entry.name))
@@ -643,14 +657,22 @@ internal fun LibraryList(
             if (artists.isNotEmpty()) {
                 item(key = "library:artists-header") { SectionHeader(stringResource(R.string.song_dna_search_chip_followed_artists)) }
                 itemsIndexed(artists, key = { _, a -> "artist:${a.id.ifBlank { a.name }}" }) { _, artist ->
+                    // The artist's photo, the one a tapped circle grows into (ImmersiveCoverFlight).
+                    val cover = ImmersiveCoverFlight.key("spotify:artist:${artist.id}")
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .immersiveClickable(onClick = { navController.navigate(artistRoute(artist.name, artist.id)) }, pressedScale = 0.98f)
+                            .immersiveClickable(
+                                onClick = {
+                                    ImmersiveCoverFlight.launch(cover)
+                                    navController.navigate(artistRoute(artist.name, artist.id))
+                                },
+                                pressedScale = 0.98f,
+                            )
                             .padding(horizontal = Immersive.Gutter, vertical = 4.dp),
                     ) {
-                        ImmersiveCover(artist.coverUri, Modifier.size(52.dp), CircleShape)
+                        ImmersiveCover(artist.coverUri, Modifier.size(52.dp).immersiveCoverFlight(cover), CircleShape)
                         Column(Modifier.padding(start = 14.dp)) {
                             Text(
                                 text = artist.name,
@@ -691,7 +713,8 @@ private fun LibraryEntryRow(entry: LibraryEntry, onMenu: () -> Unit, modifier: M
         val shape = Immersive.CoverSmall
         LibraryEntryCover(
             entry,
-            Modifier.size(52.dp).clip(shape).background(Immersive.Raised).immersiveThumbnailBorder(shape),
+            Modifier.size(52.dp).clip(shape).background(Immersive.Raised).immersiveThumbnailBorder(shape)
+                .immersiveCoverFlight(entry.coverKey()),
         )
         Column(modifier = Modifier.padding(start = 14.dp).weight(1f)) {
             Text(
@@ -857,7 +880,8 @@ private fun LibraryGrid(
             ) {
                 LibraryEntryCover(
                     entry,
-                    Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(Immersive.Raised).immersiveThumbnailBorder(shape),
+                    Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(Immersive.Raised).immersiveThumbnailBorder(shape)
+                        .immersiveCoverFlight(entry.coverKey()),
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -876,11 +900,21 @@ private fun LibraryGrid(
                 Box(Modifier.immersiveBleed(Immersive.Gutter)) { SectionHeader(stringResource(R.string.song_dna_search_chip_followed_artists)) }
             }
             itemsIndexed(artists, key = { _, a -> "artist:${a.id.ifBlank { a.name }}" }) { _, artist ->
+                val cover = ImmersiveCoverFlight.key("spotify:artist:${artist.id}")
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.immersiveClickable(onClick = { navController.navigate(artistRoute(artist.name, artist.id)) }),
+                    modifier = Modifier.immersiveClickable(
+                        onClick = {
+                            ImmersiveCoverFlight.launch(cover)
+                            navController.navigate(artistRoute(artist.name, artist.id))
+                        },
+                    ),
                 ) {
-                    ImmersiveCover(artist.coverUri, Modifier.fillMaxWidth().aspectRatio(1f), CircleShape)
+                    ImmersiveCover(
+                        artist.coverUri,
+                        Modifier.fillMaxWidth().aspectRatio(1f).immersiveCoverFlight(cover),
+                        CircleShape,
+                    )
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = artist.name,

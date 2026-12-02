@@ -108,6 +108,8 @@ internal fun ArtistBackdrop(
     artHeight: Dp,
     listState: LazyListState,
     modifier: Modifier = Modifier,
+    /** On the photo itself, so a tapped artist's circle grows into this page's header. */
+    photoModifier: Modifier = Modifier,
 ) {
     val model = spotifyImageUrl(imageUrl)
     val artHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { artHeight.toPx() }
@@ -132,7 +134,7 @@ internal fun ArtistBackdrop(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     transition = CrossFade,
-                    modifier = Modifier.matchParentSize(),
+                    modifier = Modifier.matchParentSize().then(photoModifier),
                 )
                 if (softenFoot) {
                     GlideImage(
