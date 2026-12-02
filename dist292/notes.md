@@ -20,3 +20,9 @@ Installs over 2.9.1: same signing key, same app id (`app.myspoti.stable`), your 
 ## Installing
 
 `Myspoti-2.9.2-<arch>.apk` for your phone (ARMv8 for a Galaxy S21 FE, the universal one if unsure), or update in-app. `Myspoti-2.9.2-source.zip` is the complete corresponding source (GPL-3.0).
+
+```
+23dda1fe1339547405ff4c12dab49d21b317122ae0cd0528c66852efa2d7cd9b  Myspoti-2.9.2-ARMv8.apk
+1735ae3451bb2e97e14938cf34d970de67829647833d3fc7e74593e66b6266e8  Myspoti-2.9.2-ARMv7.apk
+3d0d999a4078f74003efcca775f8a9e08c5f694592d9ba231be983d34e54cad9  Myspoti-2.9.2-universal.apk
+```
