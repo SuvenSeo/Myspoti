@@ -2,6 +2,13 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 2.9.5
+
+- 🖼️ **The Full bleed sleeve is real full bleed again**: it fills the top of the page under both bars, its foot dissolving into the wash of its own colours, with the sheet's handle on it. The words, a thin scrubber with its two times, bare transport glyphs, the volume line and three round glass buttons sit under it — the Apple Music player, as the references show it.
+- 👆 **The transport answers the finger** in both looks: each glyph shrinks under it and springs back.
+- ↔️ **The queue swipes both ways**: swipe left on a row in Next up (or Next from) and it plays next; swipe right takes it out. The row shows which one you are about to do while you drag it.
+- 🎙️ **Episodes get the same page**: the podcast player's Full bleed style is the sleeve edge to edge with the episode and show under it, the scrubber, the 15-second transport, and the row of speed, sleep timer, devices and queue.
+
 ## 2.9.4
 
 - 🍎 **The Full bleed player is the Apple Music player now** (Settings, Display, Player style → Full bleed): the sleeve is a rounded card on the wash of its own colours instead of a picture cropped to the screen, the title and artist sit under it on the page, and the scrubber, the transport on its white disc and the row of round buttons follow beneath — every control a circle or a capsule.

@@ -179,8 +179,8 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
         if (showId.isNotBlank()) navController.navigate(showRoute(showId, showName))
     }
 
-    // The sleeve as a card: a rounded square, lifted a little off the wash it is made of, never
-    // stretched or cropped to whatever box the pane has.
+    // The sleeve: the page's top, edge to edge, cropped to fill whatever room the controls leave -
+    // the same drawing the song player gives it.
     val sleeve: @Composable (Modifier) -> Unit = { outside ->
         Box(
             outside
@@ -189,11 +189,8 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                     val scale = if (reduce) 1f else pauseScale.value
                     scaleX = scale
                     scaleY = scale
-                    shadowElevation = 14.dp.toPx()
-                    shape = ART_CARD_CORNER
-                    clip = true
                 }
-                .background(Color.Black.copy(alpha = 0.18f))
+                .background(Color.Black)
                 .dragToClose(),
         ) {
             GlideImage(
@@ -354,26 +351,34 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
             } else Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                 // No handle over the card: the sleeve and the credits take the pull, and the
                 // chevron is the way out.
-                Box(Modifier.fillMaxWidth().statusBarsPadding().height(44.dp)) { PlayerCloseChevron { actions.close() } }
-
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val contentWidth = minOf(maxWidth - PLAYER_GUTTER * 2, PLAYER_MAX_WIDTH)
-                    // The largest square the room between the chevron and the controls holds, and
-                    // never wider than the content: the cover is whole, not a tall crop of itself.
-                    val art = minOf(contentWidth, maxHeight - ART_TOP_PAD - ART_TITLE_GAP - CREDITS_HEIGHT).coerceAtLeast(96.dp)
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(top = ART_TOP_PAD),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        sleeve(Modifier.size(art))
-                        Spacer(Modifier.height(ART_TITLE_GAP))
-                        // The episode and its show under the card, the source line under those.
-                        Row(
-                            modifier = Modifier.width(contentWidth).heightIn(min = TITLE_HEIGHT).dragToClose(),
-                            verticalAlignment = Alignment.CenterVertically,
+                    Box(Modifier.fillMaxSize()) {
+                        // The sleeve is the top of the page, under both bars, as the song player's is.
+                        sleeve(Modifier.fillMaxSize())
+                        // The sheet's handle, on the sleeve.
+                        Box(
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .padding(top = 8.dp)
+                                .size(width = 36.dp, height = 5.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.32f)),
+                        )
+                        // The episode and its show at the sleeve's foot, the source line under those.
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(start = PLAYER_GUTTER, end = PLAYER_GUTTER, bottom = 8.dp),
                         ) {
-                            credits()
+                            Row(
+                                modifier = Modifier.width(contentWidth).heightIn(min = TITLE_HEIGHT).dragToClose(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                credits()
+                            }
                         }
                     }
                 }
