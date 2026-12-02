@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -220,7 +221,11 @@ private fun rememberTabNavigation(navController: NavHostController): TabNavigati
     val currentRoute = navStack?.destination?.route
     // The tab the user is in, even on one of its sub-pages (album, artist…).
     val selectedTab = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(Routes.Home.route) }
-    if (currentRoute in TabItems.map { it.route }) selectedTab.value = currentRoute!!
+    // Written in an effect, not during composition: a state write mid-composition asks the frame
+    // that is being composed to be composed again, on every route change.
+    LaunchedEffect(currentRoute) {
+        if (currentRoute != null && TabItems.any { it.route == currentRoute }) selectedTab.value = currentRoute
+    }
     return TabNavigation(navController, selectedTab, currentRoute)
 }
 

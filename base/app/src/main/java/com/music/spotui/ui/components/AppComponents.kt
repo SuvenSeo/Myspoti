@@ -200,10 +200,14 @@ fun MiniPlayer() {
         }
     }
 
-    // The big cover the player will open on, loaded now: it is then read from Glide's caches.
+    // The cover the player will open on, loaded now so it is read from Glide's caches: at the size
+    // the player decodes, not the original. A 3000 px sleeve preloaded whole was tens of megabytes
+    // of bitmap for a 640 px player and was never reused at that size.
     LaunchedEffect(songCoverUri) {
         if (songCoverUri.isBlank()) return@LaunchedEffect
-        com.bumptech.glide.Glide.with(context).load(songCoverUri).preload()
+        com.bumptech.glide.Glide.with(context).load(songCoverUri)
+            .override(640, 640)
+            .preload()
     }
 
     // A new song cross-fades the card's colour instead of snapping to it.
