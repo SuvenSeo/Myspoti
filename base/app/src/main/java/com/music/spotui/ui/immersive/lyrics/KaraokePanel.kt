@@ -1,0 +1,312 @@
+package com.music.spotui.ui.immersive.lyrics
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.myspoti.engine.R
+import com.music.spotui.audio.karaoke.KaraokeLyrics
+import com.music.spotui.audio.karaoke.LyricTimingEditor
+import com.music.spotui.data.entity.Lyrics
+import com.music.spotui.di.Graph
+import com.music.spotui.ui.immersive.Immersive
+import kotlin.math.floor
+
+/**
+ * The karaoke stage: one line at a time, oversized, its words lit from left to right as they are
+ * sung, the line after it ghosted underneath, and a bar under the line showing how far through it
+ * the singing is. A duet is split by singer — the first on the left in the accent colour, the
+ * second on the right in a cool one.
+ *
+ * Where the source timed the words they are followed as they come; where it timed only the lines,
+ * the model spreads the line between its words by character weight and the stage says so under
+ * the lyrics. Either way the playhead is read inside the draw pass, so a frame costs a clip and a
+ * draw and never a recomposition — the word highlight stays off the main thread's composition.
+ *
+ * The user's own timing (see [LyricTimingEditor]) is read instead of the fetched one when it
+ * exists, and the editor is opened from the foot of this stage.
+ */
+@Composable
+fun KaraokePanel(
+    lyrics: Lyrics,
+    trackKey: String,
+    title: String,
+    artist: String,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    // The authored lyrics are read when the track opens and after each save: the stage shows the
+    // user's timing until they close the editor without it.
+    var saved by remember(trackKey) { mutableIntStateOf(0) }
+    var editing by remember(trackKey) { mutableStateOf(false) }
+    var authored by remember(trackKey) { mutableStateOf<Lyrics?>(null) }
+    LaunchedEffect(trackKey, saved) {
+        authored = KaraokeLyrics.load(trackKey)
+    }
+    val shown = authored ?: lyrics
+    val lines = remember(shown) { karaokeLines(shown) }
+    val playing = Graph.currentSongState.playingState.value
+    val head = rememberLyricsPlayhead(trackKey + saved, playing)
+    val active by remember(lines) { derivedStateOf { karaokeIndexAt(lines, head.clock.longValue) } }
+    val highlight = shown.colors?.highlight?.let { Color(it) } ?: Immersive.Accent
+
+    Box(modifier.fillMaxSize().padding(contentPadding)) {
+        if (lines.isEmpty()) {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = Immersive.Gutter),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(stringResource(R.string.karaoke_needs_timing), style = Immersive.Headline, color = Immersive.TextSecondary)
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    stringResource(R.string.karaoke_edit_timing),
+                    style = Immersive.Body,
+                    color = Immersive.Accent,
+                    modifier = Modifier.clickable { editing = true },
+                )
+            }
+        } else {
+            KaraokeStage(
+                lines = lines,
+                clock = head,
+                active = active,
+                duet = shown.hasDuet,
+                highlight = highlight,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = Immersive.Gutter, vertical = 12.dp),
+            ) {
+                val note = lines.getOrNull(active)?.takeIf { it.interpolated }
+                Text(
+                    text = if (note != null) stringResource(R.string.karaoke_interpolated) else stringResource(R.string.karaoke_source_words),
+                    style = Immersive.Caption,
+                    color = Immersive.TextSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = stringResource(R.string.karaoke_edit_timing),
+                    style = Immersive.Caption,
+                    color = Immersive.Accent,
+                    modifier = Modifier
+                        .background(Immersive.Raised, RoundedCornerShape(20.dp))
+                        .clickable { editing = true }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+
+    if (editing) {
+        LyricTimingEditor(
+            trackKey = trackKey,
+            title = title,
+            artist = artist,
+            seed = shown.lines,
+            onClose = { editing = false },
+            onSaved = { saved++ },
+        )
+    }
+}
+
+@Composable
+internal fun KaraokeStage(
+    lines: List<KaraokeLine>,
+    clock: LyricsPlayhead,
+    active: Int,
+    duet: Boolean,
+    highlight: Color,
+    modifier: Modifier,
+    style: TextStyle = Immersive.Lyric.copy(fontSize = 42.sp, lineHeight = 50.sp, fontWeight = FontWeight.Bold),
+    ghostStyle: TextStyle = Immersive.Lyric.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold),
+    gutterDp: Dp = Immersive.Gutter,
+) {
+    BoxWithConstraints(modifier) {
+        val measurer = rememberTextMeasurer(cacheSize = 6)
+        val density = LocalDensity.current
+        val gutter = with(density) { gutterDp.toPx() }
+        val widthPx = with(density) { (maxWidth - gutterDp * 2).toPx() }.toInt().coerceAtLeast(1)
+        val current = lines.getOrNull(active)
+        // Before the first line the stage still shows what is about to be sung, ghosted.
+        val next = if (active < 0) lines.firstOrNull() else lines.getOrNull(active + 1)
+        val layout = remember(current?.text, widthPx, style) {
+            current?.let { measure(measurer, it.text, style, widthPx) }
+        }
+        val nextLayout = remember(next?.text, widthPx, ghostStyle) {
+            next?.let { measure(measurer, it.text, ghostStyle, widthPx) }
+        }
+
+        Canvas(Modifier.fillMaxSize()) {
+            drawKaraokeFrame(
+                layout = layout,
+                nextLayout = nextLayout,
+                line = current,
+                next = next,
+                position = clock.clock.longValue,
+                duet = duet,
+                highlight = highlight,
+                gutter = gutter,
+            )
+        }
+    }
+}
+
+private fun measure(measurer: androidx.compose.ui.text.TextMeasurer, text: String, style: TextStyle, widthPx: Int): TextLayoutResult =
+    measurer.measure(
+        text = AnnotatedString(text),
+        style = style,
+        constraints = Constraints(maxWidth = if (widthPx > 0) widthPx else Constraints.Infinity),
+    )
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawKaraokeFrame(
+    layout: TextLayoutResult?,
+    nextLayout: TextLayoutResult?,
+    line: KaraokeLine?,
+    next: KaraokeLine?,
+    position: Long,
+    duet: Boolean,
+    highlight: Color,
+    gutter: Float,
+) {
+    if (layout == null) {
+        // The song has not started singing yet: the first line waits, ghosted, where it will fill.
+        if (nextLayout != null) {
+            drawText(nextLayout, color = UNSUNG, topLeft = Offset(gutter, size.height * 0.42f))
+        }
+        return
+    }
+    val sung = line?.sungCharsAt(position) ?: 0f
+    val progress = line?.progressAt(position) ?: 0f
+    val laneRight = duet && line?.voice == 2
+    val lit = if (duet && line?.voice == 2) SECOND_SINGER else highlight
+    // The widest line of the text, not the measure's constraint: that is what the lane
+    // alignment and the progress bar have to sit under.
+    val blockWidth = (0 until layout.lineCount).maxOf { layout.getLineRight(it) }
+    val left = if (laneRight) (size.width - gutter - blockWidth).coerceAtLeast(gutter) else gutter
+    val top = (size.height * 0.42f - layout.size.height / 2f).coerceAtLeast(gutter)
+
+    // The line as it will read once sung, held back so the lit part has something to come out of.
+    drawText(layout, color = UNSUNG, topLeft = Offset(left, top))
+
+    // The sung part, per visual line, clipped at the character the playhead has reached. Words
+    // are lit by the same walk the model timed them with, so a line with interpolated words
+    // still moves word by word rather than as one bar.
+    for (i in 0 until layout.lineCount) {
+        val lineStart = layout.getLineStart(i)
+        val lineEnd = layout.getLineEnd(i)
+        val inLine = (sung - lineStart).coerceIn(0f, (lineEnd - lineStart).toFloat())
+        if (inLine <= 0f) continue
+        val x0 = left + layout.getHorizontalPosition(lineStart, true)
+        val x1 = if (inLine >= lineEnd - lineStart) {
+            left + layout.getLineRight(i)
+        } else {
+            val chars = floor(inLine).toInt()
+            val fraction = inLine - chars
+            val at = (lineStart + chars).coerceAtMost(layout.layoutInput.text.length)
+            val from = left + layout.getHorizontalPosition(at, true)
+            val to = left + layout.getHorizontalPosition((at + 1).coerceAtMost(lineEnd), true)
+            from + (to - from) * fraction
+        }
+        if (x1 <= x0) continue
+        clipRect(
+            left = x0,
+            top = top + layout.getLineTop(i),
+            right = x1,
+            bottom = top + layout.getLineBottom(i),
+        ) {
+            drawText(layout, color = lit, topLeft = Offset(left, top))
+        }
+    }
+
+    // The word being sung, marked under it so a held word is still visible when the clip has
+    // already crossed it.
+    val word = line?.activeWordAt(position) ?: -1
+    val span = line?.wordSpans?.getOrNull(word)
+    if (span != null && position < (line?.endMs ?: 0L) + 400L) {
+        val startX = left + layout.getHorizontalPosition(span.first.coerceAtMost(line?.text?.length ?: 0), true)
+        val endX = left + layout.getHorizontalPosition((span.last + 1).coerceAtMost(line?.text?.length ?: 0), true)
+        val firstLine = layout.getLineForOffset(span.first.coerceAtMost(line?.text?.length ?: 0))
+        val bottom = top + layout.getLineBottom(firstLine) + 4f
+        drawRoundRect(
+            color = lit.copy(alpha = 0.85f),
+            topLeft = Offset(startX, bottom),
+            size = Size((endX - startX).coerceAtLeast(6f), 3f),
+            cornerRadius = CornerRadius(2f, 2f),
+        )
+    }
+
+    // How far through this line the singing is, so a long instrumental hold has something to show.
+    val barTop = top + layout.size.height + 14f
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.12f),
+        topLeft = Offset(left, barTop),
+        size = Size(blockWidth, 3f),
+        cornerRadius = CornerRadius(2f, 2f),
+    )
+    if (progress > 0f) {
+        drawRoundRect(
+            color = lit,
+            topLeft = Offset(left, barTop),
+            size = Size(blockWidth * progress, 3f),
+            cornerRadius = CornerRadius(2f, 2f),
+        )
+    }
+
+    // The line after this one, ghosted under it: what to look at next without leaving this one.
+    if (nextLayout != null) {
+        val nextRight = duet && next?.voice == 2
+        val nextWidth = (0 until nextLayout.lineCount).maxOf { nextLayout.getLineRight(it) }
+        val nextLeft = if (nextRight) (size.width - gutter - nextWidth).coerceAtLeast(gutter) else left
+        drawText(
+            nextLayout,
+            color = UNSUNG.copy(alpha = UNSUNG.alpha * 0.7f),
+            topLeft = Offset(nextLeft, barTop + 26f),
+        )
+    }
+}
+
+/** What has not been sung yet: bright enough to read ahead, quiet enough for the lit part to lead. */
+private val UNSUNG = Color.White.copy(alpha = 0.30f)
+
+/** The second singer of a duet, cool against the accent the first one takes. */
+private val SECOND_SINGER = Color(0xFF6EC7FF)

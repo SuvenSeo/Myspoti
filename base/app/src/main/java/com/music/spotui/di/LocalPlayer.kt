@@ -108,7 +108,7 @@ object LocalPlayer {
             lastSegueStage = stage
             val loudness = LoudnessProcessor()
             lastLoudnessStage = loudness
-            return com.music.spotui.automix.SegueSink(builder.setAudioProcessors(arrayOf(stage, loudness, EqualizerProcessor(), SpatialProcessor())).build(), stage)
+            return com.music.spotui.automix.SegueSink(builder.setAudioProcessors(arrayOf(stage, loudness, EqualizerProcessor(), com.music.spotui.audio.karaoke.VocalFaderProcessor(), SpatialProcessor())).build(), stage)
         }
     }
     private object Renderers : AudioRenderers()
@@ -2383,6 +2383,8 @@ object LocalPlayer {
     private fun publish() {
         if (!active.value || arranging) return
         val t = current() ?: return
+        // The vocal fader follows the track: its remembered amount, or the default (see VocalFaderPref).
+        com.music.spotui.data.preferences.VocalFaderPref.follow(t.uri.toString())
         // A queued song that started (or was skipped past) leaves the queue: it plays from there now.
         if (t in queued) playingQueued = t
         exo?.currentMediaItemIndex?.let { cur -> for (i in 0..minOf(cur, tracks.lastIndex)) queued -= tracks[i] }

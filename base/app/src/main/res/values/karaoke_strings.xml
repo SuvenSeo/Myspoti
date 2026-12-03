@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="karaoke_mode">Karaoke</string>
+    <string name="karaoke_mode_description">Karaoke view</string>
+    <string name="karaoke_needs_timing">Karaoke needs timed lyrics</string>
+    <string name="karaoke_interpolated">Timing spread across the line: the source timed the lines, not the words</string>
+    <string name="karaoke_source_words">Word timing from the source</string>
+    <string name="karaoke_edit_timing">Edit word timing</string>
+    <string name="karaoke_editor_title">Word timing</string>
+    <string name="karaoke_editor_hint">Tap when the highlighted word is sung</string>
+    <string name="karaoke_editor_save">Save</string>
+    <string name="karaoke_editor_export">Export LRC</string>
+    <string name="karaoke_editor_undo">Undo</string>
+    <string name="karaoke_editor_done">Close</string>
+    <string name="karaoke_editor_add_line">Add a line</string>
+    <string name="karaoke_editor_line_hint">The line to time</string>
+    <string name="karaoke_editor_next">Next: %1$s</string>
+    <string name="karaoke_editor_empty">No lyrics to time yet. Add a line and tap along with the song.</string>
+    <string name="karaoke_editor_saved">Saved on this device</string>
+    <string name="karaoke_fader_title">Vocal fader</string>
+    <string name="karaoke_fader_subtitle">Takes down what sits in the centre of the mix</string>
+    <string name="karaoke_fader_note">A filter, not a stem: a centred voice gets quieter, it is not separated from the music.</string>
+    <string name="karaoke_fader_scope">Works on downloaded and local audio only</string>
+    <string name="karaoke_fader_amount">Strength</string>
+    <string name="karaoke_fader_remember">Remember for this track</string>
+    <string name="karaoke_export_chooser">Export the LRC</string>
+</resources>

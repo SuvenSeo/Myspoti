@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.ArrowCircleDown
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Info
@@ -113,6 +114,7 @@ fun SongOptionsSheet(
     var showSleep by remember { mutableStateOf(false) }
     var showCredits by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
+    var showFader by remember { mutableStateOf(false) }
     var showNerd by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
     if (showNerd) {
@@ -129,6 +131,10 @@ fun SongOptionsSheet(
     }
     if (showSpeed) {
         SpeedSheet(onDismiss = { showSpeed = false; onDismiss() })
+        return
+    }
+    if (showFader) {
+        com.music.spotui.audio.karaoke.VocalFaderSheet(onDismiss = { showFader = false; onDismiss() })
         return
     }
     if (showSavedIn) {
@@ -351,6 +357,8 @@ fun SongOptionsSheet(
                     onDismiss()
                     navController.navigate(com.music.spotui.ui.navigation.Routes.Equalizer.route)
                 }
+                // The vocal fader: the centre of the stereo mix turned down, on local audio only.
+                MenuRow(Icons.Rounded.Mic, stringResource(R.string.karaoke_fader_title)) { showFader = true }
             }
             MenuRow(Icons.Outlined.Share, stringResource(R.string.context_menu_share), enabled = hasId || isRadio) {
                 // A station has no Spotify uri: shared as plain text, never through a Spotify Code.
