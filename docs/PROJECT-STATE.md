@@ -58,6 +58,22 @@ versionCode (`1000 + run number`) must never be used for a release: it is far be
 `29xx` this fork ships, and Android refuses an update that lowers the versionCode.
 `2.9.1` was 2902, so `2.9.2` is 2903.
 
+**3.0.0 is a new app beside 2.x, not an update.** Its release id is `app.myspoti.v3`, labelled
+"Myspoti 3", signed with a key generated on 3 December 2026 (`base/keystore/myspoti-release.jks`,
+alias `myspoti`, `CN=Myspoti, O=Suven, C=LK`, certificate SHA-256
+`fecd5941109e227c1b68d5dace18c4cec7622e814159c45bbc6da3766bceb036`). `versionCode` 3000, above
+every 29xx. Its artifacts are `V3-Myspoti-3.0.0-ARMv8.apk`, `-ARMv7`, `-universal`, `-TV`, and
+`collectApks` names them that way on purpose: the 2.x updater reads any asset whose name starts
+with `myspoti-`, so a release named `Myspoti-3.0.0-...` would have been offered to 2.x installs
+and failed with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. 3.0.0's own updater reads both its prefix
+and the 2.x names (`UpdateChecker.STABLE_PREFIX` / `BETA_PREFIX`). Nothing carries over between
+the two apps: export from 2.x, import into 3.0.0.
+
+**This key is the project's only signing key now** and it exists on one machine and in that
+machine's `~/.capy/work` copy. Back it up outside the checkout before the machine is replaced: a
+release signed with a third key cannot install over either app.
+
+
 **The signing key is the one thing that must never be lost.**
 `base/keystore/myspoti-release.jks` + `keystore.properties` (alias `myspoti`,
 `CN=Myspoti, O=Suven, C=LK`). It is gitignored and does not travel with a checkout. On this
