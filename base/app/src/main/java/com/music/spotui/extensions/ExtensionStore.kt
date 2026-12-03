@@ -35,7 +35,7 @@ object ExtensionStore {
      * The official repository: always read, shown only once it lists an extension (never
      * removable). Each extension in it is reviewed (one pull request per extension).
      */
-    const val OFFICIAL_REPO = "https://raw.githubusercontent.com/kota-zo/myspoti-extensions/main/index.json"
+    const val OFFICIAL_REPO = Catalog.OFFICIAL
 
     /** One repository's index: [catalog] once read, [error] if it could not be. */
     data class Repo(val url: String, val catalog: Catalog? = null, val error: String? = null, val loading: Boolean = false)
@@ -75,6 +75,23 @@ object ExtensionStore {
     fun entry(id: String): Pair<String, Catalog.Entry>? = Store.newest(read())[id]
 
     fun isOfficial(url: String) = url == OFFICIAL_REPO
+
+    /** How much [url]'s listing vouches for [id]: see [app.myspoti.extensions.TrustTiers]. */
+    fun trust(url: String, id: String): app.myspoti.extensions.Trust =
+        app.myspoti.extensions.TrustTiers.of(url, id, _repos.value[url]?.catalog)
+
+    /**
+     * The tier of a package the prompt is showing, from where it came: a repository read by the
+     * store (its index decides), a GitHub/GitLab page typed or discovered (community), a file on
+     * the phone (unreviewed: it may have come from anywhere).
+     */
+    fun trustOfSource(source: String, id: String): app.myspoti.extensions.Trust = when {
+        _repos.value[source]?.catalog != null -> trust(source, id)
+        source == "file" -> app.myspoti.extensions.Trust.UNREVIEWED
+        source.startsWith("https://github.com/", true) || source.startsWith("https://gitlab.com/", true) ||
+            source.startsWith("https://codeberg.org/", true) -> app.myspoti.extensions.Trust.COMMUNITY
+        else -> app.myspoti.extensions.Trust.UNREVIEWED
+    }
 
     /** The repositories read: the official one first, then the user's. */
     fun sources(userUrls: List<String>) = (listOf(OFFICIAL_REPO) + userUrls).distinct()

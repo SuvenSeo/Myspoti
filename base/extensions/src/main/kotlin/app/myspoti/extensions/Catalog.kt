@@ -19,6 +19,12 @@ data class Catalog(
     val name: String,
     val extensions: List<Entry> = emptyList(),
     val blocked: List<Block> = emptyList(),
+    /**
+     * The ids this index vouches for, owner-reviewed and named one by one (see [TrustTiers]).
+     * Optional and additive: an index that lists nothing still installs, every entry then shown
+     * as [Trust.COMMUNITY].
+     */
+    val verified: List<String> = emptyList(),
 ) {
     @Serializable
     data class Entry(
@@ -94,6 +100,9 @@ data class Catalog(
     fun blocks(id: String, sha256: String?): Block? = blocked.firstOrNull { b -> b.id == id && (b.sha256.isEmpty() || sha256 in b.sha256) }
 
     companion object {
+        /** The owner-published index: its `verified` list is the only source of [Trust.VERIFIED]. */
+        const val OFFICIAL = "https://raw.githubusercontent.com/kota-zo/myspoti-extensions/main/index.json"
+
         fun parse(text: String): Catalog {
             val c = ExtJson.decodeFromString(serializer(), text)
             if (c.format != 1) throw ExtensionException("index format ${c.format}: this Myspoti reads format 1")

@@ -1,6 +1,7 @@
 package com.music.spotui.ui.immersive.pages
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -43,6 +45,11 @@ fun ImmersiveEqualizerScreen(navController: NavController) {
     val ctx = LocalContext.current
     val pref = EqualizerPref
     var presets by rememberSaveable { mutableStateOf(false) }
+    var showAutoEq by rememberSaveable { mutableStateOf(false) }
+    if (showAutoEq) {
+        com.music.spotui.ui.components.AutoEqSheet(onDismiss = { showAutoEq = false })
+        return
+    }
     if (presets) {
         BackHandler { presets = false }
         ImmersivePage(title = stringResource(R.string.equalizer_preset), onBack = { presets = false }) {
@@ -79,6 +86,23 @@ fun ImmersiveEqualizerScreen(navController: NavController) {
             row {
                 ImmersiveGroupRow(stringResource(R.string.equalizer_reset), enabled = pref.enabled,
                     onClick = { pref.setPreset(ctx, EqPreset.FLAT) })
+            }
+            // A boost the preamp does not offset clips: one tap sets the preamp that fixes it.
+            if (pref.enabled && com.music.spotui.data.preferences.AutoEq.clips(pref.gains, pref.preamp)) {
+                val fixed = com.music.spotui.data.preferences.AutoEq.headroomFor(pref.gains)
+                row {
+                    Text(stringResource(R.string.eq_clip_fix, dbText(fixed)), style = Immersive.Caption.copy(color = Immersive.Accent, fontWeight = FontWeight.Bold),
+                        modifier = Modifier.fillMaxWidth().clickable { pref.setPreamp(ctx, fixed) }.padding(horizontal = 16.dp, vertical = 10.dp))
+                }
+            }
+        }
+        immersiveGroup("autoeq", headerRes = R.string.eq_autoeq_title, footerRes = R.string.eq_autoeq_row_detail) {
+            row {
+                ImmersiveGroupRow(
+                    stringResource(R.string.eq_autoeq_row),
+                    value = com.music.spotui.data.preferences.EqProfiles.currentModel.orEmpty(),
+                    chevron = true, enabled = true, onClick = { showAutoEq = true },
+                )
             }
         }
         immersiveGroup("spatial", headerRes = R.string.spatial_title, footerRes = R.string.spatial_detail) {

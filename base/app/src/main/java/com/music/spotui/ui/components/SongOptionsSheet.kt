@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -128,7 +129,8 @@ fun SongOptionsSheet(
         return
     }
     if (showCredits) {
-        CreditsSheet(song = song, onDismiss = { showCredits = false; onDismiss() })
+        CreditsSheet(song = song, onDismiss = { showCredits = false; onDismiss() },
+            onOpenArtist = { id, name -> onDismiss(); navController.navigate(com.music.spotui.ui.navigation.artistRoute(name, id)) })
         return
     }
     if (showTags) {
@@ -436,13 +438,21 @@ private fun MenuRow(
 }
 
 
-/** The track's credits (performers, writers, producers), as Spotify lists them. */
+/**
+ * The track's credits (writers, producers, engineers, session players), as Spotify lists them:
+ * one block per role, each person a row. A contributor Spotify knows opens their page; a name it
+ * only credits (a studio, an engineer without an artist page) stays plain text. Kept per track
+ * (see [com.music.spotui.data.CreditsCache]): the same song costs one request, not one per look.
+ */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-internal fun CreditsSheet(song: SongsModel, onDismiss: () -> Unit) {
-    val credits by androidx.compose.runtime.produceState<app.myspoti.api.Credits?>(null, song.spotifyTrackId) {
-        value = runCatching { app.myspoti.host.android.MyspotiRuntime.api.extras.credits("spotify:track:${song.spotifyTrackId}") }
-            .getOrDefault(app.myspoti.api.Credits(emptyList()))
+internal fun CreditsSheet(song: SongsModel, onDismiss: () -> Unit, onOpenArtist: ((id: String, name: String) -> Unit)? = null) {
+    val credits by androidx.compose.runtime.produceState<app.myspoti.api.Credits?>(com.music.spotui.data.CreditsCache.peek(song.spotifyTrackId), song.spotifyTrackId) {
+        value = runCatching {
+            com.music.spotui.data.CreditsCache.load(song.spotifyTrackId) {
+                app.myspoti.host.android.MyspotiRuntime.api.extras.credits("spotify:track:${song.spotifyTrackId}")
+            }
+        }.getOrDefault(app.myspoti.api.Credits(emptyList()))
     }
     LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828), sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -451,10 +461,22 @@ internal fun CreditsSheet(song: SongsModel, onDismiss: () -> Unit) {
             Text(song.title, color = AppMuted, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp))
             val roles = credits?.roles
             if (roles == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(20.dp))
+            else if (roles.isEmpty()) Text(stringResource(R.string.credits_none), color = AppMuted, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 10.dp))
             else roles.forEach { role ->
-                Column(Modifier.padding(20.dp, 10.dp)) {
-                    Text(role.artists.joinToString(", ") { it.name }, color = AppText, fontSize = 16.sp)
-                    Text(role.role, color = AppMuted, fontSize = 13.sp)
+                Text(role.role, color = AppMuted, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    modifier = Modifier.padding(20.dp, 12.dp, 20.dp, 2.dp))
+                role.artists.forEach { person ->
+                    val id = person.uri.substringAfter("spotify:artist:", "")
+                    val opens = id.isNotBlank() && onOpenArtist != null
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                            .then(if (opens) Modifier.clickable { onOpenArtist?.invoke(id, person.name) } else Modifier)
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                    ) {
+                        Text(person.name, color = if (opens) AppText else AppMuted, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        if (opens) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = AppMuted, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
             // What extensions add about the song (trackinfo.provide), under Spotify's credits.

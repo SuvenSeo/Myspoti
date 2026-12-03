@@ -23,6 +23,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +59,8 @@ import com.music.spotui.ui.theme.tone
 fun EqualizerScreen(navController: NavController) {
     val ctx = LocalContext.current
     val pref = EqualizerPref
+    var showAutoEq by remember { mutableStateOf(false) }
+    if (showAutoEq) { com.music.spotui.ui.components.AutoEqSheet(onDismiss = { showAutoEq = false }); return }
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
             IconButton(onClick = { navController.popBackStack() }) {
@@ -84,6 +90,17 @@ fun EqualizerScreen(navController: NavController) {
                 onChange = { pref.setPreamp(ctx, it, save = false) }, onDone = { pref.save(ctx) })
             Text(stringResource(R.string.equalizer_preamp_detail), color = AppMuted, fontSize = 12.sp,
                 modifier = Modifier.padding(horizontal = 20.dp))
+            // A boost the preamp does not offset clips: say it, and offer the preamp that fixes it.
+            if (pref.enabled && com.music.spotui.data.preferences.AutoEq.clips(pref.gains, pref.preamp)) {
+                val fixed = com.music.spotui.data.preferences.AutoEq.headroomFor(pref.gains)
+                Text(stringResource(R.string.eq_clip_warning, dbText(pref.gains.maxOrNull() ?: 0f), dbText(pref.preamp)), color = AppMuted, fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+                Text(stringResource(R.string.eq_clip_fix, dbText(fixed)), color = AppAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(50))
+                        .clickable { pref.setPreamp(ctx, fixed) }.padding(horizontal = 12.dp, vertical = 6.dp))
+            }
+            Section(R.string.eq_autoeq_row)
+            com.music.spotui.ui.components.AutoEqRow { showAutoEq = true }
             Text(stringResource(R.string.equalizer_reset), color = if (pref.enabled) AppAccent else AppMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp).clip(RoundedCornerShape(50))
                     .clickable(enabled = pref.enabled) { pref.setPreset(ctx, EqPreset.FLAT) }.padding(horizontal = 12.dp, vertical = 8.dp))

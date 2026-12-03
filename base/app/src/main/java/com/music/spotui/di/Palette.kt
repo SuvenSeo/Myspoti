@@ -25,8 +25,9 @@ class Palette {
         private val colors = java.util.Collections.synchronizedMap(object : java.util.LinkedHashMap<String, Color>(64, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Color>?) = size > 200
         })
-        fun cachedSecond(imageUrl: String): Color? = colors["2|$imageUrl"]
-        fun cachedFirst(imageUrl: String): Color? = colors["1|$imageUrl"]
+        /** The tint a screen opens on: the server's when already read, else the local colour, else none. */
+        fun cachedSecond(imageUrl: String): Color? = ServerTints.cached(imageUrl)?.second ?: colors["2|$imageUrl"]
+        fun cachedFirst(imageUrl: String): Color? = ServerTints.cached(imageUrl)?.first ?: colors["1|$imageUrl"]
 
         /**
          * The first colour carries white text and icons (the mini player, the player's gradient). A
@@ -49,6 +50,14 @@ class Palette {
 
     fun extractFirstColorFromImageUrl(context: Context, imageUrl: String, onColorExtracted: (Color) -> Unit) {
         val key = "1|$imageUrl"
+        ServerTints.cached(imageUrl)?.let { onColorExtracted(it.first); return }
+        // The server's colour when it arrives, the local read meanwhile: one provider for every tint path.
+        val resolver = TintResolver()
+        if (!ServerTints.known(imageUrl)) ServerTints.request(imageUrl) { tint ->
+            val color = resolver.onServer(tint?.first) ?: return@request
+            colors[key] = color
+            onColorExtracted(color)
+        }
         colors[key]?.let { onColorExtracted(it); return }
         Glide.with(context)
             .asBitmap()
@@ -63,7 +72,8 @@ class Palette {
                         val dominantColor = palette?.let { it.darkVibrantSwatch ?: it.darkMutedSwatch ?: it.dominantSwatch ?: it.vibrantSwatch }?.rgb
                         dominantColor?.let {
                             val argbColor = readableUnderWhite(Color(it or (0xFF shl 24)))
-                            colors[key] = argbColor; onColorExtracted(argbColor)
+                            colors[key] = argbColor
+                            resolver.onLocal(argbColor)?.let(onColorExtracted)
                         }
                     }
                 }
@@ -76,6 +86,13 @@ class Palette {
     }
     fun extractSecondColorFromCoverUrl(context: Context, imageUrl: String, onColorExtracted: (Color) -> Unit) {
         val key = "2|$imageUrl"
+        ServerTints.cached(imageUrl)?.let { onColorExtracted(it.second); return }
+        val resolver = TintResolver()
+        if (!ServerTints.known(imageUrl)) ServerTints.request(imageUrl) { tint ->
+            val color = resolver.onServer(tint?.second) ?: return@request
+            colors[key] = color
+            onColorExtracted(color)
+        }
         colors[key]?.let { onColorExtracted(it); return }
         Glide.with(context)
             .asBitmap()
@@ -93,7 +110,8 @@ class Palette {
                         val lightVibrantColor = palette?.let { it.mutedSwatch ?: it.darkMutedSwatch ?: it.dominantSwatch ?: it.vibrantSwatch }?.rgb
                         lightVibrantColor?.let {
                             val argbColor = Color(it or (0xFF shl 24))
-                            colors[key] = argbColor; onColorExtracted(argbColor)
+                            colors[key] = argbColor
+                            resolver.onLocal(argbColor)?.let(onColorExtracted)
                         }
                     }
                 }
