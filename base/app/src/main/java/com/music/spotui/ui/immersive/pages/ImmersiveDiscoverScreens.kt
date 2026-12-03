@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -216,6 +217,7 @@ fun ImmersiveRecapScreen(navController: NavController) {
     ImmersivePage(title = stringResource(R.string.recap_title), onBack = { navController.popBackStack() }) {
         // Above both sets of tabs: the deck is about the year, not about the period picked below it.
         item(key = "year-deck") { ImmersiveYearDeckCard { navController.navigate(Routes.YearDeck.route) } }
+        item(key = "recap2") { ImmersiveRecap2Card { navController.navigate(Routes.RecapDashboard.route) } }
         item(key = "tabs") {
             ImmersiveSegmentedControl(
                 options = listOf(stringResource(R.string.stats_tab_spotify), stringResource(R.string.stats_tab_phone)),
@@ -224,6 +226,31 @@ fun ImmersiveRecapScreen(navController: NavController) {
             )
         }
         if (tab == 0) spotifyStats(navController) else phoneStats(navController, recap, periods.map { it.first }, period) { period = it }
+    }
+}
+
+/** The entry to Recap 2.0: the month, the year and all time, with the reel and the poster. */
+@Composable
+private fun ImmersiveRecap2Card(onOpen: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Immersive.Gutter)
+            .padding(top = 2.dp, bottom = 2.dp)
+            .clip(Immersive.Card)
+            .background(Immersive.Raised)
+            .immersiveClickable(onClick = onOpen, pressedScale = 0.98f)
+            .padding(14.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(Immersive.Accent.copy(alpha = 0.18f))) {
+            Icon(Icons.Rounded.Insights, contentDescription = null, tint = Immersive.Accent, modifier = Modifier.size(18.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(stringResource(R.string.recap2_entry_title), style = Immersive.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.recap2_entry_detail), style = Immersive.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Immersive.TextTertiary, modifier = Modifier.size(22.dp))
     }
 }
 

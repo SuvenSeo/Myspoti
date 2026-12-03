@@ -139,6 +139,12 @@ fun MyNavHost(
             com.music.spotui.ui.screens.YearDeckScreen(navHostController)
         }
 
+        // Recap 2.0: the month, the year and all time, the reel and the poster. Its own page, so a
+        // card can be drawn and captured without the app's chrome around it.
+        page(Routes.RecapDashboard.route) {
+            com.music.spotui.ui.screens.RecapDashboardScreen(navHostController)
+        }
+
         page(Routes.Friends.route) {
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveFriendsScreen(navHostController) else com.music.spotui.ui.screens.FriendActivityScreen(navHostController)
         }

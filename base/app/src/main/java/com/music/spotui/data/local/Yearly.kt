@@ -21,7 +21,7 @@ object Yearly {
     private const val SPLIT_GAP_MS = 6 * 60_000L
 
     /** A featured artist counts this share of the listen the line's first artist does. */
-    private const val FEATURE_WEIGHT = 0.4
+    internal const val FEATURE_WEIGHT = 0.4
 
     /** An album played through: this many of its tracks, and this much of its plays off the top one. */
     private const val THROUGH_TRACKS = 4
@@ -105,7 +105,7 @@ object Yearly {
      * is when a row was written, so a play cut in two is two rows whose played times add up to it:
      * rows of one song under [SPLIT_GAP_MS] apart are one listen, kept at the later writing.
      */
-    private fun merge(rows: List<ListenHistory.Listen>): List<ListenHistory.Listen> {
+    internal fun merge(rows: List<ListenHistory.Listen>): List<ListenHistory.Listen> {
         val ordered = rows.sortedBy { it.atMs }
         val out = ArrayList<ListenHistory.Listen>(ordered.size)
         val index = HashMap<String, Int>()
@@ -293,7 +293,7 @@ object Yearly {
 }
 
 /** Days since 1970-01-01 for a civil date (Hinnant's days_from_civil), without any zone arithmetic. */
-private fun civilDay(year: Int, month: Int, day: Int): Long {
+internal fun civilDay(year: Int, month: Int, day: Int): Long {
     val y = (if (month <= 2) year - 1 else year).toLong()
     val era = Math.floorDiv(y, 400L)
     val yoe = y - era * 400

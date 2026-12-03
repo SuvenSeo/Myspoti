@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -284,6 +285,32 @@ private fun YearDeckEntry(navController: NavController) {
 private fun formatMinutes(min: Long) = if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
 
 /**
+ * The entry to Recap 2.0, above the year's deck: the month, the year and all time, with the reel
+ * and the poster. A raised row in the page's own language, not another figure.
+ */
+@Composable
+private fun Recap2Entry(navController: NavController) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(16.dp, 10.dp, 16.dp, 0.dp)
+            .clip(RoundedCornerShape(12.dp)).background(tone(0xFF1E1E1E))
+            .clickable { navController.navigate(Routes.RecapDashboard.route) }
+            .padding(14.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(AppAccent.copy(alpha = 0.16f))) {
+            Icon(Icons.Filled.Insights, contentDescription = null, tint = AppAccent, modifier = Modifier.size(24.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(stringResource(R.string.recap2_entry_title), color = AppText, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.recap2_entry_detail), color = AppMuted, fontSize = 12.sp, lineHeight = 15.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = AppMuted, modifier = Modifier.padding(start = 6.dp).size(20.dp))
+    }
+}
+
+/**
  * The in-app recap: listens on this phone from Spotify, downloads and local files. Spotify's own
  * Wrapped only counts what Spotify streamed; this one counts everything, and stays on the phone.
  */
@@ -304,6 +331,7 @@ fun RecapScreen(navController: NavController) {
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     Column(Modifier.fillMaxSize().background(Background).statusBarsPadding()) {
         ScreenHeader(stringResource(R.string.recap_title), navController)
+        Recap2Entry(navController)
         YearDeckEntry(navController)
         StatsTabs(tab) { tab = it }
         if (tab == 0) SpotifyStatsTab(navController) else LazyColumn(contentPadding = PaddingValues(bottom = com.music.spotui.ui.components.bottomBarsSpace())) {

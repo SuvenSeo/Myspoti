@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The recap's own page, its reel and its poster: the month, the year and everything kept on this
+     phone (EN; the other values-* files are untouched). -->
+<resources>
+    <string name="recap2_title">Your recap</string>
+    <string name="recap2_subtitle">The month, the year, and everything kept on this phone</string>
+
+    <!-- The entry card the old recap carries into this page. -->
+    <string name="recap2_entry_title">Recap 2.0</string>
+    <string name="recap2_entry_detail">Month, year and all time, with a reel you can share</string>
+
+    <string name="recap2_period_month">This month</string>
+    <string name="recap2_period_year">This year</string>
+    <string name="recap2_period_all">All time</string>
+    <string name="recap2_previous_month">The month before</string>
+    <string name="recap2_next_month">The month after</string>
+    <string name="recap2_this_month">This month</string>
+
+    <string name="recap2_minutes_unit">minutes</string>
+    <string name="recap2_minutes_short">%1$s min</string>
+    <string name="recap2_listens">%1$d listens</string>
+    <string name="recap2_days">%1$d days</string>
+    <string name="recap2_tracks">%1$d songs</string>
+    <string name="recap2_artists">%1$d artists</string>
+    <string name="recap2_empty">Nothing here yet. Listen for a minute or so and this page fills in.</string>
+
+    <string name="recap2_top_tracks">Top songs</string>
+    <string name="recap2_top_artists">Top artists</string>
+    <string name="recap2_top_albums">Top albums</string>
+    <string name="recap2_plays">%1$d plays</string>
+
+    <string name="recap2_streak">Listening streak</string>
+    <string name="recap2_streak_current">%1$d days in a row</string>
+    <string name="recap2_streak_current_one">1 day in a row</string>
+    <string name="recap2_streak_none">No streak running. A listen today starts one.</string>
+    <string name="recap2_streak_longest">Longest in this record: %1$d days</string>
+    <string name="recap2_streak_freeze">One missed day a week is forgiven, so one quiet evening does not end it.</string>
+
+    <string name="recap2_on_this_day">On this day</string>
+    <string name="recap2_month_ago">A month ago</string>
+    <string name="recap2_year_ago">A year ago</string>
+    <string name="recap2_memory_detail">%1$d min · %2$d plays</string>
+
+    <string name="recap2_milestone">Milestone</string>
+    <string name="recap2_milestone_minutes">%1$s minutes listened</string>
+    <string name="recap2_milestone_listens">%1$s listens</string>
+    <string name="recap2_milestone_artists">%1$s artists heard</string>
+    <string name="recap2_milestone_streak">%1$s days in a row</string>
+    <string name="recap2_milestone_years">%1$s months of listening</string>
+    <string name="recap2_next_milestone">Next: %1$s</string>
+
+    <string name="recap2_account_title">What these numbers are</string>
+    <string name="recap2_account_note">Counted here: everything Myspoti played on this phone, downloads and local files included. Plays made in Spotify\'s own app, on another device or another phone are not in these figures.</string>
+    <string name="recap2_account_since">Counting since %1$s.</string>
+    <string name="recap2_account_offline">%1$d of these played offline: Spotify\'s own stats never saw them.</string>
+    <string name="recap2_account_unknown">%1$d listens come from a record that did not say whether the phone was online.</string>
+
+    <string name="recap2_open_reel">Make a reel</string>
+    <string name="recap2_open_reel_detail">Every highlight as a card, tap to move on</string>
+    <string name="recap2_open_poster">Month as a poster</string>
+    <string name="recap2_open_poster_detail">One image that sums up the month</string>
+
+    <!-- The reel -->
+    <string name="recap2_reel_close">Close the reel</string>
+    <string name="recap2_reel_card">Card %1$d of %2$d</string>
+    <string name="recap2_reel_preparing">Getting the covers…</string>
+    <string name="recap2_reel_minutes_title">minutes</string>
+    <string name="recap2_reel_minutes_detail">across %1$d listens in %2$s</string>
+    <string name="recap2_reel_track">Top song</string>
+    <string name="recap2_reel_artist">Top artist</string>
+    <string name="recap2_reel_album">Top album</string>
+    <string name="recap2_reel_plays">%1$d plays</string>
+    <string name="recap2_reel_streak">days in a row</string>
+    <string name="recap2_reel_streak_detail">Your longest run in this record: %1$d days</string>
+    <string name="recap2_reel_streak_freeze_detail">One missed day a week is forgiven</string>
+    <string name="recap2_reel_throwback">A year ago today</string>
+    <string name="recap2_reel_throwback_month">A month ago today</string>
+    <string name="recap2_reel_closing_title">That was %1$s</string>
+    <string name="recap2_reel_closing_detail">Counted on this phone, and kept there.</string>
+    <string name="recap2_reel_save_image">Save</string>
+    <string name="recap2_reel_share">Share</string>
+    <string name="recap2_reel_video">Video</string>
+    <string name="recap2_reel_saved">Saved to your gallery.</string>
+    <string name="recap2_reel_save_failed">The card could not be saved.</string>
+    <string name="recap2_reel_video_failed">The video could not be made on this phone.</string>
+    <string name="recap2_reel_rendering">Making the video…</string>
+    <string name="recap2_reel_share_failed">The card could not be shared.</string>
+    <string name="recap2_reel_chooser">Share this card</string>
+
+    <!-- The poster -->
+    <string name="recap2_poster_chooser">Share this poster</string>
+    <string name="recap2_poster_month">Month</string>
+    <string name="recap2_poster_year">Year</string>
+    <string name="recap2_poster_so_far">So far this month</string>
+    <string name="recap2_poster_total">All of the month</string>
+    <string name="recap2_poster_heard">Heard most</string>
+    <string name="recap2_poster_quiet">A quiet month: nothing played twice.</string>
+    <string name="recap2_poster_artist">Most heard: %1$s</string>
+    <string name="recap2_poster_streak">%1$d days in a row</string>
+    <string name="recap2_poster_note">Counted from what Myspoti played on this phone.</string>
+    <string name="recap2_all_time">All time</string>
+</resources>
