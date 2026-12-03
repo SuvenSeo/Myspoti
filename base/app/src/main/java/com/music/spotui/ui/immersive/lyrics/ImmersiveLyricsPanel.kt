@@ -15,6 +15,7 @@ package com.music.spotui.ui.immersive.lyrics
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.rounded.Abc
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Mic
 import com.music.spotui.ui.components.secondaryClick
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
@@ -104,6 +105,7 @@ import app.myspoti.engine.R
 import com.music.spotui.data.entity.LyricLine
 import com.music.spotui.data.entity.Lyrics
 import com.music.spotui.data.preferences.GeniusMeaningsPref
+import com.music.spotui.data.preferences.KaraokePref
 import com.music.spotui.data.preferences.LyricsRomanizationPref
 import com.music.spotui.di.Graph
 import com.music.spotui.di.SongPlayer
@@ -197,30 +199,47 @@ fun ImmersiveLyricsPanel(modifier: Modifier = Modifier, contentPadding: PaddingV
             modifier.padding(contentPadding).padding(horizontal = Immersive.Gutter),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = stringResource(R.string.immersive_lyrics_none),
-                style = Immersive.Headline,
-                color = Immersive.TextSecondary,
-            )
+            if (KaraokePref.on) {
+                // Nothing fetched: the karaoke stage's empty state, where a lyric can be written
+                // by hand and timed — it is the only way to sing along to a song nobody timed.
+                KaraokePanel(
+                    com.music.spotui.data.entity.Lyrics(emptyList(), synced = true),
+                    trackKey, title, artist, Modifier.fillMaxSize(), contentPadding,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.immersive_lyrics_none),
+                    style = Immersive.Headline,
+                    color = Immersive.TextSecondary,
+                )
+            }
         }
         is LyricsViewModel.State.Loaded -> {
             // A new track, or new lyrics for it, starts the list over: its scroll position and
             // handover state belong to the lines they were made for.
             key(trackKey, System.identityHashCode(current.lyrics)) {
                 Box(modifier) {
+                    val canKaraoke = current.lyrics.synced && current.lyrics.lines.any { it.timeMs > 0L }
                     // The translation the song options sheet turned on, line for line with the source's.
-                    LyricsList(
-                        current.lyrics, trackKey, Modifier.fillMaxSize(), contentPadding, vm,
-                        translations = current.translations.takeIf { current.showTranslation },
-                        romanizing = LyricsRomanizationPref.on && current.lyrics.hasRomanization,
-                    )
+                    if (KaraokePref.on) {
+                        KaraokePanel(
+                            current.lyrics, trackKey, title, artist,
+                            Modifier.fillMaxSize(), contentPadding,
+                        )
+                    } else {
+                        LyricsList(
+                            current.lyrics, trackKey, Modifier.fillMaxSize(), contentPadding, vm,
+                            translations = current.translations.takeIf { current.showTranslation },
+                            romanizing = LyricsRomanizationPref.on && current.lyrics.hasRomanization,
+                        )
+                    }
                     // The romanization, when the lyrics have one, then the Classic screen's translation,
                     // with its language setting and its service: the lyrics are only sent when it is
                     // tapped. Not offered for a song already in that language.
                     val target = com.music.spotui.ui.components.readerLanguage()
                     val canRomanize = current.lyrics.hasRomanization
                     val canTranslate = !LyricsViewModel.sameLanguage(current.sourceLanguage, target)
-                    if (!selecting && (canRomanize || canTranslate)) {
+                    if (!selecting && (canRomanize || canTranslate || canKaraoke || KaraokePref.on)) {
                         val layoutDirection = LocalLayoutDirection.current
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -231,6 +250,12 @@ fun ImmersiveLyricsPanel(modifier: Modifier = Modifier, contentPadding: PaddingV
                                     end = Immersive.Gutter + contentPadding.calculateEndPadding(layoutDirection),
                                 ),
                         ) {
+                            if (canKaraoke || KaraokePref.on) LyricsToggle(
+                                icon = Icons.Rounded.Mic,
+                                description = stringResource(R.string.karaoke_mode_description),
+                                on = KaraokePref.on,
+                                onClick = { KaraokePref.set(context, !KaraokePref.on) },
+                            )
                             if (canRomanize) LyricsToggle(
                                 icon = Icons.Rounded.Abc,
                                 description = stringResource(R.string.lyrics_romanize),
