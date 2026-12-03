@@ -634,11 +634,16 @@ object LyricsApi {
             val songArtist = song.optJSONArray("artists")?.optJSONObject(0)?.optString("name").orEmpty()
             if (!isPlausibleMatch(song.optString("name"), songArtist, (song.optLong("duration") / 1000).toInt(), title, artist, durationSec)) continue
             // tlyric: a translation (in Chinese), romalrc: the romanization, both timed like the lyrics (rv=-1 asks for the latter).
-            val o = httpGet("https://music.163.com/api/song/lyric?id=${song.optLong("id")}&lv=1&kv=1&tv=-1&rv=-1", timeoutMs = 6000, provider = "netease")
+            // yv: the word-level (yrc) payload beside the line-level one.
+            val o = httpGet("https://music.163.com/api/song/lyric?id=${song.optLong("id")}&lv=1&kv=1&tv=-1&rv=-1&yv=1", timeoutMs = 6000, provider = "netease")
                 ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: continue
             val lrc = o.optJSONObject("lrc")?.optString("lyric").orEmpty()
+            // yrc is word-level where NetEase has it: used when it holds any timing, else the LRC.
+            val yrc = o.optJSONObject("yrc")?.optString("lyric").orEmpty()
+            val wordLevel = if (yrc.isNotBlank()) parseYrc(yrc) else emptyList()
             // Credit lines ("作词 : …") come first in NetEase LRC.
-            val plain = parseLrc(lrc).filter { it.text.isNotBlank() && !it.text.contains(" : ") }
+            val plain = (if (wordLevel.isNotEmpty()) wordLevel else parseLrc(lrc))
+                .filter { it.text.isNotBlank() && !it.text.contains(" : ") }
             if (plain.isEmpty()) continue
             val lines = LyricsExtras.attach(plain,
                 parseLrc(o.optJSONObject("tlyric")?.optString("lyric").orEmpty()),
@@ -1050,22 +1055,64 @@ object LyricsApi {
 
     // LRC: each line is "[mm:ss.xx] text" (a line may carry multiple timestamps).
     private val lrcTag = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
+    // Enhanced LRC (A2): "<mm:ss.xx>" before each word inside the line. Read as timing, never as text:
+    // a payload that carries them used to render the markers literally.
+    private val lrcWordTag = Regex("""<(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?>""")
+
+    /** "[mm:ss.xx]" or "<mm:ss.xx>": the milliseconds the match names. */
+    private fun tagMs(m: MatchResult): Long {
+        val frac = m.groupValues[3]
+        val ms = when (frac.length) {
+            0 -> 0L
+            1 -> frac.toLong() * 100
+            2 -> frac.toLong() * 10
+            else -> frac.take(3).toLong()
+        }
+        return m.groupValues[1].toLong() * 60_000 + m.groupValues[2].toLong() * 1_000 + ms
+    }
+
+    /** The words an A2 line carries, in order; the last one runs to [lineEndMs] or half a second. */
+    private fun wordsOfA2(body: String, lineEndMs: Long?): List<LyricWord> {
+        val marks = lrcWordTag.findAll(body).toList()
+        if (marks.isEmpty()) return emptyList()
+        return marks.mapIndexedNotNull { i, m ->
+            val start = tagMs(m)
+            val end = marks.getOrNull(i + 1)?.let { tagMs(it) } ?: (lineEndMs ?: (start + 500L))
+            val text = body.substring(m.range.last + 1, marks.getOrNull(i + 1)?.range?.first ?: body.length).trim()
+            if (text.isEmpty()) null else LyricWord(start, if (end > start) end else start + 300L, text)
+        }
+    }
+
+    // NetEase yrc: "[start,duration](start,duration,0)word(…" per line, each word in its own group.
+    private val yrcLineTag = Regex("""^\[(\d+),(\d+)]""")
+    private val yrcWordTag = Regex("""\((\d+),(\d+),\d+\)([^(]*)""")
+
+    private fun parseYrc(yrc: String): List<LyricLine> = yrc.lineSequence().mapNotNull { raw ->
+        val line = yrcLineTag.find(raw) ?: return@mapNotNull null
+        val start = line.groupValues[1].toLong()
+        val words = yrcWordTag.findAll(raw).mapNotNull { m ->
+            val text = m.groupValues[3].trim()
+            if (text.isEmpty()) null else LyricWord(
+                m.groupValues[1].toLong(),
+                m.groupValues[1].toLong() + m.groupValues[2].toLong(),
+                text,
+            )
+        }.toList()
+        if (words.isEmpty()) null
+        else LyricLine(start, words.joinToString(" ") { it.text }, words = words)
+    }.toList()
+
     private fun parseLrc(lrc: String): List<LyricLine> {
         val out = ArrayList<LyricLine>()
-        for (raw in lrc.split("\n")) {
+        val raws = lrc.split("\n").filter { lrcTag.containsMatchIn(it) }
+        raws.forEachIndexed { index, raw ->
             val tags = lrcTag.findAll(raw).toList()
-            if (tags.isEmpty()) continue
-            val text = raw.substring(tags.last().range.last + 1).trim().ifEmpty { "♪" }
-            for (m in tags) {
-                val frac = m.groupValues[3]
-                val ms = when (frac.length) {
-                    0 -> 0L
-                    1 -> frac.toLong() * 100
-                    2 -> frac.toLong() * 10
-                    else -> frac.take(3).toLong()
-                }
-                out.add(LyricLine(m.groupValues[1].toLong() * 60_000 + m.groupValues[2].toLong() * 1_000 + ms, text))
-            }
+            val body = raw.substring(tags.last().range.last + 1)
+            // The next line's first timestamp is where these words can end.
+            val lineEnd = raws.getOrNull(index + 1)?.let { lrcTag.find(it) }?.let { tagMs(it) }
+            val words = wordsOfA2(body, lineEnd)
+            val text = if (words.isEmpty()) body.trim().ifEmpty { "♪" } else words.joinToString(" ") { it.text }
+            for (m in tags) out.add(LyricLine(tagMs(m), text, words = words.ifEmpty { null }))
         }
         // Collapse runs of empty (instrumental) lines into one ♪.
         val sorted = out.sortedBy { it.timeMs }

@@ -641,10 +641,19 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
     // fills in; a list is drawn from it without waiting for it.
     val index by com.music.spotui.data.index.LibraryIndex.items.collectAsState()
     var tagFilter by remember(p.uri) { mutableStateOf<String?>(null) }
+    // The genres picked here, kept per page while it is open: a genre that leaves the list (a song
+    // goes) leaves this set alone, so the user's choice is not quietly thrown away under them.
+    var genreFilter by remember(p.uri) { mutableStateOf(emptySet<String>()) }
     var aiOnly by remember(p.uri) { mutableStateOf(false) }
     val listTags by remember(p.tracks, index) {
         derivedStateOf {
             com.music.spotui.data.index.IndexRules.allTags(p.tracks.mapNotNull { index["spotify:track:${it.spotifyTrackId}"] })
+        }
+    }
+    // The genres this list carries (from the index's own artist reads): what the filter row offers.
+    val listGenres by remember(p.tracks, index) {
+        derivedStateOf {
+            com.music.spotui.data.index.IndexRules.allGenres(p.tracks.mapNotNull { index["spotify:track:${it.spotifyTrackId}"] })
         }
     }
     val anyGuess by remember(p.tracks, index) {
@@ -781,14 +790,14 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
     // the rows in one derived state: the list re-reads its rows outside composition (a like, a
     // search letter), and keys remembered apart from them could be one list behind (a crash).
     // Rows that move are keyed by their own id, which goes with them wherever they are put.
-    val shown by remember(p, find, sort, reordering, downloadsOnly, tagFilter, aiOnly, index) {
+    val shown by remember(p, find, sort, reordering, downloadsOnly, tagFilter, genreFilter, aiOnly, index) {
         derivedStateOf {
             // "Downloaded": the same test the rows' badge draws from, so a row that shows the mark is a row kept.
             val pool = if (downloadsOnly) all.filter { com.music.spotui.data.offline.OfflineStore.isDownloaded(it.spotifyTrackId) } else all
             val found = if (findable) pool.filter { com.music.spotui.ui.components.matchesFind(find, it.title, it.singer, it.album) } else pool
             // A tag, the AI guess, and what the app-wide preferences leave out of every list.
             val filter = com.music.spotui.data.index.TrackFilter(
-                tag = tagFilter, aiGuessOnly = aiOnly,
+                tag = tagFilter, genres = genreFilter, aiGuessOnly = aiOnly,
                 hideAiGuess = com.music.spotui.data.preferences.ContentFilters.hideAiGuess,
                 hideExplicit = com.music.spotui.data.preferences.ContentFilters.hideExplicit,
             )
@@ -1159,17 +1168,21 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
             }
         }
         // The tags in this list and the AI guess: the same chip row the library uses, under the list's own.
-        if (all.isNotEmpty() && (listTags.isNotEmpty() || anyGuess || tagFilter != null || aiOnly)) item(key = "index-filters") {
+        if (all.isNotEmpty() && (listTags.isNotEmpty() || listGenres.isNotEmpty() || anyGuess || tagFilter != null || genreFilter.isNotEmpty() || aiOnly)) item(key = "index-filters") {
             com.music.spotui.ui.components.IndexFilterChips(
-                listTags, tagFilter, aiOnly,
+                listTags, tagFilter, listGenres, genreFilter, aiOnly,
                 onTag = { tagFilter = it },
+                onGenre = { genre ->
+                    genreFilter = if (genre in genreFilter) genreFilter - genre else genreFilter + genre
+                },
                 onGuess = { aiOnly = !aiOnly },
             )
         }
-        if (shown.first.isEmpty() && (find.isNotBlank() || downloadsOnly || tagFilter != null || aiOnly)) item(key = "find-empty") {
+        if (shown.first.isEmpty() && (find.isNotBlank() || downloadsOnly || tagFilter != null || genreFilter.isNotEmpty() || aiOnly)) item(key = "find-empty") {
             com.music.spotui.ui.components.FindInListEmpty(
                 when {
                     tagFilter != null -> stringResource(R.string.index_filter_tag_none, tagFilter.orEmpty())
+                    genreFilter.isNotEmpty() -> stringResource(R.string.index_filter_genre_none, genreFilter.joinToString(", "))
                     aiOnly -> stringResource(R.string.index_filter_guess_none)
                     downloadsOnly -> stringResource(R.string.library_more_filter_downloaded_none)
                     else -> stringResource(R.string.assisted_curation_search_empty_view_no_result_title, find.trim())

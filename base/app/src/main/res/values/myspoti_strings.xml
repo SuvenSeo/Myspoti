@@ -876,6 +876,7 @@
     <string name="index_filter_guess">AI?</string>
     <string name="index_filter_tag_any">All tags</string>
     <string name="index_filter_tag_none">Nothing holds the tag %1$s</string>
+    <string name="index_filter_genre_none">Nothing in this list is marked %1$s — the index learns genres as artist pages are read</string>
     <string name="index_filter_guess_none">No row in this list is guessed to be AI-made</string>
     <string name="content_section_title">Library and content</string>
     <string name="content_hide_podcasts_title">Hide podcasts and audiobooks</string>

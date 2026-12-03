@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 5.0.0
+
+- 🎛️ **Liked Songs and every list take a genre filter.** The chips under a list now offer the genres its rows carry, most common first, beside the tags and the AI guess: pick several and the list keeps the rows that carry any of them, pick one again and it leaves. A row the index has no genre for yet is kept rather than dropped — the index learns genres per artist as pages are read, and a list opened before that must never empty itself under the user.
+- 🎤 **Lyrics that were timed get their timing back.** Enhanced LRC (`A2`) carries `<mm:ss.xx>` before each word; the parser took everything after the line's own tag verbatim, so those markers rendered as literal text. They are timing now, with each word running to the next, and the last one to the line's end.
+- 🎤 **NetEase is asked for its word-level payload (`yrc`).** The call requested `lv`, `kv`, `tv` and `rv` only; a word-synced `yrc` was never fetched. Where NetEase has one it is used in place of its line-synced LRC, so the sweep has per-word starts and ends for the CJK catalogue that already gives the best translations.
+
 ## 3.0.0
 
 Myspoti 3 is a new app beside Myspoti 2, not an update to it: its own id (`app.myspoti.v3`), its own signing key, its own data. Both install and both keep working. Nothing carries over by itself — export from the old app and import into this one, and it resolves the matches before anything is written.

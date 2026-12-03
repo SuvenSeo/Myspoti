@@ -22,6 +22,38 @@ class IndexRulesTest {
     private fun song(id: String, explicit: Boolean = false) =
         SongsModel(id = 0, title = id, album = "", singer = "", coverUri = "", url = "", spotifyTrackId = id, explicit = explicit)
 
+    @Test fun aGenreFilterKeepsOnlyTheRowsThatCarryIt() {
+        val pop = TrackFilter(genres = setOf("pop"))
+        assertTrue(pop.keeps(song("1"), track("1").copy(genres = listOf("pop", "dance pop"))))
+        assertFalse(pop.keeps(song("2"), track("2").copy(genres = listOf("rock"))))
+        assertTrue("Spotify names genres in its own case", pop.keeps(song("3"), track("3").copy(genres = listOf("Pop"))))
+    }
+
+    @Test fun aGenreFilterKeepsTheRowsItHasNoGenreFor() {
+        // The index learns genres per artist as pages are read: a list opened before that must not
+        // empty itself, so a row with no genre (or no index row at all) is kept.
+        val pop = TrackFilter(genres = setOf("pop"))
+        assertTrue(pop.keeps(song("1"), track("1")))
+        assertTrue(pop.keeps(song("2"), null))
+    }
+
+    @Test fun twoGenresKeepARowThatCarriesEither() {
+        val filter = TrackFilter(genres = setOf("pop", "rock"))
+        assertTrue(filter.keeps(song("1"), track("1").copy(genres = listOf("rock"))))
+        assertTrue(filter.keeps(song("2"), track("2").copy(genres = listOf("pop"))))
+        assertFalse(filter.keeps(song("3"), track("3").copy(genres = listOf("jazz"))))
+    }
+
+    @Test fun aGenreFilterIsNotOffAndAListOfGenresIsMostCommonFirst() {
+        assertFalse(TrackFilter(genres = setOf("pop")).isOff)
+        assertTrue(TrackFilter.NONE.isOff)
+        val genres = IndexRules.allGenres(listOf(
+            track("1").copy(genres = listOf("pop")), track("2").copy(genres = listOf("pop")),
+            track("3").copy(genres = listOf("rock")),
+        ))
+        assertEquals(listOf("pop", "rock"), genres)
+    }
+
     @Test fun aRebuildKeepsTheUsersTags() {
         val before = mapOf("spotify:track:1" to track("1", tags = listOf("gym")))
         val after = IndexRules.merge(before, listOf(track("1", name = "Renamed")), "liked")
