@@ -167,6 +167,11 @@ fun MyNavHost(
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveSettingsScreen(navHostController) else com.music.spotui.ui.screens.SettingsScreen(navHostController)
         }
 
+        // Show mode: the capture self-test and the pulse (Settings > Diagnostics).
+        page(Routes.CaptureTest.route) {
+            com.music.spotui.ui.screens.CaptureTestScreen(navHostController)
+        }
+
         // Extensions: the Store and Installed tabs; one installed extension's page; a repository's extension before install.
         page(Routes.Extensions.route){
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveExtensionsScreen(navHostController) else com.music.spotui.ui.screens.ExtensionsScreen(navHostController)

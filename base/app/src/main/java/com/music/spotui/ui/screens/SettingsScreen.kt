@@ -530,6 +530,14 @@ fun SettingsScreen(navController: NavController) {
                 Text(stringResource(R.string.diagnostic_export_title), color = AppText, fontSize = 16.sp)
                 Text(stringResource(R.string.diagnostic_export_detail), color = AppMuted, fontSize = 12.sp)
             }
+            // Show mode (W6): the capture self-test, the visualiser and the haptics, off by default.
+            Column(
+                Modifier.fillMaxWidth().clickable { navController.navigate(com.music.spotui.ui.navigation.Routes.CaptureTest.route) }
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+            ) {
+                Text(stringResource(R.string.capture_test_title), color = AppText, fontSize = 16.sp)
+                Text(stringResource(R.string.capture_test_row_detail), color = AppMuted, fontSize = 12.sp)
+            }
             }
             if (tab == 6) {
             // The Spotify accounts kept on the phone: switch, add, remove; and signing this one out.

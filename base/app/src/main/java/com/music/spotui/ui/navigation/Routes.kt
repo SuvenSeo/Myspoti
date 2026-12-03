@@ -49,6 +49,8 @@ sealed class Routes(
     /** A repository's extension, before it is installed (by id). */
     object ExtensionEntry : Routes(0, "ExtensionEntry", "extension-store")
     object Profile : Routes(0, "Profile", "profile")
+    /** Show mode: the capture self-test, the visualiser and the haptics (Settings > Diagnostics). */
+    object CaptureTest : Routes(0, "CaptureTest", "capturetest")
 }
 
 /** A Spotify user's profile, by user id (the part after spotify:user:). */
