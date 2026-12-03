@@ -29,6 +29,8 @@ class MyspotiApplication : Application() {
         SongPlayer.attachEngine(Graph.currentSongState)
         // Headphones or Bluetooth gone: pause rather than play on the speaker.
         com.music.spotui.di.NoisyAudio.register(this)
+        // The equalizer's AutoEq curves follow the headphones: a known output gets its curve back.
+        com.music.spotui.data.preferences.EqProfiles.watchOutputs(this)
         // Downloaded songs are no longer reported to Spotify: drop the old report queue,
         // whose replays sent play commands that took over the Web Player.
         runCatching { java.io.File(filesDir, "wrapped_queue.json").delete() }

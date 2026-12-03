@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
@@ -226,6 +227,12 @@ internal fun InstallPrompt() {
                 Text(stringResource(R.string.extensions_prompt_by, authorLine(m.author, p.origin?.repo), m.version, m.id), color = AppMuted, fontSize = 12.sp)
                 Text(stringResource(R.string.extensions_prompt_source, if (p.source == "file") stringResource(R.string.extensions_prompt_source_file) else p.source),
                     color = AppMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // Where it came from, and how much that listing vouches for it (never instead of the tick below).
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    TrustPill(ExtensionStore.trustOfSource(p.source, m.id))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.ext_trust_note), color = AppMuted, fontSize = 11.sp)
+                }
                 if (m.description.isNotBlank()) Text(m.description, color = AppText, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
                 if (plan is InstallPlan.Update && m.changelog.isNotBlank()) {
                     PromptHeader(R.string.extension_changelog)
@@ -483,6 +490,20 @@ internal val Problem = Color(0xFFE5534B)
 
 @Composable
 internal fun VersionPill(version: String) = ExtPill(if (version.startsWith("v")) version else "v$version", AppMuted, tone(0xFF2A2A2A))
+
+/**
+ * The trust tier of a package as one pill: verified (the owner's index names it), community
+ * (listed without that line, or found on GitHub) or unreviewed (a repository the user added).
+ * The label never replaces the install prompt: every tier gets the same prompt and the same risk box.
+ */
+@Composable
+internal fun TrustPill(tier: app.myspoti.extensions.Trust) {
+    when (tier) {
+        app.myspoti.extensions.Trust.VERIFIED -> ExtPill(stringResource(R.string.ext_trust_verified), Color.Black, AppAccent)
+        app.myspoti.extensions.Trust.COMMUNITY -> ExtPill(stringResource(R.string.ext_trust_community), Warning, Warning.copy(alpha = 0.15f))
+        app.myspoti.extensions.Trust.UNREVIEWED -> ExtPill(stringResource(R.string.ext_trust_unreviewed), Warning, Warning.copy(alpha = 0.15f))
+    }
+}
 
 @Composable
 internal fun ExtPill(text: String, color: Color, background: Color) =

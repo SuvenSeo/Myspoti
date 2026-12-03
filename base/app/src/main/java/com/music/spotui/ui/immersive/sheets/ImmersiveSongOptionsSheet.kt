@@ -101,7 +101,11 @@ fun ImmersiveSongOptionsSheet(
     if (showDevices) { com.music.spotui.ui.components.DevicesSheet(onDismiss = { showDevices = false; onDismiss() }); return }
     if (showNerd) { com.music.spotui.ui.components.StatsForNerdsSheet(onDismiss = { showNerd = false; onDismiss() }); return }
     if (showSources) { com.music.spotui.ui.components.LyricsSourceSheet(onDismiss = { showSources = false; onDismiss() }); return }
-    if (showCredits) { CreditsSheet(song = song, onDismiss = { showCredits = false; onDismiss() }); return }
+    if (showCredits) {
+        CreditsSheet(song = song, onDismiss = { showCredits = false; onDismiss() },
+            onOpenArtist = { id, name -> onDismiss(); navController.navigate(com.music.spotui.ui.navigation.artistRoute(name, id)) })
+        return
+    }
     if (showMeaning) {
         ImmersiveMeaningSheet(song.spotifyTrackId, song.title, song.singer, null, coverUrl = song.coverUri) { showMeaning = false; onDismiss() }
         return

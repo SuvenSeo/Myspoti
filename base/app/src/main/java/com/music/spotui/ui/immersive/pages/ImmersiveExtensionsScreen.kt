@@ -68,6 +68,7 @@ import com.music.spotui.ui.screens.ExtIcon
 import com.music.spotui.ui.screens.ExtPill
 import com.music.spotui.ui.screens.InstallPrompt
 import com.music.spotui.ui.screens.RatingLine
+import com.music.spotui.ui.screens.TrustPill
 import com.music.spotui.ui.screens.UrlDialog
 import com.music.spotui.ui.screens.VersionPill
 import com.music.spotui.ui.screens.Warning
@@ -349,6 +350,8 @@ private fun StoreRow(
             Text(e.name, style = Immersive.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Spacer(Modifier.width(6.dp))
             VersionPill(e.version)
+            Spacer(Modifier.width(6.dp))
+            TrustPill(ExtensionStore.trust(repo, e.id))
         }
         if (action == StoreAction.INCOMPATIBLE) Text(incompatibleLine(e), style = Immersive.Caption.copy(color = Warning), maxLines = 1, overflow = TextOverflow.Ellipsis)
         else Text(e.description.ifBlank { authorLine(e.author, e.repo) }, style = Immersive.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)

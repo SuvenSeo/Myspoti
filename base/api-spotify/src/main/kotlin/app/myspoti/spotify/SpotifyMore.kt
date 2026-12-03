@@ -5,8 +5,8 @@ import app.myspoti.api.Audiobook
 import app.myspoti.api.BrowsePage
 import app.myspoti.api.Canvas
 import app.myspoti.api.Category
-import app.myspoti.api.CreditRole
 import app.myspoti.api.Credits
+import app.myspoti.api.ServerColors
 import app.myspoti.api.Device
 import app.myspoti.api.Devices
 import app.myspoti.api.Episode
@@ -38,7 +38,6 @@ import app.myspoti.api.Users
 import app.myspoti.api.WhatsNewContent
 import app.myspoti.api.WhatsNewItem
 import app.myspoti.api.Uri
-import app.myspoti.api.ArtistRef
 import app.myspoti.spotify.bridge.Bridge
 import app.myspoti.spotify.bridge.service
 import app.myspoti.spotify.gql.Gql
@@ -450,13 +449,28 @@ class SpotifyTrackExtras(private val gql: Gql, private val bridge: Bridge, priva
         return Canvas(c.str("uri") ?: "", url, c.str("type") ?: "")
     }
 
-    override suspend fun credits(trackUri: Uri): Credits {
-        val contributors = gql.query("queryTrackCreditsGroupedModal", vars("trackUri" to trackUri))
-            .list("data.trackUnion.creditsTrait.contributors.items")
-        val roles = contributors.groupBy { it.str("role") ?: it.str("roleGroup.name") ?: "" }.map { (role, people) ->
-            CreditRole(role, people.map { ArtistRef(it.str("uri") ?: "", it.str("name") ?: "") })
+    override suspend fun credits(trackUri: Uri): Credits = Credits(creditsFrom(gql.query("queryTrackCreditsGroupedModal", vars("trackUri" to trackUri))))
+
+    /**
+     * The Web Player's header call first (three hexes, one small answer); a cover it gave nothing
+     * for is asked of the now-playing palette, which reads the whole image rather than a sample.
+     */
+    override suspend fun colors(imageUris: List<String>): List<ServerColors> {
+        if (imageUris.isEmpty()) return emptyList()
+        val extracted = runCatching {
+            SpotifyColors.extracted(gql.query("fetchExtractedColors", vars("imageUris" to imageUris)))
+        }.getOrDefault(emptyList())
+        val filled = imageUris.indices.map { extracted.getOrNull(it) ?: ServerColors() }
+        val missing = imageUris.filterIndexed { i, _ -> filled[i].dark == null && filled[i].raw == null }
+        if (missing.isEmpty()) return filled
+        val dynamic = runCatching {
+            SpotifyColors.dynamic(gql.query("getDynamicColorsByUris", vars("imageUris" to missing)))
+        }.getOrDefault(emptyList())
+        var next = 0
+        return imageUris.indices.map { i ->
+            val c = filled[i]
+            if (c.dark != null || c.raw != null) c else dynamic.getOrNull(next++) ?: c
         }
-        return Credits(roles)
     }
 
     override suspend fun radio(seedUri: Uri): Uri? =

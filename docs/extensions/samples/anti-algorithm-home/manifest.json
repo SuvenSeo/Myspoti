@@ -1,0 +1,14 @@
+{
+  "id": "app.myspoti.samples.antialgorithm",
+  "name": "Anti-algorithm row (sample)",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "author": "Myspoti",
+  "description": "A Home row drawn from your own Liked Songs: saved at least two weeks ago and not played lately. No recommendation engine reads it. A reference extension for home.sections (docs/extensions/samples/anti-algorithm-home/README.md).",
+  "category": "discovery",
+  "actions": [
+    { "name": "home.sections", "why": "Shows a row from your Liked Songs at the end of Home" },
+    { "name": "library.read", "why": "Reads your Liked Songs and your recent plays to choose it" },
+    { "name": "storage", "why": "Remembers which row you are on, on this phone" }
+  ]
+}

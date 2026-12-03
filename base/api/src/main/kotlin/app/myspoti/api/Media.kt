@@ -238,6 +238,18 @@ data class Credits(val roles: List<CreditRole>)
 
 data class CreditRole(val role: String, val artists: List<ArtistRef>)
 
+/**
+ * A cover's colours as Spotify's own extractor gives them, `#rrggbb` or null where it gave none:
+ * [dark] for a dark page's header, [light] for a light one, [raw] the untouched sample, and
+ * [bestFit] (only from the now-playing palette) whether the cover prefers "DARK" or "LIGHT".
+ */
+data class ServerColors(
+    val dark: String? = null,
+    val light: String? = null,
+    val raw: String? = null,
+    val bestFit: String? = null,
+)
+
 // --- Devices and Jam ---------------------------------------------------------
 
 data class Device(

@@ -105,6 +105,11 @@ object EqualizerPref {
     fun setPreamp(c: Context, db: Float, save: Boolean = true) =
         custom(c, gains.copyOf(), db.coerceIn(EqBands.PREAMP_MIN_DB, EqBands.PREAMP_MAX_DB), save)
 
+    /** The whole curve at once (an imported AutoEq profile, a saved one): the user's own from here. */
+    fun setCurve(c: Context, gains: FloatArray, preamp: Float, save: Boolean = true) =
+        custom(c, FloatArray(EqBands.COUNT) { gains.getOrElse(it) { 0f }.coerceIn(EqBands.MIN_DB, EqBands.MAX_DB) },
+            preamp.coerceIn(EqBands.PREAMP_MIN_DB, EqBands.PREAMP_MAX_DB), save)
+
     private fun custom(c: Context, g: FloatArray, pre: Float, save: Boolean) {
         customGains = g; customPreamp = pre; preset = EqPreset.CUSTOM
         push()

@@ -284,6 +284,12 @@ interface TrackExtras {
     suspend fun lyrics(trackUri: Uri): Lyrics?
     suspend fun canvas(trackUri: Uri): Canvas?
     suspend fun credits(trackUri: Uri): Credits
+    /**
+     * Spotify's colour extraction for these cover addresses, in the same order (one entry per
+     * address). The same call the Web Player makes for a page header and the now-playing screen;
+     * a cover it cannot read comes back with every field null.
+     */
+    suspend fun colors(imageUris: List<String>): List<ServerColors>
     /** The track's radio, as a playlist uri to play. Works with artist uris too. */
     suspend fun radio(seedUri: Uri): Uri?
     /** Hide this track from recommendations, or show it again. */

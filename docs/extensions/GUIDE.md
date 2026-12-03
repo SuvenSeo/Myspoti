@@ -3,7 +3,10 @@
 Myspoti plays Spotify on its own. Extensions add what it does not do itself. Each one is a small
 script that runs in a sandbox and only does what it asked for when you installed it.
 
-For extension authors, see [API.md](API.md).
+For extension authors, see [API.md](API.md). The store's trust tiers (Verified, Community,
+Unreviewed), the checks a repository runs before listing a package (`myspoti-ext gate`) and how to
+report a security problem are in [SECURITY.md](SECURITY.md). Reference extensions and what a
+bigger one would still need are in [SAMPLES.md](SAMPLES.md).
 
 ## What kinds there are
 
