@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Import and export: reading a track list from a file, reviewing the matches, and writing a collection out. -->
+<resources>
+
+    <string name="transfer_title">Import &amp; export</string>
+    <string name="transfer_tab_import">Import</string>
+    <string name="transfer_tab_export">Export</string>
+
+    <!-- Import: the file, then the review. -->
+    <string name="transfer_import_empty_title">Bring a track list into Spotify</string>
+    <string name="transfer_import_empty_detail">CSV, JSON, M3U/M3U8, or a text file of “Artist - Title” lines. Every track is looked up and shown for review: nothing is added until you confirm.</string>
+    <string name="transfer_choose_file">Choose a file</string>
+    <string name="transfer_choose_another">Change</string>
+    <string name="transfer_unreadable">This file could not be read.</string>
+    <string name="transfer_playlist_name">Playlist name</string>
+    <string name="transfer_summary">%1$d tracks · %2$d ready · %3$d to review · %4$d not found</string>
+    <string name="transfer_skipped">%1$d duplicates and %2$d unreadable lines skipped</string>
+    <string name="transfer_matching">Looking up %1$d of %2$d…</string>
+    <string name="transfer_filter_all">All</string>
+    <string name="transfer_filter_review">To review</string>
+    <string name="transfer_filter_missing">Not found</string>
+    <string name="transfer_accept_high">Accept all sure matches</string>
+    <string name="transfer_drop_unmatched">Drop unmatched</string>
+    <string name="transfer_restore">Restore dropped</string>
+    <string name="transfer_no_artist">No artist</string>
+    <string name="transfer_no_match">No match found — tap to search</string>
+    <string name="transfer_length_differs">The file says %1$s, this track is %2$s</string>
+    <string name="transfer_search_failed">The search failed — tap to try another</string>
+    <string name="transfer_accept">Accept</string>
+    <string name="transfer_drop">Drop</string>
+    <string name="transfer_restore_one">Undo</string>
+    <string name="transfer_from_album">From the file, album: %1$s</string>
+    <string name="transfer_search_spotify">Search Spotify</string>
+    <string name="transfer_create_playlist">Create playlist · %1$d tracks</string>
+    <string name="transfer_created">Playlist created with %1$d tracks.</string>
+    <string name="transfer_partial">Only %1$d of %2$d tracks were added.</string>
+    <string name="transfer_failed">Spotify refused to create the playlist.</string>
+    <string name="transfer_close">Close</string>
+
+    <!-- Export: the source, the format, and where the file goes. -->
+    <string name="transfer_export_source">What to export</string>
+    <string name="transfer_liked_songs">Liked Songs</string>
+    <string name="transfer_a_playlist">A playlist</string>
+    <string name="transfer_an_album">An album from your library</string>
+    <string name="transfer_whole_library">The whole library</string>
+    <string name="transfer_export_format">Format</string>
+    <string name="transfer_csv_detail">Title, artist, album, duration and Spotify id, one row per track. This is the file the import reads back.</string>
+    <string name="transfer_json_detail">A track list with the same fields, plus the source and the export date.</string>
+    <string name="transfer_save_file">Choose where to save</string>
+    <string name="transfer_share">Share the file</string>
+    <string name="transfer_shared">Shared %1$d tracks.</string>
+    <string name="transfer_saved">File saved.</string>
+    <string name="transfer_save_failed">The file could not be saved.</string>
+    <string name="transfer_nothing_to_export">There is nothing to export here.</string>
+    <string name="transfer_loading">Loading…</string>
+    <string name="transfer_none_found">Nothing here yet.</string>
+
+    <!-- Settings > Downloads. -->
+    <string name="settings_section_transfer">Transfer</string>
+    <string name="settings_transfer_import_title">Import a track list</string>
+    <string name="settings_transfer_import_detail">CSV, JSON, M3U or a text list, with a review before anything is added.</string>
+    <string name="settings_transfer_export_title">Export a collection</string>
+    <string name="settings_transfer_export_detail">A playlist, an album, Liked Songs or the whole library, to CSV or JSON.</string>
+    <string name="settings_transfer_detail">Import a track list with a review before it is added, or export a collection to CSV or JSON.</string>
+
+    <!-- The Library's "+": a playlist made from a file. -->
+    <string name="transfer_import_row_title">Import a playlist</string>
+    <string name="transfer_import_row_detail">From CSV, JSON, M3U or a text list</string>
+</resources>

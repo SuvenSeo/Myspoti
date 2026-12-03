@@ -45,6 +45,7 @@ import com.music.spotui.ui.screens.LibraryScreen
 import com.music.spotui.ui.screens.ShowScreen
 import com.music.spotui.ui.screens.QueueScreen
 import com.music.spotui.ui.screens.SearchScreen
+import com.music.spotui.ui.screens.TransferScreen
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion.Pages as IPages
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion.PageFade as IFade
 
@@ -165,6 +166,11 @@ fun MyNavHost(
         // Settings: sound quality, downloads, data, display, language.
         page(Routes.Settings.route){
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveSettingsScreen(navHostController) else com.music.spotui.ui.screens.SettingsScreen(navHostController)
+        }
+
+        // Import and export (Settings, the Library's "+"): the review sits between the file and Spotify.
+        page("${Routes.Transfer.route}/{tab}", arguments = listOf(navArgument("tab") { defaultValue = "import" })) { entry ->
+            TransferScreen(navHostController, entry.arguments?.getString("tab").orEmpty().ifBlank { "import" })
         }
 
         // Extensions: the Store and Installed tabs; one installed extension's page; a repository's extension before install.
