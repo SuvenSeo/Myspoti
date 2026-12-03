@@ -259,6 +259,16 @@ fun SettingsScreen(navController: NavController) {
             // Podcasts: SponsorBlock (SponsorBlockSettings.kt).
             SponsorBlockSettings()
 
+            Section(R.string.settings_section_history)
+            // The Time Machine and the Last.fm / ListenBrainz scrobbling (HistoryScreen.kt).
+            Column(
+                Modifier.fillMaxWidth().clickable { navController.navigate(com.music.spotui.ui.navigation.Routes.History.route) }
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+            ) {
+                Text(stringResource(R.string.history_title), color = AppText, fontSize = 16.sp)
+                Text(stringResource(R.string.history_detail), color = AppMuted, fontSize = 12.sp)
+            }
+
             Section(R.string.settings_section_data)
             OptionRow(
                 label = stringResource(R.string.energy_saver_title),

@@ -113,6 +113,13 @@
                 <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- Back from Last.fm's approval page (Settings > History): the token comes in this link. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="myspoti" android:host="lastfm" />
+            </intent-filter>
             <!-- No autoVerify: these are Spotify's domains, verification can never
                  pass for this app. spotify.link / spoti.fi short links (how the official
                  apps share a collaborative playlist invitation) are offered too: the id and

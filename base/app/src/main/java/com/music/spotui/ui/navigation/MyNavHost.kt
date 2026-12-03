@@ -134,6 +134,11 @@ fun MyNavHost(
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveRecapScreen(navHostController) else com.music.spotui.ui.screens.RecapScreen(navHostController)
         }
 
+        // Listening history: an hour of any day rebuilt as a queue, and the scrobbling settings.
+        page(Routes.History.route) {
+            com.music.spotui.ui.screens.HistoryScreen(navHostController)
+        }
+
         // "Your year, actually": the year's deck. A card is an image, so both looks open this one screen.
         page(Routes.YearDeck.route) {
             com.music.spotui.ui.screens.YearDeckScreen(navHostController)
