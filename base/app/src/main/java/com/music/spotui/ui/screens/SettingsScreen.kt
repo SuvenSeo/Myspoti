@@ -240,6 +240,8 @@ fun SettingsScreen(navController: NavController) {
                 checked = com.music.spotui.data.preferences.DownloadSyncPref.on,
                 onChecked = { com.music.spotui.data.preferences.DownloadSyncPref.set(ctx, it) },
             )
+            // The party screen on a TV: its server and the port it listens on (com.music.spotui.party).
+            PartyRow()
             Section(R.string.settings_section_library)
             // Live Radio: adds the pinned Library row under Local Files (see com.music.spotui.radio).
             OptionRow(
@@ -977,6 +979,36 @@ private fun OrientationRow() {
                         .clickable { pref.set(ctx, value) }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
+            }
+        }
+    }
+}
+
+/**
+ * The party screen on a TV: the switch that opens its server, and the port it listens on. The
+ * server runs only while the party screen is open there, so the switch is what a TV reads.
+ */
+@Composable
+private fun PartyRow() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val pref = com.music.spotui.data.preferences.PartyPref
+    OptionRow(
+        label = stringResource(R.string.party_settings_title),
+        detail = stringResource(R.string.party_settings_detail),
+        checked = pref.on,
+        onChecked = { pref.set(ctx, it) },
+    )
+    if (!pref.on) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+        Text(stringResource(R.string.party_settings_port), color = AppMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+            for (value in listOf(8765, 8766, 9000, 8080)) {
+                val selected = pref.port == value
+                Text("$value", color = if (selected) Color.Black else AppText, fontSize = 14.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(50))
+                        .background(if (selected) com.music.spotui.ui.theme.AppAccent else tone(0xFF2A2A2A))
+                        .clickable { pref.setPort(ctx, value) }
+                        .padding(horizontal = 16.dp, vertical = 8.dp))
             }
         }
     }
