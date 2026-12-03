@@ -213,8 +213,8 @@ dependencies {
 }
 /**
  * `./gradlew :app:collectApks` after assembleRelease: the APKs under clear names in
- * build/release-apks/: Myspoti-2.4.0-ARMv8.apk (64-bit phones, almost all of them),
- * Myspoti-2.4.0-ARMv7.apk (32-bit), Myspoti-2.4.0-universal.apk (both) and Myspoti-2.4.0-TV.apk
+ * build/release-apks/: V5-Sonnet-5.0.0-ARMv8.apk (64-bit phones, almost all of them),
+ * V5-Sonnet-5.0.0-ARMv7.apk (32-bit), V5-Sonnet-5.0.0-universal.apk (both) and V5-Sonnet-5.0.0-TV.apk
  * (Android TV: the universal APK, since many TVs run 32-bit apps on a 64-bit chip). Betas are
  * Myspoti-Beta-..., the optimised dev builds Myspoti-dev-...
  */
@@ -222,7 +222,7 @@ tasks.register("collectApks") {
     mustRunAfter("assembleRelease")
     val version = (findProperty("appVersionName") as String?) ?: "2.4.0"
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
-    val app = when { findProperty("overDev") != null -> "Myspoti-dev"; beta -> "Myspoti-Beta"; else -> "V3-Myspoti" }
+    val app = when { findProperty("overDev") != null -> "Sonnet-dev"; beta -> "Sonnet-Beta"; else -> "V5-Sonnet" }
     // Copies: the configuration cache cannot keep a reference to the script's own values.
     val abis = RELEASE_ABIS.toList()
     val abiNames = ABI_NAMES.toMap()
