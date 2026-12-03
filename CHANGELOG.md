@@ -2,6 +2,22 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 3.0.0
+
+Myspoti 3 is a new app beside Myspoti 2, not an update to it: its own id (`app.myspoti.v3`), its own signing key, its own data. Both install and both keep working. Nothing carries over by itself — export from the old app and import into this one, and it resolves the matches before anything is written.
+
+- 📚 **The app knows what you have.** A local index behind every list: your own tags with a chip filter, sort by year and by plays, an honest **AI?** badge with a "Not made with AI" correction that survives rebuilds, hide podcasts, audiobooks and explicit tracks everywhere, a reset for Recently Played, and pins past the four Spotify allows.
+- 🔁 **Import and export, in both directions.** CSV, JSON, M3U8, plain lists. Every uncertain match is shown with alternatives and can be replaced or dropped before a single playlist is written; a duration check refuses a candidate 60 seconds off rather than mislabelling it. Export what you have — Liked Songs, a playlist, the whole library — in the same CSV the importer reads back.
+- 🕰️ **History you own.** Every play recorded, skips included, with an honest count rule; scrobbling to **Last.fm** and **ListenBrainz** from one pane, queued offline and flushed in order; export the lot. **Time Machine** replays any hour of your listening life.
+- 🎞️ **Recap 2.0.** This month, this year and all time, with a stories reel you can save as an image or an MP4 and **Month as a Poster**. Streaks tolerate one missed day.
+- 🎤 **Karaoke.** Word-by-word lyric fill, oversized, with the next line ghosted and a duet split — and a **vocal fader** on audio you own, which takes the centre channel out of your own downloads and local files. It is a filter, not a stem, and it says so.
+- 🎚️ **Sound you can see.** Show mode captures our own output — never another app's — draws a spectrum and a beat, buzzes the phone and can drive your room lights through an extension. A five-second self-test at Settings says whether it works on your phone and why, and everything it feeds stays off until it does.
+- 📺 **Party Screen.** The TV becomes the stage; guests scan a QR and queue from their own browser, with a six-digit code, rate limits and a host who approves skips. No Jam, no Premium, no app to install.
+- 🔔 **Android, properly.** Live Update lyrics on Android 16 through the notification, a vinyl widget that turns while a song plays, a Quick Settings tile, shortcuts, and 48 dp everywhere they were missed.
+- ✍️ **Credits and Audio Path.** Songwriters, producers and engineers as a real screen, tappable through to the artist. AutoEq curves onto the ten bands, per headphone, with headroom that cannot clip.
+- ⬇️ **Offline that stops guessing.** Storage accounted per download and per list before you start, LRU pruning that never touches the playing song or the next one, sha256 at download with a repair action, and lyrics kept for downloaded tracks. Your files are the source of truth now: a missing index no longer reads as "nothing is downloaded".
+- 🧩 **Extensions you can judge.** Trust tiers — verified, community, unreviewed — resolved only from the listing, a `myspoti-ext gate` check run in CI, a security-disclosure page, and a first-party anti-algorithm Home extension to copy from.
+
 ## 2.10.2
 
 - 🔑 **The sign-in page now uses the phone's own browser identity by default.** A report from a phone that could not sign in showed the login stopping at Spotify's `login/code/send` with HTTP 400 while the page was asked for with a spoofed desktop identity from an Android WebView — exactly what Spotify's anti-bot check rejects. The player keeps the desktop identity it needs; only the sign-in pages change.

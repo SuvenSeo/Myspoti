@@ -137,6 +137,10 @@ object UpdateChecker {
         return Release(version, url, prefs.getString("notes", null).orEmpty(), prefs.getString("apk", null).orEmpty()).takeIf { isNewer(version, BuildConfig.VERSION_NAME) }
     }
 
+    /** The APK names of each channel: the 3.x app, and the 2.x betas it still reads. */
+    private const val STABLE_PREFIX = "V3-Myspoti"
+    private const val BETA_PREFIX = "Myspoti-Beta"
+
     /** The ABIs a release carries one APK for, and their names in it (as app/build.gradle.kts `collectApks`). */
     internal val RELEASE_ABIS = mapOf("arm64-v8a" to "ARMv8", "armeabi-v7a" to "ARMv7")
 
@@ -165,13 +169,17 @@ object UpdateChecker {
     internal fun apkAsset(release: JSONObject, beta: Boolean = isBeta, abis: List<String> = deviceAbis): String {
         val assets = release.optJSONArray("assets") ?: return ""
         val version = release.optString("tag_name").removePrefix("v")
-        val named = "${if (beta) "Myspoti-Beta" else "Myspoti"}-$version"
+        // The channel's own names first ("V3-Myspoti-3.0.0-ARMv8.apk"), then the 2.x ones
+        // ("Myspoti-2.5.0-ARMv8.apk"), so a release under either spelling is read.
+        val names = if (beta) listOf(BETA_PREFIX) else listOf(STABLE_PREFIX, "Myspoti")
         val channel = "myspoti-${if (beta) "beta" else "stable"}-$version"
         val byName = (0 until assets.length()).map { assets.getJSONObject(it) }
             .associateBy { it.optString("name").lowercase() }
         val ours = abis.filter { it in RELEASE_ABIS }
-        val want = ours.map { "$named-${RELEASE_ABIS.getValue(it)}.apk" } + ours.map { "$channel-$it.apk" } +
-            listOf("$named-universal.apk", "$channel-universal.apk", "$channel.apk", "myspoti-$version.apk")
+        val want = names.flatMap { n -> ours.map { "$n-$version-${RELEASE_ABIS.getValue(it)}.apk" } } +
+            ours.map { "$channel-$it.apk" } +
+            names.flatMap { n -> listOf("$n-$version-universal.apk") } +
+            listOf("$channel-universal.apk", "$channel.apk", "myspoti-$version.apk")
         // The exact names first, then the same APKs named after another spelling of the version.
         val asset = want.firstNotNullOfOrNull { byName[it.lowercase()] }
             ?: (ours + UNIVERSAL).firstNotNullOfOrNull { wanted ->
@@ -186,7 +194,9 @@ object UpdateChecker {
      */
     private fun assetAbi(name: String, beta: Boolean): String? {
         val lower = name.lowercase()
-        if (!lower.startsWith("myspoti") || !lower.endsWith(".apk")) return null
+        val prefix = STABLE_PREFIX.lowercase()
+        // This channel's own names, or the 2.x ones ("myspoti-...") a release still carries.
+        if (!(lower.startsWith("$prefix-") || lower.startsWith("myspoti")) || !lower.endsWith(".apk")) return null
         // The other channel's APK, and the local test builds, never update this app.
         if (lower.startsWith("myspoti-beta") != beta) return null
         if (lower.startsWith("myspoti-dev") || lower.startsWith("myspoti-automixlab")) return null
