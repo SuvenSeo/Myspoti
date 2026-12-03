@@ -96,6 +96,14 @@ fun App() {
             })
         }
     }
+    // A launcher shortcut (resume playlist, Liked Songs, downloads): the page it names, over what was open.
+    val shortcutRoute by com.music.spotui.shortcuts.HomeShortcuts.pending.collectAsState()
+    LaunchedEffect(shortcutRoute) {
+        val route = shortcutRoute ?: return@LaunchedEffect
+        com.music.spotui.shortcuts.HomeShortcuts.pending.value = null
+        com.music.spotui.ui.navigation.PlayerSheet.close()
+        runCatching { navController.navigateSingleTop(route) }
+    }
     val shareTarget by com.music.spotui.ui.components.SpotifyCode.request.collectAsState()
     shareTarget?.let { t -> com.music.spotui.ui.components.SpotifyCodeSheet(t) { com.music.spotui.ui.components.SpotifyCode.request.value = null } }
 

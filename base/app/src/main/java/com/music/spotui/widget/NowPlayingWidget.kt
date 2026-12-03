@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
 import app.myspoti.engine.R
 import com.music.spotui.di.SongPlayer
 import kotlinx.coroutines.CoroutineScope
@@ -79,6 +80,8 @@ class NowPlayingWidget : AppWidgetProvider() {
                 val bmp = cover.takeIf { coverUrl == s.coverUrl }
                 if (bmp != null) setImageViewBitmap(R.id.widget_cover, bmp) else setImageViewResource(R.id.widget_cover, R.mipmap.ic_launcher)
                 setImageViewResource(R.id.widget_play, if (s.playing) app.myspoti.host.android.R.drawable.msp_ic_pause else app.myspoti.host.android.R.drawable.msp_ic_play)
+                // The accent picked in Settings, which this widget used to ignore (white icon on every theme).
+                setInt(R.id.widget_play, "setColorFilter", com.music.spotui.data.api.SupportReminder.accentColor.toArgb())
                 setOnClickPendingIntent(R.id.widget_previous, action(context, ACTION_PREVIOUS, 1))
                 setOnClickPendingIntent(R.id.widget_play, action(context, ACTION_TOGGLE, 2))
                 setOnClickPendingIntent(R.id.widget_next, action(context, ACTION_NEXT, 3))

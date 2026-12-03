@@ -255,6 +255,12 @@ object SongPlayer {
         restoreLastTrack(state)
         restoreRepeat(state)
         scope.launch { api.player.state.collect { s -> if (acceptsSessionUpdates()) applyState(s) } }
+        // The lyrics of the song playing, once they arrive: the live update starts showing its line.
+        scope.launch {
+            com.music.spotui.data.api.LyricsApi.early.collect { found ->
+                if (found != null) pushNotification(null, boundState?.likeState?.value ?: false)
+            }
+        }
         ConnectMirror.attach()
         // Another device plays (the phone as a remote): the state is read again every few seconds
         // so the notification, the mini player and the slider keep up. Reported: the notification
@@ -623,12 +629,35 @@ object SongPlayer {
             // extension's song, or their shuffle button could only ever turn it on (reported).
             shuffle = isShuffleOn(),
             episode = !ad && isEpisode,
+            lyricLines = lyricLines(song),
+            liveLyrics = !ad && com.music.spotui.data.preferences.LiveLyricsPref.on,
         ))
         com.music.spotui.widget.NowPlayingWidget.show(Graph.app,
             title = title,
             artist = artist,
             coverUrl = cover,
             playing = isPlaying() && !ad)
+        com.music.spotui.widget.VinylWidget.show(Graph.app,
+            title = title,
+            artist = artist,
+            coverUrl = cover,
+            playing = isPlaying() && !ad)
+        // The system's own surfaces: the Quick Settings tile and the launcher's long-press shortcuts.
+        com.music.spotui.tile.MusicTile.refresh(Graph.app, isPlaying() && !ad, title.isNotBlank() && !ad, title)
+        com.music.spotui.shortcuts.HomeShortcuts.refresh(Graph.app)
+    }
+
+    /**
+     * The song's timed lines for the live update, when they are already here (the lyrics are
+     * fetched ahead with the song). Empty while they load, while the setting is off, or when the
+     * source has no timings: the notification then shows the artist, never a guessed line.
+     */
+    private fun lyricLines(song: SongsModel?): List<NowPlayingInfo.LyricCue> {
+        if (!com.music.spotui.data.preferences.LiveLyricsPref.on) return emptyList()
+        val track = song?.let(::lyricsTrack) ?: currentLyricsTrack() ?: return emptyList()
+        val lyrics = com.music.spotui.data.api.LyricsApi.known(track) ?: return emptyList()
+        return com.music.spotui.data.entity.LyricsTiming.timedLines(lyrics)
+            .map { NowPlayingInfo.LyricCue(it.startMs, it.text) }
     }
 
     /** The hidden songs ("Not interested") skipped in a row; one met twice means the list holds nothing else. */

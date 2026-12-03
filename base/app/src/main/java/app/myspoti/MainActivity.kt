@@ -643,6 +643,11 @@ class MainActivity : AppCompatActivity() {
     /** Spotify links (open.spotify.com/...) play their item; voice search plays its best match. */
     private fun handle(intent: Intent?) {
         intent ?: return
+        // A launcher shortcut: its page opens over whatever was on screen.
+        com.music.spotui.shortcuts.HomeShortcuts.intentRoute(intent)?.let {
+            com.music.spotui.shortcuts.HomeShortcuts.pending.value = it
+            return
+        }
         when (intent.action) {
             Intent.ACTION_VIEW -> {
                 val link = intent.data?.toString() ?: return

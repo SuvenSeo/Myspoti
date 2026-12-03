@@ -1,0 +1,124 @@
+package com.music.spotui.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.view.View
+import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
+import app.myspoti.engine.R
+import com.music.spotui.di.SongPlayer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/**
+ * Home screen widget (3x2), beside [NowPlayingWidget]: the cover as the label of a record, turning
+ * while a song plays, with previous, play / pause and next. [show] is called with each now-playing
+ * change; the buttons drive [SongPlayer]. The record's motion is the framework's own indeterminate
+ * ring: a widget has no frame clock to spin a bitmap with.
+ */
+class VinylWidget : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = render(context, manager, ids)
+
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            ACTION_PREVIOUS -> SongPlayer.previous()
+            ACTION_TOGGLE -> if (SongPlayer.isPlaying()) SongPlayer.pause(by = "widget") else SongPlayer.play(by = "widget")
+            ACTION_NEXT -> SongPlayer.next()
+            else -> super.onReceive(context, intent)
+        }
+    }
+
+    companion object {
+        private const val ACTION_PREVIOUS = "app.myspoti.vinyl.PREVIOUS"
+        private const val ACTION_TOGGLE = "app.myspoti.vinyl.TOGGLE"
+        private const val ACTION_NEXT = "app.myspoti.vinyl.NEXT"
+        /** The label's side: small, rounded, drawn from Glide's cached decode. */
+        private const val LABEL_PX = 160
+
+        private data class Shown(val title: String, val artist: String, val coverUrl: String?, val playing: Boolean)
+
+        @Volatile private var shown = Shown("", "", null, false)
+        @Volatile private var label: Bitmap? = null
+        @Volatile private var labelUrl: String? = null
+        private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        /** The track on screen changed (or its play state): turn or stop the record, and redraw. */
+        fun show(context: Context, title: String, artist: String, coverUrl: String?, playing: Boolean) {
+            val next = Shown(title, artist, coverUrl, playing)
+            if (next == shown) return
+            shown = next
+            val app = context.applicationContext
+            val manager = AppWidgetManager.getInstance(app)
+            val ids = manager.getAppWidgetIds(ComponentName(app, VinylWidget::class.java))
+            if (ids.isEmpty()) return
+            render(app, manager, ids)
+            if (coverUrl != null && coverUrl != labelUrl) io.launch {
+                val bitmap = runCatching {
+                    com.bumptech.glide.Glide.with(app).asBitmap().load(coverUrl).submit(LABEL_PX, LABEL_PX).get()
+                }.getOrNull() ?: return@launch
+                // A later track may have replaced it meanwhile.
+                if (shown.coverUrl != coverUrl) return@launch
+                label = round(bitmap)
+                labelUrl = coverUrl
+                render(app, manager, ids)
+            }
+        }
+
+        private fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {
+            val animations = android.provider.Settings.Global.getFloat(context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+            val content = VinylContent.of(shown.title, shown.artist, shown.coverUrl, shown.playing, animations)
+            val accent = com.music.spotui.data.api.SupportReminder.accentColor.toArgb()
+            val views = RemoteViews(context.packageName, R.layout.widget_vinyl).apply {
+                setTextViewText(R.id.widget_vinyl_title, content.title.ifBlank { context.getString(R.string.app_name) })
+                setTextViewText(R.id.widget_vinyl_artist, content.artist)
+                setViewVisibility(R.id.widget_vinyl_spin, if (content.spinning) View.VISIBLE else View.GONE)
+                val art = label.takeIf { labelUrl == shown.coverUrl }
+                if (art != null) setImageViewBitmap(R.id.widget_vinyl_label, art)
+                else setImageViewResource(R.id.widget_vinyl_label, R.mipmap.ic_launcher)
+                setImageViewResource(R.id.widget_vinyl_play,
+                    if (content.playing) app.myspoti.host.android.R.drawable.msp_ic_pause else app.myspoti.host.android.R.drawable.msp_ic_play)
+                setInt(R.id.widget_vinyl_play, "setColorFilter", accent)
+                setOnClickPendingIntent(R.id.widget_vinyl_previous, action(context, ACTION_PREVIOUS, 1))
+                setOnClickPendingIntent(R.id.widget_vinyl_play, action(context, ACTION_TOGGLE, 2))
+                setOnClickPendingIntent(R.id.widget_vinyl_next, action(context, ACTION_NEXT, 3))
+                val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                if (open != null) setOnClickPendingIntent(R.id.widget_vinyl_root,
+                    PendingIntent.getActivity(context, 4, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            }
+            manager.updateAppWidget(ids, views)
+        }
+
+        /** The label as a disc: the cover's centre, cropped round, with the record's groove at its edge. */
+        private fun round(bitmap: Bitmap): Bitmap {
+            val size = minOf(bitmap.width, bitmap.height)
+            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val path = Path().apply { addCircle(size / 2f, size / 2f, size / 2f, Path.Direction.CW) }
+            canvas.clipPath(path)
+            val left = (bitmap.width - size) / 2
+            val top = (bitmap.height - size) / 2
+            canvas.drawBitmap(bitmap, Rect(left, top, left + size, top + size), Rect(0, 0, size, size), Paint(Paint.FILTER_BITMAP_FLAG))
+            canvas.drawCircle(size / 2f, size / 2f, size / 2f - 1f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f; color = 0xFF111111.toInt() })
+            return out
+        }
+
+        private fun action(context: Context, action: String, code: Int) = PendingIntent.getBroadcast(
+            context, code, Intent(context, VinylWidget::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+}
