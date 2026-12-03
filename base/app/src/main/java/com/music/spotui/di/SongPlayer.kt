@@ -1014,12 +1014,14 @@ object SongPlayer {
     /** The open listen is written and closed: nothing more is added to it when the same song comes back. */
     private fun closeListen() {
         val s = listenSong ?: return
-        com.music.spotui.data.local.ListenHistory.record(com.music.spotui.data.local.ListenHistory.Listen(
+        val listen = com.music.spotui.data.local.ListenHistory.Listen(
             System.currentTimeMillis(), listenKey, s.title, s.singer, s.album, s.coverUri, listenPlayedMs, listenSource,
             com.music.spotui.data.local.ListenHistory.artistsOf(s.singer, s.artistIds),
             durationMs = s.durationMs.toLong().takeIf { it > 0L },
             context = listenContext, episode = listenEpisode, online = listenOnline,
-        ))
+        )
+        com.music.spotui.data.local.ListenHistory.record(listen)
+        com.music.spotui.data.scrobble.Scrobbler.onListen(listen)
         listenKey = ""; listenSong = null; listenPlayedMs = 0; listenTickAt = 0; listenWasPlaying = false
     }
 

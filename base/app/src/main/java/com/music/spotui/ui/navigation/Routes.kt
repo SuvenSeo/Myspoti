@@ -35,6 +35,8 @@ sealed class Routes(
     object Episodes : Routes(0, "Episodes", "episodes")
     object NewEpisodes : Routes(0, "NewEpisodes", "newepisodes")
     object Recap : Routes(0, "Recap", "recap")
+    /** Listening history: the Time Machine and the scrobbling settings (data/scrobble). */
+    object History : Routes(0, "History", "history")
     /** The year in review deck ("Your year, actually"), opened from the recap. */
     object YearDeck : Routes(0, "YearDeck", "yeardeck")
     object Recent : Routes(0, "Recent", "recent")
