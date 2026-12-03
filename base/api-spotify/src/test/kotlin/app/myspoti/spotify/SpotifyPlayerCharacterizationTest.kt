@@ -25,7 +25,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class SpotifyPlayerCharacterizationTest {
     private class FakeHost : BridgeHost {
-        override val messages = MutableSharedFlow<String>(extraBufferCapacity = 64)
+        override val messages = MutableSharedFlow<String>(replay = 16, extraBufferCapacity = 64)
         /** Every call the player made: method, its arguments (json text) and when it was sent. */
         val calls = CopyOnWriteArrayList<Triple<String, String, Long>>()
         override suspend fun evaluate(script: String) {

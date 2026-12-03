@@ -27,7 +27,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class PlaybackFollowUpTest {
     private class FakeHost : BridgeHost {
-        override val messages = MutableSharedFlow<String>(extraBufferCapacity = 64)
+        override val messages = MutableSharedFlow<String>(replay = 16, extraBufferCapacity = 64)
         val calls = CopyOnWriteArrayList<Pair<String, String>>()
         override suspend fun evaluate(script: String) {
             val m = Regex("""Myspoti\.call\((\d+), "([^"]+)", (.*)\)\.catch""", RegexOption.DOT_MATCHES_ALL).find(script) ?: return

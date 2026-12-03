@@ -23,7 +23,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class ReloadTest {
     private class FakeHost : BridgeHost {
-        override val messages = MutableSharedFlow<String>(extraBufferCapacity = 64)
+        override val messages = MutableSharedFlow<String>(replay = 16, extraBufferCapacity = 64)
         /** Every call the player made: method and when it was sent. */
         val calls = CopyOnWriteArrayList<Pair<String, Long>>()
         override suspend fun evaluate(script: String) {

@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test
  */
 class StalledFlagTest {
     private class FakeHost : BridgeHost {
-        override val messages = MutableSharedFlow<String>(extraBufferCapacity = 64)
+        override val messages = MutableSharedFlow<String>(replay = 16, extraBufferCapacity = 64)
         /** The media element's clock (s); it moves on each read while [moving]. */
         @Volatile var time = 10.0
         @Volatile var moving = false

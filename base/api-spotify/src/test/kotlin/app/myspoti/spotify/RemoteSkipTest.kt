@@ -21,7 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** Reported: on another device, a skip moved the sound back to the phone. Only a plain skip reaches that device. */
 class RemoteSkipTest {
     private class FakeHost(val active: Boolean) : BridgeHost {
-        override val messages = MutableSharedFlow<String>(extraBufferCapacity = 64)
+        override val messages = MutableSharedFlow<String>(replay = 16, extraBufferCapacity = 64)
         val calls = CopyOnWriteArrayList<String>()
         override suspend fun evaluate(script: String) {
             val m = Regex("""Myspoti\.call\((\d+), "([^"]+)", (.*)\)\.catch""", RegexOption.DOT_MATCHES_ALL).find(script) ?: return
