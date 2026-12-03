@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Myspoti's own texts (English default, French, Italian). -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="welcome_lead">Your music,</string>
     <string name="welcome_rotate_ads">without ads.</string>
     <string name="welcome_rotate_lyrics">with word-by-word lyrics.</string>
@@ -819,4 +819,31 @@
     <string name="ext_settings_header">Extension settings</string>
     <string name="queue_autoplay_heading">Autoplay</string>
     <string name="login_help_native_ua">Use the phone\'s own browser for the sign-in</string>
+
+    <string name="party_title" tools:ignore="MissingTranslation">Party</string>
+    <string name="party_off" tools:ignore="MissingTranslation">The party is off. Turn it on in the settings of the phone to open this room.</string>
+    <string name="party_unavailable" tools:ignore="MissingTranslation">No network: guests cannot join.</string>
+    <string name="party_join" tools:ignore="MissingTranslation">JOIN ON YOUR PHONE</string>
+    <string name="party_guests" tools:ignore="MissingTranslation">%1$d here</string>
+    <string name="party_up_next" tools:ignore="MissingTranslation">UP NEXT</string>
+    <string name="party_now_playing" tools:ignore="MissingTranslation">NOW PLAYING</string>
+    <string name="party_nothing" tools:ignore="MissingTranslation">Nothing playing</string>
+    <string name="party_no_lyrics" tools:ignore="MissingTranslation">No lyrics for this song.</string>
+    <string name="party_queue_empty" tools:ignore="MissingTranslation">The queue is empty: guests add the first song.</string>
+    <string name="party_controls" tools:ignore="MissingTranslation">Party controls</string>
+    <string name="party_host" tools:ignore="MissingTranslation">Party controls</string>
+    <string name="party_close" tools:ignore="MissingTranslation">Close</string>
+    <string name="party_kick" tools:ignore="MissingTranslation">Remove</string>
+    <string name="party_clear_queue" tools:ignore="MissingTranslation">Clear queue</string>
+    <string name="party_trust_on" tools:ignore="MissingTranslation">Trust guests</string>
+    <string name="party_trust_off" tools:ignore="MissingTranslation">Host approves skips</string>
+    <string name="party_trust_detail" tools:ignore="MissingTranslation">On, a majority of the room skips at once. Off, the skip waits for you.</string>
+    <string name="party_skip_asked" tools:ignore="MissingTranslation">%1$d guests asked to skip this song.</string>
+    <string name="party_allow" tools:ignore="MissingTranslation">Skip it</string>
+    <string name="party_deny" tools:ignore="MissingTranslation">Keep it</string>
+    <string name="party_no_guests" tools:ignore="MissingTranslation">Nobody has joined yet. The code is at the top right.</string>
+    <string name="party_host_hint" tools:ignore="MissingTranslation">Guests only queue songs: nothing is added to your Spotify account.</string>
+    <string name="party_settings_title" tools:ignore="MissingTranslation">Party screen</string>
+    <string name="party_settings_detail" tools:ignore="MissingTranslation">On a TV, guests queue and vote from their phone\'s browser. The server runs only while the party screen is open.</string>
+    <string name="party_settings_port" tools:ignore="MissingTranslation">Port</string>
 </resources>

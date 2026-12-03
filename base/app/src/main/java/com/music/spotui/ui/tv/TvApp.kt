@@ -114,7 +114,7 @@ fun TvApp() {
 
     BackHandler(enabled = pages.isNotEmpty()) { pages.removeAt(pages.lastIndex) }
     BackHandler(enabled = pages.isEmpty() && tab == TvTab.NowPlaying) { tab = from }
-    BackHandler(enabled = pages.isEmpty() && (tab == TvTab.Library || tab == TvTab.Search)) { tab = TvTab.Home }
+    BackHandler(enabled = pages.isEmpty() && (tab == TvTab.Library || tab == TvTab.Search || tab == TvTab.Party)) { tab = TvTab.Home }
 
     TvFrame(tab, ::select) {
         when {
@@ -127,6 +127,7 @@ fun TvApp() {
             }
             tab == TvTab.Home -> TvHome(open)
             tab == TvTab.Library -> TvLibrary(open)
+            tab == TvTab.Party -> TvParty()
             else -> TvSearch(open, played)
         }
     }
@@ -140,6 +141,7 @@ internal fun TvFrame(tab: TvTab, onSelect: (TvTab) -> Unit, page: @Composable ()
         TvTab.Library to stringResource(R.string.aa_library),
         TvTab.Search to stringResource(R.string.navigationbar_musicappitems_search_title),
         TvTab.NowPlaying to stringResource(R.string.immersive_shell_now_playing),
+        TvTab.Party to stringResource(R.string.party_title),
     )
     Box(Modifier.fillMaxSize().background(TvBg)) {
         // The player runs under the bar to the top of the screen; the other pages start below it.
