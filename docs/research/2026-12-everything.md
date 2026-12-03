@@ -52,7 +52,7 @@ shape; **Harmony**, **ViTune**, **Beatbump** and **BlackHole** for how one-backe
 - **Daylist** — "Users on our free experience around the world will find their daylists regularly updating"
 - **Blend** — Community KB: "Premium and free users"
 - **Song Psychic** — 2024 launch: "available to Spotify's free and Premium subscribers in 64 markets"
-- **Listening stats / badges (top-listener, early fan)** — —
+- **Listening stats / badges (top-listener, early fan)** — the web route answers with an "open the app" modal; the native app keeps them to itself
 - **Host a Jam** — "Note: Premium is needed to start and host a Jam. Free users can join and add songs to a Jam hosted by a Premium user"
 - **Group Session** — Retired; "Group Session has been replaced by Jams"
 - **Spotify Connect (control another device)** — Support page carries no Premium label; "Spotify Free now works on Bose/Sonos" (2018-)
@@ -61,7 +61,7 @@ shape; **Harmony**, **ViTune**, **Beatbump** and **BlackHole** for how one-backe
 - **Music videos** — "Watch music videos uninterrupted" (Premium benefits); beta Premium-only in US/Canada from Dec 2025
 - **Podcast exclusives** — Some Spotify-owned/exclusive shows may carry ads on Premium too ("Spotify Premium reserves the right to insert ads on exclusive podcasts")
 - **Podcast ads** — "Premium removes ads from the music listening experience" — podcasts keep dynamic and host-read ads on Premium
-- **Lyrics** — "Lyrics are now available for Spotify users across both our free and Premium tiers" (after the 2023–24 cap was dropped); offline lyrics are Premium (Feb 2026)
+- **Lyrics** — "Lyrics are now available for Spotify users across both our free and Premium tiers" (after the 2023–24 cap was dropped); lyrics saved for offline singing are reported Premium-only
 - **Karaoke / "Sing"** — No global karaoke product; "Sing" via Joysound is Japan-only
 - **Merch, Concerts, Live Events** — Not listed as Premium anywhere
 - **K-Pop ON!, Peloton workouts, DJ-software export** — Premium benefits list them as Premium extras
