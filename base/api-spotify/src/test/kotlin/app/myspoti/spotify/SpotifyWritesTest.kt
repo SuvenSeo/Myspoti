@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test
 /** Answers each `Myspoti.call(id, method, args)` with [reply] and keeps every request it was sent. */
 private class RecordingHost(val reply: (JsonObject) -> JsonElement) : BridgeHost {
     val calls = mutableListOf<JsonObject>()
-    override val messages = MutableSharedFlow<String>(extraBufferCapacity = 64)
+    override val messages = MutableSharedFlow<String>(replay = 16, extraBufferCapacity = 64)
 
     override suspend fun evaluate(script: String) {
         val m = Regex("""Myspoti\.call\((\d+), "([^"]+)", (.*)\)\.catch""").find(script) ?: return

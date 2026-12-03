@@ -1,0 +1,47 @@
+package com.music.spotui.ui.screens
+
+import com.music.spotui.data.entity.SongsModel
+import com.music.spotui.data.index.IndexKind
+import com.music.spotui.data.index.IndexedItem
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** "Year" and "Plays": the two orders the library index answers for. */
+class TrackSortIndexTest {
+    private fun song(title: String) =
+        SongsModel(id = title.hashCode(), title = title, album = "", singer = "", coverUri = "", url = "",
+            spotifyTrackId = title)
+
+    private fun item(title: String, year: Int = 0, plays: Int = 0) =
+        IndexedItem("spotify:track:$title", IndexKind.TRACK, name = title, year = year, playCount = plays)
+
+    private val a = song("a")
+    private val b = song("b")
+    private val c = song("c")
+    private val index = mapOf(
+        "spotify:track:a" to item("a", year = 2024, plays = 2),
+        "spotify:track:b" to item("b", year = 1999, plays = 9),
+        // c is not indexed at all: its values are unknown.
+    )
+
+    @Test fun yearSortsByTheIndexedYear() {
+        // 0 is "year unknown": it sorts first ascending, so the reversed order puts it last.
+        assertEquals(listOf("c", "b", "a"), TrackSort.YEAR.natural(listOf(a, b, c), index).map { it.title })
+    }
+
+    @Test fun playsSortsByTheCountedPlays() {
+        assertEquals(listOf("c", "a", "b"), TrackSort.PLAYS.natural(listOf(a, b, c), index).map { it.title })
+    }
+
+    @Test fun reversingTheYearOrderPutsTheNewestFirst() {
+        assertEquals(listOf("a", "b", "c"), TrackOrder(TrackSort.YEAR, reversed = true).apply(listOf(a, b, c), index).map { it.title })
+    }
+
+    @Test fun reversingThePlaysOrderPutsTheMostPlayedFirst() {
+        assertEquals(listOf("b", "a", "c"), TrackOrder(TrackSort.PLAYS, reversed = true).apply(listOf(a, b, c), index).map { it.title })
+    }
+
+    @Test fun anEmptyIndexLeavesTheAlphabeticalOrderOfTheTies() {
+        assertEquals(listOf("a", "b", "c"), TrackSort.PLAYS.natural(listOf(c, b, a), emptyMap()).map { it.title })
+    }
+}

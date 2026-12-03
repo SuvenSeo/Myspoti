@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test
 class ClientTokenStoreTest {
     /** Answers the page's token.get as the bridge would. */
     private class TokenHost(val clientId: String) : BridgeHost {
-        override val messages = MutableSharedFlow<String>(extraBufferCapacity = 64)
+        override val messages = MutableSharedFlow<String>(replay = 16, extraBufferCapacity = 64)
         override suspend fun evaluate(script: String) {
             val m = Regex("""Myspoti\.call\((\d+), "([^"]+)", (.*)\)\.catch""").find(script) ?: return
             val value = """{"accessToken":"web","expiresAtMs":${System.currentTimeMillis() + 3_600_000},"clientId":"$clientId","appVersion":"1.0","isAnonymous":false}"""

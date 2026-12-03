@@ -84,7 +84,7 @@ internal val rangeLabels = listOf(
 )
 
 @Composable
-private fun StatsChip(label: String, selected: Boolean, onClick: () -> Unit) =
+internal fun StatsChip(label: String, selected: Boolean, onClick: () -> Unit) =
     FilterChip(selected = selected, onClick = onClick, label = { Text(label) },
         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AppAccent, selectedLabelColor = Color.Black,
             labelColor = AppText, containerColor = tone(0xFF2A2A2A)))

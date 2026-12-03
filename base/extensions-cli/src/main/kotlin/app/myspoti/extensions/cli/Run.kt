@@ -69,6 +69,11 @@ private const val USAGE = """myspoti-ext: build and try Myspoti extensions on a 
                                      Retry-After, 5xx, DNS failures and resets, cancellation at a time,
                                      storage kept across steps (and across runs with --state); checks each
                                      step's outcome and time (docs/extensions/API.md §8). Exit 1 on a failure
+  gate <folder|zip> [--index file]  the checks a submission to an index must pass, as one pass/fail
+                                     report: the manifest's problems, the permissions it asks (with
+                                     their risk), the package's sha256, and — with the index it would
+                                     be listed in — whether that entry carries the same hash and which
+                                     trust tier it would be shown with. Exit 1 on any failure
   pack <folder> [out-folder]         builds <id>-<version>.zip and prints its index entry
   index <folder-of-zips> <name>      writes index.json for a repository of packages
 
@@ -87,6 +92,7 @@ fun main(args: Array<String>) {
             "run" -> run(File(args.getOrElse(1) { usage() }), args.getOrElse(2) { usage() }, args.drop(3))
             "pack" -> pack(File(args.getOrElse(1) { usage() }), args.getOrNull(2)?.let(::File))
             "index" -> index(File(args.getOrElse(1) { usage() }), args.getOrElse(2) { usage() })
+            "gate" -> gate(File(args.getOrElse(1) { usage() }), args.drop(2))
             else -> usage()
         }
     } catch (e: ExtensionException) {
@@ -368,6 +374,54 @@ private fun playback(rt: ExtensionRuntime, track: TrackInfo, opts: Map<String, S
     events.forEach { e ->
         rt.emit(ExtensionRuntime.EVENT_PLAYBACK, e.toJson(), HookBudgets.TRACK)
         println("✓ ${e.type}${e.reason?.let { " ($it)" } ?: ""} at ${e.positionMs} ms")
+    }
+}
+
+/**
+ * `gate <folder|zip> [--index index.json]`: what a submission to a repository index has to pass,
+ * as one report and an exit code a CI job can read. The package is built in memory (a folder) or
+ * read as it is (a zip), so the hash printed is the hash of the bytes that would be published.
+ */
+private fun gate(path: File, rest: List<String>) {
+    val opts = rest.chunked(2).associate { it[0].removePrefix("--") to it.getOrElse(1) { usage() } }
+    val bytes = if (path.isDirectory) ExtensionPackage.pack(path) else path.readBytes()
+    val p = ExtensionPackage.read(bytes)
+    val index = opts["index"]?.let { f -> runCatching { Catalog.parse(File(f).readText()) }
+        .getOrElse { System.err.println("✗ ${f}: ${it.message}"); exitProcess(2) } }
+    val report = gateReport(p.manifest, p.sha256, index)
+    report.forEach(::println)
+    if (report.any { it.startsWith("✗") }) exitProcess(1)
+}
+
+/** The gate's lines for [m] at [sha256], against the [index] it would be listed in (if any). */
+internal fun gateReport(m: Manifest, sha256: String, index: Catalog?): List<String> = buildList {
+    val problems = m.problems() + m.settingFieldProblems()
+    if (problems.isEmpty()) add("✓ manifest: ${m.id} ${m.version} (versionCode ${m.versionCode}, API ${m.apiVersion})")
+    else problems.forEach { add("✗ manifest: $it") }
+
+    // What the user is asked for, grouped by how much it can do, so a reviewer reads the risk first.
+    val asks = m.asks()
+    val critical = asks.filter { it.critical }
+    add("Permissions: ${asks.size} action(s), ${critical.size} critical")
+    asks.sortedByDescending { it.critical }.forEach { a ->
+        add("  ${if (a.critical) "⚠" else "•"} ${a.key} (${a.level.name.lowercase()})" +
+            (if (a.hosts.isNotEmpty()) " — hosts: ${a.hosts.joinToString()}" else "") + " — ${a.why}")
+    }
+    val hosts = asks.flatMap { it.hosts }.distinct()
+    if (hosts.isNotEmpty()) add("Hosts reachable: ${hosts.joinToString()}")
+    if (asks.isEmpty()) add("✗ permissions: it asks for nothing (a package that does nothing)")
+
+    add(if (sha256.length == 64) "✓ package sha256: $sha256" else "✗ package: no sha256")
+    val entry = index?.extensions?.firstOrNull { it.id == m.id }
+    if (index != null) {
+        if (entry == null) add("✗ index: no entry for ${m.id}")
+        else {
+            if (entry.sha256.isBlank()) add("✗ index: the entry carries no sha256 (the app cannot check the package)")
+            else if (!entry.sha256.equals(sha256, ignoreCase = true)) add("✗ index: the entry's sha256 is not this package's")
+            else add("✓ index: sha256 matches the listing")
+            val tier = app.myspoti.extensions.TrustTiers.of(Catalog.OFFICIAL, m.id, index)
+            add("  trust tier when listed: ${tier.name.lowercase()}${if (tier == app.myspoti.extensions.Trust.COMMUNITY) " (add its id to the index's \"verified\" list once reviewed)" else ""}")
+        }
     }
 }
 

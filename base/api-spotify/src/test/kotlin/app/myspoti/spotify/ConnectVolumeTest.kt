@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test
  */
 class ConnectVolumeTest {
     private class FakeHost : BridgeHost {
-        override val messages = MutableSharedFlow<String>(extraBufferCapacity = 64)
+        override val messages = MutableSharedFlow<String>(replay = 16, extraBufferCapacity = 64)
         /** This page is Connect's active device (the page's device list). */
         @Volatile var active = false
         /** The page player's volume: the active device's. */

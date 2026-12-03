@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test
  */
 class AdFlagTest {
     private class FakeHost : BridgeHost {
-        override val messages = MutableSharedFlow<String>(extraBufferCapacity = 64)
+        override val messages = MutableSharedFlow<String>(replay = 16, extraBufferCapacity = 64)
         /** What the page answers to "player.state": the song it really plays. */
         @Volatile var pageState = "null"
         override suspend fun evaluate(script: String) {

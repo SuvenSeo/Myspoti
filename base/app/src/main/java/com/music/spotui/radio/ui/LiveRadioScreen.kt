@@ -194,11 +194,16 @@ private fun StationRow(station: RadioStation) {
             val subtitle = stationSubtitle(station)
             if (subtitle.isNotBlank()) Text(subtitle, color = AppMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Icon(
-            painterResource(if (fav) R.drawable.ic_favorite_filled else R.drawable.ic_favorite),
-            contentDescription = stringResource(if (fav) R.string.live_radio_unfavorite else R.string.live_radio_favorite),
-            tint = if (fav) AppAccent else AppText,
-            modifier = Modifier.size(24.dp).pressable(0.9f) { RadioFavoritesStore.toggle(station) },
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(48.dp).pressable(0.9f) { RadioFavoritesStore.toggle(station) },
+        ) {
+            Icon(
+                painterResource(if (fav) R.drawable.ic_favorite_filled else R.drawable.ic_favorite),
+                contentDescription = stringResource(if (fav) R.string.live_radio_unfavorite else R.string.live_radio_favorite),
+                tint = if (fav) AppAccent else AppText,
+                modifier = Modifier.size(24.dp),
+            )
+        }
     }
 }

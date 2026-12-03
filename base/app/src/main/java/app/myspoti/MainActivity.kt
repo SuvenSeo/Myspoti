@@ -643,9 +643,24 @@ class MainActivity : AppCompatActivity() {
     /** Spotify links (open.spotify.com/...) play their item; voice search plays its best match. */
     private fun handle(intent: Intent?) {
         intent ?: return
+        // A launcher shortcut: its page opens over whatever was on screen.
+        com.music.spotui.shortcuts.HomeShortcuts.intentRoute(intent)?.let {
+            com.music.spotui.shortcuts.HomeShortcuts.pending.value = it
+            return
+        }
         when (intent.action) {
             Intent.ACTION_VIEW -> {
                 val link = intent.data?.toString() ?: return
+                // Back from Last.fm's approval page: the token it appended makes the session.
+                if (com.music.spotui.data.scrobble.LastFm.CALLBACK.let { link.startsWith(it) }) {
+                    intent.data?.getQueryParameter("token")?.takeIf { it.isNotBlank() }?.let { token ->
+                        lifecycleScope.launch {
+                            com.music.spotui.data.scrobble.Scrobbler.completeLastFmAuth(applicationContext, token)
+                                .onFailure { Logbook.log("scrobbling: the Last.fm sign-in failed: ${it.message}") }
+                        }
+                    }
+                    return
+                }
                 // A collaborative-playlist invitation (…?pt=) or a spotify.link short link: kept / resolved there.
                 if (com.music.spotui.data.api.InviteLinks.handle(link)) return
                 val uri = spotifyUri(link) ?: return

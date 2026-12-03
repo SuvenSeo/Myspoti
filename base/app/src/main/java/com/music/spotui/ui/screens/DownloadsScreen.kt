@@ -65,6 +65,7 @@ import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.data.offline.OfflineDownloader
 import com.music.spotui.data.offline.OfflineStatus
 import com.music.spotui.data.offline.OfflineStore
+import kotlinx.coroutines.launch
 import com.music.spotui.di.LocalPlayer
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.DownloadBadge
@@ -109,6 +110,9 @@ fun DownloadsScreen(navController: NavController) {
     }
     val np by SongPlayer.nowPlaying
     val playingHere = LocalPlayer.active.value && LocalPlayer.contextName == title
+    // What the library may take (0: no limit), read with the row that sets it.
+    val budgetMb = com.music.spotui.data.offline.OfflineAccounting.budgetMb(context)
+    val budget = budgetMb * 1024L * 1024
     var menuSong by remember { mutableStateOf<SongsModel?>(null) }
     var askRemoveAll by remember { mutableStateOf(false) }
     menuSong?.let { sel ->
@@ -160,9 +164,21 @@ fun DownloadsScreen(navController: NavController) {
                     )
                     Text(title, color = AppText, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 20.dp))
                     val n = tracks.size
-                    val size = Formatter.formatShortFileSize(context, OfflineStore.totalBytes())
-                    Text(pluralStringResource(R.plurals.local_files_count, n, n) + " · " + stringResource(R.string.downloads_size, size),
-                        color = AppMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+                    val used = OfflineStore.totalBytes()
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        // How full the library is of its budget, at a glance; no budget, no ring.
+                        if (budget > 0) {
+                            StorageRing(used = used, budget = budget, modifier = Modifier.size(34.dp))
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        val size = Formatter.formatShortFileSize(context, used)
+                        Text(
+                            pluralStringResource(R.plurals.local_files_count, n, n) + " · " +
+                                (if (budget > 0) stringResource(R.string.downloads_used_of_budget, size, Formatter.formatShortFileSize(context, budget))
+                                else stringResource(R.string.downloads_size, size)),
+                            color = AppMuted, fontSize = 14.sp,
+                        )
+                    }
                     Text(stringResource(R.string.downloads_source), color = AppMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.weight(1f))
@@ -262,7 +278,18 @@ fun DownloadsScreen(navController: NavController) {
                             status == OfflineStatus.Unavailable -> stringResource(R.string.download_unavailable)
                             status == OfflineStatus.Failed -> (OfflineStore.notAnswering[r.trackId]?.let { stringResource(R.string.download_source_not_answering, it) }
                                 ?: stringResource(R.string.download_badge_error_content_description)) + " · " + stringResource(R.string.download_retry)
-                            else -> stringResource(R.string.download_notification_downloading)
+                            // What it will take, said before the download begins; a source's own size is
+                            // only known once it sends the file, so it is an estimate until then.
+                            status == OfflineStatus.Queued -> {
+                                val cost = com.music.spotui.data.offline.OfflineDownloader.cost(r)
+                                val size = Formatter.formatShortFileSize(context, cost.bytes)
+                                stringResource(if (cost.estimated) R.string.download_cost_estimate else R.string.download_cost, size) +
+                                    " · " + stringResource(R.string.download_notification_downloading)
+                            }
+                            else -> {
+                                val cost = com.music.spotui.data.offline.OfflineDownloader.cost(r)
+                                Formatter.formatShortFileSize(context, cost.bytes) + " · " + stringResource(R.string.download_notification_downloading)
+                            }
                         }
                         Text(line, color = if (problem) AppDestructive else AppMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -354,8 +381,96 @@ fun DownloadsScreen(navController: NavController) {
     }
 }
 
+/**
+ * Settings > Storage: the budget the downloads are kept within (with the room they take now), and
+ * a repair of every downloaded file. Both read the downloads off the main thread; the repair
+ * checks each file's length and fingerprint, deletes what is not the song, and downloads it again.
+ */
+@Composable
+internal fun OfflineStorageSettings() {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var repairing by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<com.music.spotui.data.offline.OfflineStore.RepairReport?>(null) }
+    val used = OfflineStore.totalBytes()
+    val chosen = com.music.spotui.data.offline.OfflineAccounting.budgetMb(context)
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Text(stringResource(R.string.settings_downloads_budget), color = AppText, fontSize = 16.sp)
+        Text(
+            stringResource(R.string.settings_downloads_budget_detail, Formatter.formatShortFileSize(context, used)),
+            color = AppMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+            for (mb in com.music.spotui.data.offline.OfflineAccounting.BUDGET_CHOICES_MB) {
+                val selected = mb == chosen
+                Text(
+                    if (mb == 0) stringResource(R.string.settings_downloads_budget_none) else Formatter.formatShortFileSize(context, mb * 1024L * 1024),
+                    color = if (selected) Color.Black else AppText, fontSize = 14.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(50))
+                        .background(if (selected) com.music.spotui.ui.theme.AppAccent else tone(0xFF2A2A2A))
+                        .pressable(0.95f) {
+                            if (!repairing) com.music.spotui.data.offline.OfflineAccounting.setBudgetMb(mb, used, context)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+    androidx.compose.foundation.layout.Column(
+        Modifier.fillMaxWidth().pressable(0.98f) {
+            if (repairing) return@pressable
+            repairing = true
+            report = null
+            scope.launch {
+                report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { OfflineStore.repair() }.getOrNull()
+                }
+                repairing = false
+            }
+        }.padding(horizontal = 20.dp, vertical = 10.dp),
+    ) {
+        Text(stringResource(R.string.settings_repair_downloads), color = if (repairing) AppMuted else AppText, fontSize = 16.sp)
+        val line = when {
+            repairing -> stringResource(R.string.settings_repair_downloads_running)
+            report == null -> stringResource(R.string.settings_repair_downloads_detail)
+            report!!.damaged + report!!.missing == 0 -> stringResource(R.string.settings_repair_downloads_ok, report!!.intact)
+            else -> stringResource(R.string.settings_repair_downloads_fixed, report!!.damaged + report!!.missing, report!!.queued)
+        }
+        Text(line, color = AppMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
 @Composable
 private fun SectionTitle(text: String) {
     Text(text, color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp))
+}
+
+/** A ring that fills with the downloads' share of [budget]; past half it warms, at the budget it turns red. */
+@Composable
+private fun StorageRing(used: Long, budget: Long, modifier: Modifier = Modifier) {
+    val fraction = com.music.spotui.data.offline.OfflineAccounting.ringFraction(used, budget)
+    val colour = when {
+        fraction >= 1f -> AppDestructive
+        fraction >= 0.8f -> com.music.spotui.ui.theme.AppAccent
+        else -> com.music.spotui.ui.theme.AppAccent.copy(alpha = 0.7f)
+    }
+    androidx.compose.foundation.Canvas(modifier) {
+        val stroke = size.minDimension * 0.12f
+        val inset = stroke / 2f
+        drawArc(
+            color = AppMuted.copy(alpha = 0.25f),
+            startAngle = -90f, sweepAngle = 360f, useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+            size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+        )
+        if (fraction > 0f) drawArc(
+            color = colour,
+            startAngle = -90f, sweepAngle = 360f * fraction, useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+            size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+        )
+    }
 }

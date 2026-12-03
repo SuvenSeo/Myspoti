@@ -35,8 +35,12 @@ sealed class Routes(
     object Episodes : Routes(0, "Episodes", "episodes")
     object NewEpisodes : Routes(0, "NewEpisodes", "newepisodes")
     object Recap : Routes(0, "Recap", "recap")
+    /** Listening history: the Time Machine and the scrobbling settings (data/scrobble). */
+    object History : Routes(0, "History", "history")
     /** The year in review deck ("Your year, actually"), opened from the recap. */
     object YearDeck : Routes(0, "YearDeck", "yeardeck")
+    /** Recap 2.0: the month, the year and everything kept, with the reel and the poster. */
+    object RecapDashboard : Routes(0, "RecapDashboard", "recapdashboard")
     object Recent : Routes(0, "Recent", "recent")
     /** The "What's New" feed behind the bell on Home. */
     object WhatsNew : Routes(0, "WhatsNew", "whatsnew")
@@ -48,7 +52,14 @@ sealed class Routes(
     object Extension : Routes(0, "Extension", "extension")
     /** A repository's extension, before it is installed (by id). */
     object ExtensionEntry : Routes(0, "ExtensionEntry", "extension-store")
+    /**
+     * Import and export (transfer): reading a track list from a file and reviewing the matches
+     * before a playlist is written, and writing a collection out to CSV or JSON.
+     */
+    object Transfer : Routes(0, "Transfer", "transfer")
     object Profile : Routes(0, "Profile", "profile")
+    /** Show mode: the capture self-test, the visualiser and the haptics (Settings > Diagnostics). */
+    object CaptureTest : Routes(0, "CaptureTest", "capturetest")
 }
 
 /** A Spotify user's profile, by user id (the part after spotify:user:). */
@@ -67,6 +78,9 @@ fun likedByArtistRoute(artistId: String, artistName: String): String =
 /** Builds a playlist route carrying the Spotify playlist id (and a display name). */
 fun playlistRoute(id: String, name: String = ""): String =
     "${Routes.Playlist.route}/${android.net.Uri.encode(id)}?name=${android.net.Uri.encode(name)}"
+
+/** The import/export screen, on its import or its export tab. */
+fun transferRoute(tab: String = "import"): String = "${Routes.Transfer.route}/$tab"
 
 /** A Spotify library folder, by its full uri (and name for the header). */
 fun folderRoute(uri: String, name: String): String =

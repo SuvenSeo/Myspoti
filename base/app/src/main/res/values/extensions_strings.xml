@@ -69,6 +69,11 @@
     <string name="extensions_official_badge">Official</string>
     <string name="extensions_repo_yours">Added by you</string>
     <string name="extensions_repo_community">Community</string>
+    <string name="ext_trust_verified">Verified</string>
+    <string name="ext_trust_community">Community</string>
+    <string name="ext_trust_unreviewed">Unreviewed</string>
+    <string name="ext_trust_source">Trust: %1$s</string>
+    <string name="ext_trust_note">only the actions below decide what it may do</string>
     <string name="extensions_repo_official_note">Each extension is reviewed before it is listed.</string>
     <string name="extensions_repo_yours_note">Not reviewed by Myspoti: install at your own risk.</string>
     <string name="extensions_repo_error">Could not read this repository: %1$s</string>

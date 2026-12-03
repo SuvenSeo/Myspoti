@@ -21,11 +21,17 @@ object Graph {
         // The crossfade length (0 = off), in the player from the first song on.
         com.music.spotui.data.preferences.applyCrossfade(com.music.spotui.data.preferences.getCrossfadeSeconds(application))
         com.music.spotui.data.local.ListenHistory.init(application)
+        // Last.fm and ListenBrainz: a queue on disk, sent in the background (Settings > History).
+        com.music.spotui.data.scrobble.Scrobbler.init(application)
         // Downloaded songs (private storage), and the downloads left unfinished last time.
         // Supporter thank-yous (accent colour) before any screen draws.
         com.music.spotui.data.api.SupportReminder.init(application)
         com.music.spotui.data.offline.OfflineStore.init(application)
         com.music.spotui.data.offline.OfflineCollections.init(application)
+        // What the lists leave out (podcasts, explicit, the AI guess), then the library index they read.
+        com.music.spotui.data.preferences.ContentFilters.init(application)
+        com.music.spotui.data.index.LibraryIndex.init(application)
+        com.music.spotui.data.local.LocalPins.init(application)
         SongPlayer.startLibraryOutbox(application)
         com.music.spotui.data.offline.OfflineCollections.refreshAll(application)
         com.music.spotui.data.local.LocalPlaylists.init(application)

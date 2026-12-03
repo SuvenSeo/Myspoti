@@ -71,7 +71,7 @@ internal val TvTitle = Color(0xFFF2F2F5)
 internal val TvSubtle = Color(0xFF8A8A8E)
 
 /** The tabs of the floating bar, in their order. */
-internal enum class TvTab { Home, Library, Search, NowPlaying }
+internal enum class TvTab { Home, Library, Search, NowPlaying, Party }
 
 /**
  * The focus look of a card: a soft scale, a white halo around it and a hairline white border,

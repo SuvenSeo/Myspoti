@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test
 class BridgeMessagesTest {
     /** Answers each `Myspoti.call(id, …)` with [reply] for that id. */
     private class FakeHost(val reply: (Int) -> String) : BridgeHost {
-        override val messages = MutableSharedFlow<String>(extraBufferCapacity = 64)
+        override val messages = MutableSharedFlow<String>(replay = 16, extraBufferCapacity = 64)
         override suspend fun evaluate(script: String) {
             val id = Regex("""Myspoti\.call\((\d+),""").find(script)?.groupValues?.get(1)?.toInt() ?: return
             messages.emit(reply(id))
@@ -71,7 +71,7 @@ class BridgeMessagesTest {
 
     /** A host that tells what the page made of each script: [value], or a failure to run it. */
     private class TellingHost(val value: () -> String?) : BridgeHost {
-        override val messages = MutableSharedFlow<String>(extraBufferCapacity = 64)
+        override val messages = MutableSharedFlow<String>(replay = 16, extraBufferCapacity = 64)
         val scripts = mutableListOf<String>()
         override suspend fun evaluate(script: String) { scripts += script }
         override suspend fun evaluateValue(script: String): String? { scripts += script; return value() }

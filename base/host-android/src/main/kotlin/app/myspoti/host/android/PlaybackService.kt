@@ -10,9 +10,11 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.MediaDescriptionCompat
 import android.support.v4.media.MediaMetadataCompat
@@ -52,7 +54,17 @@ data class NowPlayingInfo(
     val shuffle: Boolean = false,
     /** A podcast episode: the notification offers 15 s skips, the headset next / previous skip 15 s. */
     val episode: Boolean = false,
+    /**
+     * The song's timed lyric lines, for the live update of Android 16+ (see [LiveLyrics]). A line
+     * starts at its own stamp, or at its first word's when the source times words.
+     */
+    val lyricLines: List<LyricCue> = emptyList(),
+    /** The user asked for the lyric live update (Settings > Playback, Android 16 and later). */
+    val liveLyrics: Boolean = false,
 ) {
+    /** One line of the live update, and when it starts. */
+    data class LyricCue(val startMs: Long, val text: String)
+
     /**
      * Audio goes on, or is about to: a song plays or loads, or an ad break runs. An ad is shown
      * "paused" ([playing] false, for the screens) but the page plays it (muted) and the app is busy
@@ -65,7 +77,8 @@ data class NowPlayingInfo(
     /** Everything but the position: a moving position alone is not a new state. */
     fun sameAs(other: NowPlayingInfo) = id == other.id && title == other.title && artist == other.artist &&
         album == other.album && coverUrl == other.coverUrl && durationMs == other.durationMs &&
-        playing == other.playing && buffering == other.buffering && liked == other.liked && shuffle == other.shuffle && episode == other.episode
+        playing == other.playing && buffering == other.buffering && liked == other.liked && shuffle == other.shuffle && episode == other.episode &&
+        lyricLines == other.lyricLines && liveLyrics == other.liveLyrics
 
     companion object {
         /** The [id] the app gives an ad break (the screens then say "Advertisement"). */
@@ -118,6 +131,28 @@ class PlaybackService : MediaBrowserServiceCompat() {
     private var lastCoverUrl: String? = null
     private var cover: Bitmap? = null
     private var coverJob: Job? = null
+
+    /**
+     * The lyric live update (Android 16+): what was last posted for which song, the moment it was
+     * posted and the mono clock its position was pushed at. A dismissed live update is not posted
+     * again until another song plays: the system asks apps not to bring back what a person closed.
+     */
+    private var lyricShownFor: String? = null
+    private var lyricShownLine: String? = null
+    private var lyricPostedAt = 0L
+    private var lyricsDismissedFor: String? = null
+    private var lyricPositionMs = 0L
+    private var lyricPositionAt = 0L
+
+    /** Asks the line again while the song plays: the position moves between two state pushes. */
+    private val lyricTick = object : Runnable {
+        override fun run() {
+            val info = current ?: return
+            if (!info.playing) return
+            showLyrics(info)
+            handler.postDelayed(this, LYRIC_TICK_MS)
+        }
+    }
     /**
      * The last covers: a song heard again, or the one after an ad, shows its artwork at once
      * instead of leaving the notification bare until the download ends. Bitmaps are never
@@ -149,6 +184,12 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // The lyric live update was swiped away: it stays away for this song (see showLyrics).
+        if (intent?.action == ACTION_LYRICS_DISMISSED) {
+            lyricsDismissedFor = current?.id
+            cancelLyrics()
+            return START_NOT_STICKY
+        }
         // Every start may be a startForegroundService() (playback, a headset button or the
         // notification's dismissal through MediaButtonReceiver, another app): Android kills the
         // app unless startForeground() follows, paused or not. A paused player then leaves the
@@ -174,6 +215,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     override fun onDestroy() {
         instance = null
+        handler.removeCallbacks(lyricTick)
+        cancelLyrics()
         // Whatever only the service kept (a listen still open) is written before the process may go.
         controls?.onStopped()
         holdLocks(false)
@@ -329,7 +372,88 @@ class PlaybackService : MediaBrowserServiceCompat() {
             .setState(state, info.positionMs, if (info.playing && !info.buffering) 1f else 0f)
             .setActiveQueueItemId(QueueSync.activeRow(queue, activeQueueId, info.title, info.artist))
             .build())
+        // The live update's own clock, and the line it shows (see showLyrics).
+        lyricPositionMs = info.positionMs
+        lyricPositionAt = SystemClock.elapsedRealtime()
+        handler.removeCallbacks(lyricTick)
+        if (info.playing && info.liveLyrics && info.lyricLines.isNotEmpty() && Build.VERSION.SDK_INT >= 36) {
+            handler.postDelayed(lyricTick, LYRIC_TICK_MS)
+        }
+        showLyrics(info)
     }
+
+    /**
+     * Posts or brings up to date the lyric live update of Android 16+. It is a notification of its
+     * own, so the media session and its controls stay exactly as they are; below Android 16, with
+     * no synced lyrics, or with the setting off, nothing is posted.
+     */
+    private fun showLyrics(info: NowPlayingInfo) {
+        if (Build.VERSION.SDK_INT < 36 || !info.liveLyrics || !info.playing || info.lyricLines.isEmpty() ||
+            info.id.isBlank() || info.id == NowPlayingInfo.AD_ID
+        ) {
+            cancelLyrics()
+            return
+        }
+        if (lyricsDismissedFor == info.id) return
+        val manager = getSystemService(NotificationManager::class.java)
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled() || !manager.canPostPromotedNotifications()) {
+            cancelLyrics()
+            return
+        }
+        val at = lyricPositionMs + (SystemClock.elapsedRealtime() - lyricPositionAt)
+        val line = LiveLyrics.lineAt(info.lyricLines, at) ?: info.artist
+        val now = SystemClock.elapsedRealtime()
+        val changed = info.id != lyricShownFor || line != lyricShownLine
+        if (!changed && now - lyricPostedAt < LYRIC_REPOST_MS) return
+        val notification = runCatching { buildLyrics(info, line, at) }.getOrNull() ?: return
+        lyricShownFor = info.id
+        lyricShownLine = line
+        lyricPostedAt = now
+        runCatching { NotificationManagerCompat.from(this).notify(LYRICS_NOTIFICATION_ID, notification) }
+            .onFailure { Logbook.logEvery("lyrics-live", 60_000, "live lyrics not posted: ${it.javaClass.simpleName} ${it.message?.take(80)}") }
+    }
+
+    private fun cancelLyrics() {
+        if (lyricShownFor == null) return
+        lyricShownFor = null
+        lyricShownLine = null
+        runCatching { NotificationManagerCompat.from(this).cancel(LYRICS_NOTIFICATION_ID) }
+    }
+
+    @android.annotation.TargetApi(36)
+    private fun buildLyrics(info: NowPlayingInfo, line: String, atMs: Long): Notification {
+        val style = Notification.ProgressStyle()
+            .setProgress(LiveLyrics.progress(atMs, info.durationMs))
+        val builder = Notification.Builder(this, LYRICS_CHANNEL_ID)
+            .setSmallIcon(R.drawable.msp_ic_notification)
+            .setContentTitle(info.title)
+            .setContentText(line)
+            .setSubText(info.artist)
+            .setLargeIcon(cover)
+            .setContentIntent(launchIntent())
+            .setDeleteIntent(lyricsDismissIntent())
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setCategory(Notification.CATEGORY_PROGRESS)
+            .setShortCriticalText(getString(R.string.msp_lyrics_chip))
+            .setRequestPromotedOngoing(true)
+            .addAction(lyricAction(if (info.playing) R.drawable.msp_ic_pause else R.drawable.msp_ic_play,
+                if (info.playing) R.string.msp_pause else R.string.msp_play, PlaybackStateCompat.ACTION_PLAY_PAUSE))
+            .addAction(lyricAction(R.drawable.msp_ic_next, R.string.msp_next, PlaybackStateCompat.ACTION_SKIP_TO_NEXT))
+            .setStyle(style)
+        return builder.build()
+    }
+
+    private fun lyricAction(icon: Int, label: Int, action: Long) = Notification.Action.Builder(
+        Icon.createWithResource(this, icon), getString(label),
+        MediaButtonReceiver.buildMediaButtonPendingIntent(this, action),
+    ).build()
+
+    private fun lyricsDismissIntent() = PendingIntent.getService(this, 92,
+        Intent(this, PlaybackService::class.java).setAction(ACTION_LYRICS_DISMISSED),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     /** The pushed queue ([updateQueue]) to the session; the row now playing is marked in the playback state. */
     private fun applyQueue() {
@@ -539,6 +663,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 setShowBadge(false)
             })
         }
+        // The lyric live update's own channel: never at the minimum importance, which no promoted
+        // notification may use.
+        if (manager.getNotificationChannel(LYRICS_CHANNEL_ID) == null) {
+            manager.createNotificationChannel(NotificationChannel(LYRICS_CHANNEL_ID, getString(R.string.msp_channel_lyrics), NotificationManager.IMPORTANCE_LOW).apply {
+                setShowBadge(false)
+            })
+        }
     }
 
     /** Playback on a Connect device: the volume keys drive that device instead of the phone. */
@@ -673,7 +804,14 @@ class PlaybackService : MediaBrowserServiceCompat() {
         private const val RECENT_ROOT_ID = "recent"
         private const val RESUME_ID = "resume"
         private const val CHANNEL_ID = "playback"
+        private const val LYRICS_CHANNEL_ID = "lyrics"
         private const val NOTIFICATION_ID = 1
+        private const val LYRICS_NOTIFICATION_ID = 2
+        private const val ACTION_LYRICS_DISMISSED = "app.myspoti.LYRICS_DISMISSED"
+        /** How often the live update's line is looked at again between two state pushes. */
+        private const val LYRIC_TICK_MS = 1_000L
+        /** How often it is posted again with no new line: the progress bar moves on without a flood of updates. */
+        private const val LYRIC_REPOST_MS = 10_000L
         private const val ACTION_LIKE = "like"
         private const val ACTION_SHUFFLE = "shuffle"
         /** Everything the car, the lock screen and the notification may ask for. */
@@ -780,6 +918,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             instance?.let { svc ->
                 svc.applyQueue()
                 svc.handler.removeCallbacksAndMessages(null)
+                svc.cancelLyrics()
                 ServiceCompat.stopForeground(svc, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 svc.foreground = false
                 svc.session.isActive = false

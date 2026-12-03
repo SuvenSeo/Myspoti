@@ -637,6 +637,19 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
     var sort by remember(p.uri) { mutableStateOf(TrackOrder.load(ctx, p.uri)) }
     // "Downloaded": the list narrows to the songs whose file is on the phone, the only list a plane plays.
     var downloadsOnly by remember(p.uri) { mutableStateOf(false) }
+    // The library index: what Spotify does not send per row (plays, tags, the AI guess). Read as it
+    // fills in; a list is drawn from it without waiting for it.
+    val index by com.music.spotui.data.index.LibraryIndex.items.collectAsState()
+    var tagFilter by remember(p.uri) { mutableStateOf<String?>(null) }
+    var aiOnly by remember(p.uri) { mutableStateOf(false) }
+    val listTags by remember(p.tracks, index) {
+        derivedStateOf {
+            com.music.spotui.data.index.IndexRules.allTags(p.tracks.mapNotNull { index["spotify:track:${it.spotifyTrackId}"] })
+        }
+    }
+    val anyGuess by remember(p.tracks, index) {
+        derivedStateOf { p.tracks.any { index["spotify:track:${it.spotifyTrackId}"]?.guessedAi == true } }
+    }
     var askRemoveDownloads by remember { mutableStateOf(false) }
     var playlistMenu by remember { mutableStateOf(false) }
     var albumMenu by remember { mutableStateOf(false) }
@@ -768,12 +781,19 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
     // the rows in one derived state: the list re-reads its rows outside composition (a like, a
     // search letter), and keys remembered apart from them could be one list behind (a crash).
     // Rows that move are keyed by their own id, which goes with them wherever they are put.
-    val shown by remember(p, find, sort, reordering, downloadsOnly) {
+    val shown by remember(p, find, sort, reordering, downloadsOnly, tagFilter, aiOnly, index) {
         derivedStateOf {
             // "Downloaded": the same test the rows' badge draws from, so a row that shows the mark is a row kept.
             val pool = if (downloadsOnly) all.filter { com.music.spotui.data.offline.OfflineStore.isDownloaded(it.spotifyTrackId) } else all
             val found = if (findable) pool.filter { com.music.spotui.ui.components.matchesFind(find, it.title, it.singer, it.album) } else pool
-            com.music.spotui.ui.components.withRowKeys(if (findable) sort.apply(found) else found) { if (reordering) PlaylistReorder.key(it) else it.id.toString() }
+            // A tag, the AI guess, and what the app-wide preferences leave out of every list.
+            val filter = com.music.spotui.data.index.TrackFilter(
+                tag = tagFilter, aiGuessOnly = aiOnly,
+                hideAiGuess = com.music.spotui.data.preferences.ContentFilters.hideAiGuess,
+                hideExplicit = com.music.spotui.data.preferences.ContentFilters.hideExplicit,
+            )
+            val kept = if (filter.isOff) found else found.filter { filter.keeps(it, index["spotify:track:${it.spotifyTrackId}"]) }
+            com.music.spotui.ui.components.withRowKeys(if (findable) sort.apply(kept, index) else kept) { if (reordering) PlaylistReorder.key(it) else it.id.toString() }
         }
     }
     val rows = shown.first
@@ -1138,10 +1158,22 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
             }
             }
         }
-        if (shown.first.isEmpty() && (find.isNotBlank() || downloadsOnly)) item(key = "find-empty") {
+        // The tags in this list and the AI guess: the same chip row the library uses, under the list's own.
+        if (all.isNotEmpty() && (listTags.isNotEmpty() || anyGuess || tagFilter != null || aiOnly)) item(key = "index-filters") {
+            com.music.spotui.ui.components.IndexFilterChips(
+                listTags, tagFilter, aiOnly,
+                onTag = { tagFilter = it },
+                onGuess = { aiOnly = !aiOnly },
+            )
+        }
+        if (shown.first.isEmpty() && (find.isNotBlank() || downloadsOnly || tagFilter != null || aiOnly)) item(key = "find-empty") {
             com.music.spotui.ui.components.FindInListEmpty(
-                if (downloadsOnly) stringResource(R.string.library_more_filter_downloaded_none)
-                else stringResource(R.string.assisted_curation_search_empty_view_no_result_title, find.trim()),
+                when {
+                    tagFilter != null -> stringResource(R.string.index_filter_tag_none, tagFilter.orEmpty())
+                    aiOnly -> stringResource(R.string.index_filter_guess_none)
+                    downloadsOnly -> stringResource(R.string.library_more_filter_downloaded_none)
+                    else -> stringResource(R.string.assisted_curation_search_empty_view_no_result_title, find.trim())
+                },
             )
         }
         if (reordering) item(key = "reorder-hint") {
@@ -1175,6 +1207,7 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
                 saved = savedHere,
                 offline = offlineHere,
                 addedBy = vm.adders.value.let { a -> a["row:" + song.rowUid] ?: a["song:" + song.spotifyTrackId] },
+                guess = index["spotify:track:${song.spotifyTrackId}"]?.guessedAi == true,
                 onClick = { dismissKeyboard(); if (SmartShuffle.on.value == p.uri) vm.playSmart(p, song) else vm.play(p, song, sort) },
                 onMore = { menuSong = song },
                 onSaved = { savedInSong = song },
@@ -1492,6 +1525,8 @@ private fun TrackRow(
     offline: com.music.spotui.data.offline.OfflineStatus?,
     onClick: () -> Unit,
     onMore: () -> Unit,
+    /** The library index guesses this one was made with AI: a small "AI?" beside the artist. */
+    guess: Boolean = false,
     /** The green check tapped: where the song is saved, to take it out (as in the official app). */
     onSaved: () -> Unit = {},
     addedBy: app.myspoti.api.PlaylistMember? = null,
@@ -1558,6 +1593,10 @@ private fun TrackRow(
                 }
                 if (song.explicit) {
                     ExplicitBadge()
+                    Spacer(Modifier.width(6.dp))
+                }
+                if (guess) {
+                    com.music.spotui.ui.components.GuessBadge()
                     Spacer(Modifier.width(6.dp))
                 }
                 Text(song.singer, color = AppText.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1732,11 +1771,14 @@ enum class TrackSort(val label: Int) {
     ARTIST(R.string.track_sort_artist),
     ALBUM(R.string.track_sort_album),
     DURATION(R.string.track_sort_duration),
-    ADDED(R.string.track_sort_added);
+    ADDED(R.string.track_sort_added),
+    YEAR(R.string.track_sort_year),
+    PLAYS(R.string.track_sort_plays);
 
-    internal fun natural(songs: List<SongsModel>): List<SongsModel> {
+    internal fun natural(songs: List<SongsModel>, index: Map<String, com.music.spotui.data.index.IndexedItem> = emptyMap()): List<SongsModel> {
         // One collator per thread: sorting runs at every sort change, not at every recomposition.
-        val text = textOrder.get()
+        val text = textOrder.get() ?: java.text.Collator.getInstance()
+        fun item(s: SongsModel) = index["spotify:track:${s.spotifyTrackId}"]
         return when (this) {
             CUSTOM -> songs
             TITLE -> songs.sortedWith { a, b -> text.compare(a.title, b.title) }
@@ -1745,6 +1787,10 @@ enum class TrackSort(val label: Int) {
             DURATION -> songs.sortedBy { it.durationMs }
             // Newest first; ISO 8601 dates sort as text.
             ADDED -> songs.sortedByDescending { it.addedAt }
+            // The index holds what Spotify does not send per row; its unknown values (0) sort first,
+            // so the reversed order puts them last.
+            YEAR -> songs.sortedWith(compareBy({ com.music.spotui.data.index.IndexRules.yearOf(item(it)) }, { it.title }))
+            PLAYS -> songs.sortedWith(compareBy({ com.music.spotui.data.index.IndexRules.playsOf(item(it)) }, { it.title }))
         }
     }
 }
@@ -1756,7 +1802,11 @@ enum class TrackSort(val label: Int) {
 data class TrackOrder(val sort: TrackSort = TrackSort.CUSTOM, val reversed: Boolean = false) {
     val isCustom get() = sort == TrackSort.CUSTOM && !reversed
 
-    fun apply(songs: List<SongsModel>): List<SongsModel> = sort.natural(songs).let { if (reversed) it.asReversed() else it }
+    /** [songs] in this order; the "Year" and "Plays" orders read [index] (the current one by default). */
+    fun apply(
+        songs: List<SongsModel>,
+        index: Map<String, com.music.spotui.data.index.IndexedItem> = com.music.spotui.data.index.LibraryIndex.items.value,
+    ): List<SongsModel> = sort.natural(songs, index).let { if (reversed) it.asReversed() else it }
 
     companion object {
         private const val PREFS = "track_sort"

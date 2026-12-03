@@ -223,6 +223,16 @@ fun SettingsScreen(navController: NavController) {
                 checked = headsetSkip,
                 onChecked = { headsetSkip = it; app.myspoti.host.android.PlaybackService.setSkipsOnEpisodes(ctx, it) },
             )
+            // The lyric line of the song playing, in an Android 16+ Live Update (nowhere to show it before).
+            if (android.os.Build.VERSION.SDK_INT >= 36) {
+                var liveLyrics by remember { mutableStateOf(com.music.spotui.data.preferences.LiveLyricsPref.on) }
+                OptionRow(
+                    label = stringResource(R.string.settings_live_lyrics_title),
+                    detail = stringResource(R.string.settings_live_lyrics_detail),
+                    checked = liveLyrics,
+                    onChecked = { liveLyrics = it; com.music.spotui.data.preferences.LiveLyricsPref.set(ctx, it) },
+                )
+            }
             // What other devices see of this phone, and a Jam joined here.
             Section(R.string.settings_section_connect)
             // Songs an extension streams, played by Spotify too (unheard): counted there, seen by Connect.
@@ -240,6 +250,8 @@ fun SettingsScreen(navController: NavController) {
                 checked = com.music.spotui.data.preferences.DownloadSyncPref.on,
                 onChecked = { com.music.spotui.data.preferences.DownloadSyncPref.set(ctx, it) },
             )
+            // The party screen on a TV: its server and the port it listens on (com.music.spotui.party).
+            PartyRow()
             Section(R.string.settings_section_library)
             // Live Radio: adds the pinned Library row under Local Files (see com.music.spotui.radio).
             OptionRow(
@@ -258,6 +270,16 @@ fun SettingsScreen(navController: NavController) {
             }
             // Podcasts: SponsorBlock (SponsorBlockSettings.kt).
             SponsorBlockSettings()
+
+            Section(R.string.settings_section_history)
+            // The Time Machine and the Last.fm / ListenBrainz scrobbling (HistoryScreen.kt).
+            Column(
+                Modifier.fillMaxWidth().clickable { navController.navigate(com.music.spotui.ui.navigation.Routes.History.route) }
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+            ) {
+                Text(stringResource(R.string.history_title), color = AppText, fontSize = 16.sp)
+                Text(stringResource(R.string.history_detail), color = AppMuted, fontSize = 12.sp)
+            }
 
             Section(R.string.settings_section_data)
             OptionRow(
@@ -386,9 +408,19 @@ fun SettingsScreen(navController: NavController) {
                 checked = com.music.spotui.data.preferences.LyricsOfflinePref.on,
                 onChecked = { com.music.spotui.data.preferences.LyricsOfflinePref.set(ctx, it) },
             )
+            // Import a track list, or export a collection to a file (see transfer/).
+            Section(R.string.settings_section_transfer)
+            Column(
+                Modifier.fillMaxWidth().clickable { navController.navigate(com.music.spotui.ui.navigation.transferRoute("import")) }
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+            ) {
+                Text(stringResource(R.string.transfer_title), color = AppText, fontSize = 16.sp)
+                Text(stringResource(R.string.settings_transfer_detail), color = AppMuted, fontSize = 12.sp)
+            }
             // What the app keeps on the phone: the caches (emptied here) and the downloads.
             Section(R.string.settings_section_storage)
             StorageRows()
+            OfflineStorageSettings()
             if (com.music.spotui.data.offline.OfflineStore.tracks.isNotEmpty()) RemoveDownloadsRow()
             }
             if (tab == TAB_LOOK) {
@@ -464,6 +496,8 @@ fun SettingsScreen(navController: NavController) {
                 checked = com.music.spotui.data.preferences.HideDjPref.on,
                 onChecked = { com.music.spotui.data.preferences.HideDjPref.set(ctx, it) },
             )
+            // What the lists leave out, and forgetting the plays counted on this phone.
+            com.music.spotui.ui.components.ContentFilterRows()
             // Material You: the wallpaper's accent (Android 12+), in place of the one picked below.
             if (com.music.spotui.data.preferences.DynamicColorPref.available) OptionRow(
                 label = stringResource(R.string.settings_dynamic_color_title),
@@ -529,6 +563,14 @@ fun SettingsScreen(navController: NavController) {
             ) {
                 Text(stringResource(R.string.diagnostic_export_title), color = AppText, fontSize = 16.sp)
                 Text(stringResource(R.string.diagnostic_export_detail), color = AppMuted, fontSize = 12.sp)
+            }
+            // Show mode (W6): the capture self-test, the visualiser and the haptics, off by default.
+            Column(
+                Modifier.fillMaxWidth().clickable { navController.navigate(com.music.spotui.ui.navigation.Routes.CaptureTest.route) }
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+            ) {
+                Text(stringResource(R.string.capture_test_title), color = AppText, fontSize = 16.sp)
+                Text(stringResource(R.string.capture_test_row_detail), color = AppMuted, fontSize = 12.sp)
             }
             }
             if (tab == 6) {
@@ -948,6 +990,36 @@ private fun OrientationRow() {
                         .clickable { pref.set(ctx, value) }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
+            }
+        }
+    }
+}
+
+/**
+ * The party screen on a TV: the switch that opens its server, and the port it listens on. The
+ * server runs only while the party screen is open there, so the switch is what a TV reads.
+ */
+@Composable
+private fun PartyRow() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val pref = com.music.spotui.data.preferences.PartyPref
+    OptionRow(
+        label = stringResource(R.string.party_settings_title),
+        detail = stringResource(R.string.party_settings_detail),
+        checked = pref.on,
+        onChecked = { pref.set(ctx, it) },
+    )
+    if (!pref.on) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+        Text(stringResource(R.string.party_settings_port), color = AppMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+            for (value in listOf(8765, 8766, 9000, 8080)) {
+                val selected = pref.port == value
+                Text("$value", color = if (selected) Color.Black else AppText, fontSize = 14.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(50))
+                        .background(if (selected) com.music.spotui.ui.theme.AppAccent else tone(0xFF2A2A2A))
+                        .clickable { pref.setPort(ctx, value) }
+                        .padding(horizontal = 16.dp, vertical = 8.dp))
             }
         }
     }

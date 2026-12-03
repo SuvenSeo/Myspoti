@@ -45,6 +45,7 @@ import com.music.spotui.ui.screens.LibraryScreen
 import com.music.spotui.ui.screens.ShowScreen
 import com.music.spotui.ui.screens.QueueScreen
 import com.music.spotui.ui.screens.SearchScreen
+import com.music.spotui.ui.screens.TransferScreen
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion.Pages as IPages
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion.PageFade as IFade
 
@@ -134,9 +135,20 @@ fun MyNavHost(
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveRecapScreen(navHostController) else com.music.spotui.ui.screens.RecapScreen(navHostController)
         }
 
+        // Listening history: an hour of any day rebuilt as a queue, and the scrobbling settings.
+        page(Routes.History.route) {
+            com.music.spotui.ui.screens.HistoryScreen(navHostController)
+        }
+
         // "Your year, actually": the year's deck. A card is an image, so both looks open this one screen.
         page(Routes.YearDeck.route) {
             com.music.spotui.ui.screens.YearDeckScreen(navHostController)
+        }
+
+        // Recap 2.0: the month, the year and all time, the reel and the poster. Its own page, so a
+        // card can be drawn and captured without the app's chrome around it.
+        page(Routes.RecapDashboard.route) {
+            com.music.spotui.ui.screens.RecapDashboardScreen(navHostController)
         }
 
         page(Routes.Friends.route) {
@@ -165,6 +177,16 @@ fun MyNavHost(
         // Settings: sound quality, downloads, data, display, language.
         page(Routes.Settings.route){
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveSettingsScreen(navHostController) else com.music.spotui.ui.screens.SettingsScreen(navHostController)
+        }
+
+        // Import and export (Settings, the Library's "+"): the review sits between the file and Spotify.
+        page("${Routes.Transfer.route}/{tab}", arguments = listOf(navArgument("tab") { defaultValue = "import" })) { entry ->
+            TransferScreen(navHostController, entry.arguments?.getString("tab").orEmpty().ifBlank { "import" })
+        }
+
+        // Show mode: the capture self-test and the pulse (Settings > Diagnostics).
+        page(Routes.CaptureTest.route) {
+            com.music.spotui.ui.screens.CaptureTestScreen(navHostController)
         }
 
         // Extensions: the Store and Installed tabs; one installed extension's page; a repository's extension before install.

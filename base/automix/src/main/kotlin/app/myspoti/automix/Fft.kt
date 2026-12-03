@@ -5,8 +5,12 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** In-place radix-2 complex FFT of size [n] (a power of two), tables built once. */
-internal class Fft(val n: Int) {
+/**
+ * In-place radix-2 complex FFT of size [n] (a power of two), tables built once.
+ * Public since stream capture's Pulse visualiser runs the same transform on the live sound
+ * (com.music.spotui.audio.capture.PulseAnalyzer) instead of carrying a second FFT.
+ */
+class Fft(val n: Int) {
     init { require(n >= 2 && n and (n - 1) == 0) { "FFT size $n" } }
 
     private val cosT = DoubleArray(n / 2) { cos(2 * PI * it / n) }

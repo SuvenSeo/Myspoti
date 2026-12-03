@@ -21,7 +21,8 @@ import com.music.spotui.extensions.ExtensionAudio
  */
 @OptIn(UnstableApi::class)
 object ExtStreamCache {
-    private fun key(uri: Uri) = "ext:" + uri.lastPathSegment.orEmpty()
+    /** The cache key of a song the extensions stream; anything else is not cached ([Factory] reads it as it comes). */
+    internal fun key(uri: Uri) = "ext:" + uri.lastPathSegment.orEmpty()
 
     private fun cached(context: Context): CacheDataSource.Factory = CacheDataSource.Factory()
         .setCache(SongPlayer.mediaCache(context.applicationContext))

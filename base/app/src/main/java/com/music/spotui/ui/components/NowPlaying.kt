@@ -431,7 +431,7 @@ fun PlayerFootGlyph(
 ) {
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 Haptics.click()

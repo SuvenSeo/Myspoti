@@ -508,6 +508,10 @@ fun LyricsScreen(
     // Looked up when the song started (App.kt): here at once, and still here on coming back.
     val lang = com.music.spotui.ui.components.readerLanguage()
     val trackId = SongPlayer.nowPlaying.value.uri.substringAfterLast(':')
+    // Downloaded, with its lyrics kept beside it: the lines shown are also on the phone.
+    val offlineLyrics = trackId.isNotBlank() && lyrics != null &&
+        com.music.spotui.data.offline.OfflineStore.isDownloaded(trackId) &&
+        com.music.spotui.data.offline.OfflineLyrics.isKept(trackId)
     // Off (Settings > Lyrics): no meaning at all, so no underline, note or bulb on the lines.
     val genius = GeniusMeaningsPref.on
     val meaning = com.music.spotui.data.api.GeniusMeaning.current.value?.takeIf { it.first == trackId }?.second?.takeIf { genius }
@@ -681,6 +685,20 @@ fun LyricsScreen(
                                     fontSize = 12.sp,
                                     // With the lines, in and out: alone it stayed up through the close, then vanished.
                                     modifier = Modifier.padding(top = 24.dp).revealIn(reveal, 0.71f, 22f),
+                                )
+                            }
+                        }
+                        // The lines are also on the phone, with the download: they show with no connection.
+                        if (offlineLyrics) item {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(top = 8.dp).revealIn(reveal, 0.75f, 22f),
+                            ) {
+                                com.music.spotui.ui.components.DownloadBadge(com.music.spotui.data.offline.OfflineStatus.Done, size = 12.dp)
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    stringResource(R.string.lyrics_saved_offline),
+                                    color = palette.highlight.copy(alpha = 0.8f), fontSize = 12.sp,
                                 )
                             }
                         }

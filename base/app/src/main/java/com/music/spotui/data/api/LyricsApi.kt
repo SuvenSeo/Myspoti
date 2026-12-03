@@ -437,8 +437,8 @@ object LyricsApi {
      * Shown as a [Partial]: the song is looked up again a while later, when there may be a connection.
      */
     private fun kept(track: Track): Lyrics? = runCatching {
-        val f = com.music.spotui.data.offline.OfflineStore.lyricsFile(track.trackId)?.takeIf { it.isFile } ?: return null
-        LyricsDisk.decode(JSONObject(f.readText()))
+        val text = com.music.spotui.data.offline.OfflineLyrics.read(track.trackId) ?: return null
+        LyricsDisk.decode(JSONObject(text))
     }.getOrNull()?.takeUnless { it.isEmpty }?.also {
         cache[track.key] = Partial(it)
         Log.d("LyricsApi", "${track.title}: ${it.lines.size} lines kept with the download")
@@ -449,11 +449,8 @@ object LyricsApi {
 
     private fun keep(track: Track, lyrics: Lyrics) {
         if (!keepable(lyrics)) return
-        runCatching {
-            val f = com.music.spotui.data.offline.OfflineStore.lyricsFile(track.trackId) ?: return
-            f.parentFile?.mkdirs()
-            com.music.spotui.data.writeTextSafely(f, LyricsDisk.encode(lyrics).toString(), sync = false)
-        }.onFailure { Log.w("LyricsApi", "could not keep lyrics with the download: ${it.javaClass.simpleName}") }
+        if (!com.music.spotui.data.offline.OfflineLyrics.write(track.trackId, LyricsDisk.encode(lyrics).toString()))
+            Log.w("LyricsApi", "could not keep lyrics with the download")
     }
 
     /** Lyrics found for a downloaded song replace the ones kept with it (the setting on). */

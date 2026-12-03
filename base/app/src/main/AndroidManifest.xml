@@ -11,12 +11,19 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Downloads keep running (and show their progress) with the app in the background. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Show mode: Android only hands an app its own playback through MediaProjection, and
+         playback capture requires the microphone permission. Asked for only from the self-test
+         or when Show mode is turned on. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- Asked once: background playback and Connect updates with the screen off. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Local Files: the device's own audio files, read only. -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16+ live updates (the lyric line): the notification is promoted only with it. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission
@@ -112,6 +119,13 @@
             <intent-filter>
                 <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
                 <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- Back from Last.fm's approval page (Settings > History): the token comes in this link. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="myspoti" android:host="lastfm" />
             </intent-filter>
             <!-- No autoVerify: these are Spotify's domains, verification can never
                  pass for this app. spotify.link / spoti.fi short links (how the official
@@ -229,6 +243,12 @@
             android:name="com.music.spotui.data.offline.DownloadNoticeService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Show mode: the capture lives in a media-projection foreground service (Android 14
+             refuses the projection to anything else). See com.music.spotui.audio.capture. -->
+        <service
+            android:name="com.music.spotui.audio.capture.CaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
         <receiver
             android:name="androidx.media.session.MediaButtonReceiver"
             android:exported="true">
@@ -251,6 +271,32 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_now_playing_info" />
         </receiver>
+
+        <!-- Home screen widget: the cover as the label of a record, turning while a song plays.
+             A second provider, so the widget above keeps its placements. -->
+        <receiver
+            android:name="com.music.spotui.widget.VinylWidget"
+            android:exported="false"
+            android:label="${appLabel}">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_vinyl_info" />
+        </receiver>
+
+        <!-- Quick Settings: play / pause the song on screen, or open the app when nothing plays. -->
+        <service
+            android:name="com.music.spotui.tile.MusicTile"
+            android:exported="true"
+            android:icon="@drawable/msp_ic_play"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

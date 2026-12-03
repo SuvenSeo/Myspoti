@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import android.widget.Toast
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -183,6 +185,11 @@ fun LibraryCreateSheet(navController: NavController, onDismiss: () -> Unit, onLi
                 SheetRow(Icons.Outlined.Group, stringResource(R.string.blend_title), stringResource(R.string.blend_detail)) { asking = "blend" }
                 SheetRow(Icons.Outlined.CreateNewFolder, stringResource(R.string.create_menu_item_folder_title)) { asking = "folder" }
                 SheetRow(Icons.Outlined.PhoneAndroid, stringResource(R.string.local_playlist_new), stringResource(R.string.local_add_note)) { asking = "local" }
+                // A playlist built from a file: the review happens before anything reaches Spotify (transfer/).
+                SheetRow(Icons.Outlined.UploadFile, stringResource(R.string.transfer_import_row_title), stringResource(R.string.transfer_import_row_detail)) {
+                    onDismiss()
+                    navController.navigate(com.music.spotui.ui.navigation.transferRoute("import"))
+                }
             }
         }
     }
@@ -603,6 +610,7 @@ fun LibraryItemSheet(
 ) {
     val context = LocalContext.current
     var moving by remember { mutableStateOf(false) }
+    var tagging by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var merging by remember { mutableStateOf(false) }
     // The change shows in the list at once and is written in the app's own scope (the sheet is
@@ -629,8 +637,20 @@ fun LibraryItemSheet(
                         com.music.spotui.di.CollectionQueue.queue(entry.uri, next = false); onDismiss()
                     }
                 }
-                SheetRow(Icons.Outlined.PushPin, stringResource(if (entry.pinned) R.string.library_unpin else R.string.library_pin)) {
-                    act(LibraryEdits.Pin(entry.uri, !entry.pinned)) { if (entry.pinned) api.library.unpin(entry.uri) else api.library.pin(entry.uri) }
+                // Tags on a saved album or show: the same local tags a track's menu writes.
+                if (!entry.isFolder && (entry.uri.startsWith("spotify:album:") || entry.uri.startsWith("spotify:show:")))
+                    SheetRow(Icons.Outlined.Sell, stringResource(R.string.index_tags_title)) { tagging = true }
+                // Pinned on Spotify, or on this phone past Spotify's four: either way the row sits on top.
+                val pinnedNow = entry.pinned || com.music.spotui.data.local.LocalPins.has(entry.uri)
+                SheetRow(Icons.Outlined.PushPin, stringResource(if (pinnedNow) R.string.library_unpin else R.string.library_pin)) {
+                    if (pinnedNow) {
+                        if (entry.pinned) act(LibraryEdits.Pin(entry.uri, false)) { api.library.unpin(entry.uri) }
+                        else onDismiss()
+                        com.music.spotui.data.local.LocalPins.remove(entry.uri)
+                    } else {
+                        com.music.spotui.data.local.LocalPins.add(entry.uri)
+                        act(LibraryEdits.Pin(entry.uri, true)) { api.library.pin(entry.uri) }
+                    }
                 }
                 if (entry.isPlaylist || entry.isFolder) SheetRow(Icons.Outlined.DriveFileMove, stringResource(R.string.library_move_to_folder)) { moving = true }
                 // A saved playlist or album: all its songs into another playlist of yours.
@@ -658,6 +678,7 @@ fun LibraryItemSheet(
             }
         }
     }
+    if (tagging) com.music.spotui.ui.components.TagSheet(uri = entry.uri, title = entry.name) { tagging = false; onDismiss() }
     if (merging) com.music.spotui.ui.components.AddCollectionToPlaylistSheet(entry.uri, entry.name) { merging = false; onDismiss() }
     if (deleting) androidx.compose.material3.AlertDialog(
         onDismissRequest = { deleting = false },

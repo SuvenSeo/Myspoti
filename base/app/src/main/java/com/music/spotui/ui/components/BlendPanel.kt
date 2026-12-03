@@ -113,8 +113,13 @@ private fun CompactLine(info: BlendInfo, onClick: () -> Unit) {
         info.group?.link?.let { link ->
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.size(36.dp).clip(CircleShape).background(tone(0xFF2A2A2A)).clickable { BlendInfo.share(context, link) },
-            ) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.blend_invite_more), tint = AppText, modifier = Modifier.size(20.dp)) }
+                modifier = Modifier.size(48.dp).clickable { BlendInfo.share(context, link) },
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(36.dp).clip(CircleShape).background(tone(0xFF2A2A2A)),
+                ) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.blend_invite_more), tint = AppText, modifier = Modifier.size(20.dp)) }
+            }
         }
     }
 }

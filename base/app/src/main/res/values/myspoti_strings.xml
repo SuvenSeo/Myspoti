@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Myspoti's own texts (English default, French, Italian). -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="welcome_lead">Your music,</string>
     <string name="welcome_rotate_ads">without ads.</string>
     <string name="welcome_rotate_lyrics">with word-by-word lyrics.</string>
@@ -72,6 +72,18 @@
     <string name="downloads_empty_subtitle">Tap Download in a song\'s menu, or the download button of an album or playlist.</string>
     <string name="downloads_source">From your download-source extension, checked against the original recording. Kept inside Myspoti only.</string>
     <string name="downloads_size">%1$s on this phone</string>
+    <string name="downloads_used_of_budget">%1$s of %2$s</string>
+    <string name="download_cost">About %1$s</string>
+    <string name="download_cost_estimate">About %1$s, estimated</string>
+    <string name="settings_downloads_budget">Downloads budget</string>
+    <string name="settings_downloads_budget_detail">%1$s downloaded. Past it, the ring turns red; nothing is deleted.</string>
+    <string name="settings_downloads_budget_none">No limit</string>
+    <string name="settings_repair_downloads">Repair downloads</string>
+    <string name="settings_repair_downloads_running">Checking every downloaded file…</string>
+    <string name="settings_repair_downloads_detail">Checks each download against the length and fingerprint it was saved with.</string>
+    <string name="settings_repair_downloads_ok">All %1$d downloads are intact.</string>
+    <string name="settings_repair_downloads_fixed">%1$d downloads were put right, %2$d downloading again.</string>
+    <string name="lyrics_saved_offline">Saved with the download: these lines show offline</string>
     <string name="downloads_lists">Albums and playlists</string>
     <string name="downloads_singles">Songs</string>
     <string name="downloads_kind_album">Album</string>
@@ -192,6 +204,7 @@
     <string name="recap_private_note">Counts everything played in Myspoti (Spotify, downloads, local files). It stays on this phone and is never sent to Spotify.</string>
     <string name="recap_detail">Your listening, downloads and local files included</string>
     <string name="track_credits">Credits</string>
+    <string name="credits_none">Spotify lists no credits for this track.</string>
     <string name="exclude_taste">Exclude from your taste profile</string>
     <string name="include_taste">Include in your taste profile</string>
     <string name="playback_speed">Playback speed</string>
@@ -212,6 +225,15 @@
     <string name="widget_previous">Previous</string>
     <string name="widget_next">Next</string>
     <string name="widget_play_pause">Play or pause</string>
+    <string name="widget_vinyl_description">The record turning with the cover as its label, with play and skip buttons</string>
+    <string name="settings_live_lyrics_title">Live lyrics</string>
+    <string name="settings_live_lyrics_detail">The line being sung shows in a Live Update notification (Android 16 and later)</string>
+    <string name="tile_label">Myspoti</string>
+    <string name="tile_open_app">Tap to open</string>
+    <string name="shortcut_resume_playlist">Resume playlist</string>
+    <string name="shortcut_resume">Resume %1$s</string>
+    <string name="shortcut_liked">Liked Songs</string>
+    <string name="shortcut_downloads">Downloads</string>
     <string name="offline_only_downloaded">Offline: only the %1$d downloaded songs of %2$d play</string>
     <string name="track_sort_title">Title</string>
     <string name="track_sort_artist">Artist</string>
@@ -660,6 +682,24 @@
     <string name="equalizer_preset">Preset</string>
     <string name="equalizer_bands">Bands</string>
     <string name="equalizer_preamp">Preamp</string>
+    <string name="eq_autoeq_title">AutoEq profile</string>
+    <string name="eq_autoeq_row">AutoEq profile</string>
+    <string name="eq_autoeq_row_detail">Import a headphone correction, kept per headphone model</string>
+    <string name="eq_autoeq_row_current">Playing the curve kept for %1$s</string>
+    <string name="eq_autoeq_detail">A correction measured for one pair of headphones (AutoEq), mapped onto the ten bands. It is kept for the headphone model and put back when that output is connected. Output now: %1$s.</string>
+    <string name="eq_autoeq_saved">Kept on this phone</string>
+    <string name="eq_autoeq_none">No AutoEq profile kept yet.</string>
+    <string name="eq_autoeq_import">Import</string>
+    <string name="eq_autoeq_model">Headphone model</string>
+    <string name="eq_autoeq_text">Paste the AutoEq text (parametric or fixed bands)</string>
+    <string name="eq_autoeq_file">Read a file</string>
+    <string name="eq_autoeq_unreadable">That file could not be read.</string>
+    <string name="eq_autoeq_mapped">Mapped onto the ten bands</string>
+    <string name="eq_autoeq_headroom">Preamp %1$s dB: the headroom this curve needs, so it cannot clip.</string>
+    <string name="eq_autoeq_apply">Apply and keep for %1$s</string>
+    <string name="eq_autoeq_forget">Forget this profile</string>
+    <string name="eq_clip_warning">This curve can clip: a band is at %1$s dB and the preamp at %2$s dB.</string>
+    <string name="eq_clip_fix">Set the preamp to %1$s dB</string>
     <string name="equalizer_preamp_detail">Lowers or raises everything. A boost close to full scale is held back by a limiter rather than clipped.</string>
     <string name="equalizer_reset">Reset to flat</string>
     <string name="equalizer_db">%1$s dB</string>
@@ -819,4 +859,85 @@
     <string name="ext_settings_header">Extension settings</string>
     <string name="queue_autoplay_heading">Autoplay</string>
     <string name="login_help_native_ua">Use the phone\'s own browser for the sign-in</string>
+
+    <!-- Library index: sorting, tags, the AI guess and what the lists leave out. -->
+    <string name="track_sort_year">Year</string>
+    <string name="track_sort_plays">Plays</string>
+    <string name="index_tags_title">Tags</string>
+    <string name="index_tags_for">Tags — %1$s</string>
+    <string name="index_tag_hint">New tag</string>
+    <string name="index_tag_add">Add</string>
+    <string name="index_tags_none">No tags yet: add one and it filters your lists.</string>
+    <string name="index_tag_remove">Remove the tag %1$s</string>
+    <string name="index_guess_badge">AI?</string>
+    <string name="index_guess_detail">A guess from the credits: this may have been made with AI.</string>
+    <string name="index_not_ai">Not made with AI</string>
+    <string name="index_is_ai">It may be AI after all</string>
+    <string name="index_filter_guess">AI?</string>
+    <string name="index_filter_tag_any">All tags</string>
+    <string name="index_filter_tag_none">Nothing holds the tag %1$s</string>
+    <string name="index_filter_guess_none">No row in this list is guessed to be AI-made</string>
+    <string name="content_section_title">Library and content</string>
+    <string name="content_hide_podcasts_title">Hide podcasts and audiobooks</string>
+    <string name="content_hide_podcasts_detail">Home, search, your library and browse leave shows and episodes out</string>
+    <string name="content_hide_explicit_title">Hide explicit tracks</string>
+    <string name="content_hide_explicit_detail">Track lists leave the tracks marked explicit out</string>
+    <string name="content_hide_ai_title">Hide AI-guessed tracks</string>
+    <string name="content_hide_ai_detail">From the credits the app can read; say \"not AI\" on a track to take its badge back</string>
+    <string name="history_clear_title">Clear listening history</string>
+    <string name="history_clear_detail">Forgets the plays counted on this phone. Spotify\'s own Recently played cannot be cleared from here.</string>
+    <string name="history_clear_done">Listening history cleared</string>
+    <string name="settings_section_history">History</string>
+    <string name="history_title">Listening history</string>
+    <string name="history_detail">Time Machine, scrobbling and export</string>
+    <string name="history_time_machine">Time Machine</string>
+    <string name="history_scrobbling">Scrobbling</string>
+    <string name="history_empty">Nothing to travel back to yet: the hours you listen in show up here.</string>
+    <string name="history_session_detail">%1$d tracks · %2$d min</string>
+    <string name="history_play_session">Play this hour</string>
+    <string name="history_play_unavailable">No Spotify track in this hour can be played back.</string>
+    <string name="history_lastfm">Last.fm</string>
+    <string name="history_lastfm_user">Last.fm · %1$s</string>
+    <string name="history_lastfm_needs">Create an API account at last.fm/api/account/create, then paste its key and shared secret. Nothing leaves the phone except the scrobble itself.</string>
+    <string name="history_lastfm_api_key">API key</string>
+    <string name="history_lastfm_api_secret">Shared secret</string>
+    <string name="history_listenbrainz">ListenBrainz</string>
+    <string name="history_listenbrainz_user">ListenBrainz · %1$s</string>
+    <string name="history_listenbrainz_needs">Paste your user token from listenbrainz.org/profile.</string>
+    <string name="history_listenbrainz_token">User token</string>
+    <string name="history_connect">Connect</string>
+    <string name="history_disconnect">Disconnect</string>
+    <string name="history_pending">%1$d listens waiting</string>
+    <string name="history_send_now">Send waiting listens now</string>
+    <string name="history_export">Export</string>
+    <string name="history_export_detail">Every play kept on this phone, skips included, with whether it counted.</string>
+    <string name="history_export_csv">Share history as CSV</string>
+    <string name="history_export_json">Share history as JSON</string>
+
+    <string name="party_title" tools:ignore="MissingTranslation">Party</string>
+    <string name="party_off" tools:ignore="MissingTranslation">The party is off. Turn it on in the settings of the phone to open this room.</string>
+    <string name="party_unavailable" tools:ignore="MissingTranslation">No network: guests cannot join.</string>
+    <string name="party_join" tools:ignore="MissingTranslation">JOIN ON YOUR PHONE</string>
+    <string name="party_guests" tools:ignore="MissingTranslation">%1$d here</string>
+    <string name="party_up_next" tools:ignore="MissingTranslation">UP NEXT</string>
+    <string name="party_now_playing" tools:ignore="MissingTranslation">NOW PLAYING</string>
+    <string name="party_nothing" tools:ignore="MissingTranslation">Nothing playing</string>
+    <string name="party_no_lyrics" tools:ignore="MissingTranslation">No lyrics for this song.</string>
+    <string name="party_queue_empty" tools:ignore="MissingTranslation">The queue is empty: guests add the first song.</string>
+    <string name="party_controls" tools:ignore="MissingTranslation">Party controls</string>
+    <string name="party_host" tools:ignore="MissingTranslation">Party controls</string>
+    <string name="party_close" tools:ignore="MissingTranslation">Close</string>
+    <string name="party_kick" tools:ignore="MissingTranslation">Remove</string>
+    <string name="party_clear_queue" tools:ignore="MissingTranslation">Clear queue</string>
+    <string name="party_trust_on" tools:ignore="MissingTranslation">Trust guests</string>
+    <string name="party_trust_off" tools:ignore="MissingTranslation">Host approves skips</string>
+    <string name="party_trust_detail" tools:ignore="MissingTranslation">On, a majority of the room skips at once. Off, the skip waits for you.</string>
+    <string name="party_skip_asked" tools:ignore="MissingTranslation">%1$d guests asked to skip this song.</string>
+    <string name="party_allow" tools:ignore="MissingTranslation">Skip it</string>
+    <string name="party_deny" tools:ignore="MissingTranslation">Keep it</string>
+    <string name="party_no_guests" tools:ignore="MissingTranslation">Nobody has joined yet. The code is at the top right.</string>
+    <string name="party_host_hint" tools:ignore="MissingTranslation">Guests only queue songs: nothing is added to your Spotify account.</string>
+    <string name="party_settings_title" tools:ignore="MissingTranslation">Party screen</string>
+    <string name="party_settings_detail" tools:ignore="MissingTranslation">On a TV, guests queue and vote from their phone\'s browser. The server runs only while the party screen is open.</string>
+    <string name="party_settings_port" tools:ignore="MissingTranslation">Port</string>
 </resources>

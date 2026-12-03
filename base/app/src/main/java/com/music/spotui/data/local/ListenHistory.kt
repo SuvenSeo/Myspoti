@@ -40,6 +40,20 @@ object ListenHistory {
         /** The phone had a working network when the listen started; null when the record does not say. */
         val online: Boolean? = null,
     ) {
+        /** When the play started: [atMs] is when it closed, less what was heard. */
+        val startedAtMs: Long
+            get() = (atMs - playedMs).coerceAtLeast(0L)
+
+        /** When the play was written down. */
+        val endedAtMs: Long get() = atMs
+
+        /**
+         * It counted: at least 30 s heard and at least half the track. A skip is kept in the history
+         * and says so here; the scrobblers and the Time Machine only take these.
+         */
+        val counted: Boolean
+            get() = playedMs >= MIN_PLAYED_MS && (durationMs == null || durationMs <= 0L || playedMs * 2 >= durationMs)
+
         /** The share of the track that played, 0..1; null when its length is unknown. */
         val completion: Double?
             get() = durationMs?.takeIf { it > 0 }?.let { (playedMs.toDouble() / it).coerceIn(0.0, 1.0) }
@@ -66,6 +80,9 @@ object ListenHistory {
     }
 
     const val MIN_PLAYED_MS = 30_000L
+
+    /** Shorter than this is not a play at all (a second of the next song while a finger moves). */
+    private const val RECORD_MIN_MS = 5_000L
     private var file: File? = null
     private val lock = Any()
     /** The writes, one at a time and in the order they were asked for (see [record]). */
@@ -81,7 +98,13 @@ object ListenHistory {
     }
 
     fun record(listen: Listen) {
-        if (listen.playedMs < MIN_PLAYED_MS || listen.title.isBlank()) return
+        // A skip is written too, and says [Listen.counted] false: it is the user's history.
+        if (listen.playedMs < RECORD_MIN_MS || listen.title.isBlank()) return
+        // The index counts a play only when the play counted (see [Listen.counted]); the history
+        // keeps the skip either way.
+        if (listen.playedMs >= MIN_PLAYED_MS && listen.episode != true && listen.key.startsWith("spotify:track:")) {
+            com.music.spotui.data.index.LibraryIndex.recordPlay(listen.key, listen.atMs)
+        }
         if (file == null) return
         // Written off the thread that changes the song (it was a JSON line and a file append in
         // the middle of a track change), and one write at a time in the order they were asked:
@@ -121,7 +144,11 @@ object ListenHistory {
     /** The history as last read, kept while the file only grows by [record]: not read again for every screen. */
     private var loaded: List<Listen>? = null
 
-    fun all(): List<Listen> = synchronized(lock) {
+    /** The plays that counted, as the recap and the year in review have always read them. */
+    fun all(): List<Listen> = everything().filter { it.playedMs >= MIN_PLAYED_MS }
+
+    /** Every play kept on the phone, skips included (export, and the Time Machine's sessions). */
+    fun everything(): List<Listen> = synchronized(lock) {
         loaded?.let { return it }
         val f = file?.takeIf { it.exists() } ?: return emptyList()
         val list = f.readLines().mapNotNull { line ->

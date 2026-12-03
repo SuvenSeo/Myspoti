@@ -4,6 +4,7 @@ import com.music.spotui.di.Graph
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.music.spotui.data.api.LibraryEdits
+import com.music.spotui.data.index.LibraryIndexer
 import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.AccountModel
 import com.music.spotui.data.entity.LibraryEntry
@@ -93,6 +94,7 @@ class LibraryViewModel constructor(
                 server = response.data
                 show()
                 cacheLibraryEntries(context, response.data)
+                LibraryIndexer.library(response.data)
             } else _entries.value = response
         }
     }
@@ -111,7 +113,7 @@ class LibraryViewModel constructor(
         showsAsked = true
         if (_followedShows.value !is Response.Success) _followedShows.value = Response.Loading()
         api.followedShows().fold(
-            onSuccess = { _followedShows.value = Response.Success(it) },
+            onSuccess = { _followedShows.value = Response.Success(it); LibraryIndexer.shows(it) },
             onFailure = { if (_followedShows.value !is Response.Success) _followedShows.value = Response.Error(it.message ?: "error") },
         )
     }
