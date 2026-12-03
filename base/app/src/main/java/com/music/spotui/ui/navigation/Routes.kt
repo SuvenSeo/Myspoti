@@ -39,6 +39,8 @@ sealed class Routes(
     object History : Routes(0, "History", "history")
     /** The year in review deck ("Your year, actually"), opened from the recap. */
     object YearDeck : Routes(0, "YearDeck", "yeardeck")
+    /** Recap 2.0: the month, the year and everything kept, with the reel and the poster. */
+    object RecapDashboard : Routes(0, "RecapDashboard", "recapdashboard")
     object Recent : Routes(0, "Recent", "recent")
     /** The "What's New" feed behind the bell on Home. */
     object WhatsNew : Routes(0, "WhatsNew", "whatsnew")
