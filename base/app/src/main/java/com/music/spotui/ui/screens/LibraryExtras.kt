@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -183,6 +184,11 @@ fun LibraryCreateSheet(navController: NavController, onDismiss: () -> Unit, onLi
                 SheetRow(Icons.Outlined.Group, stringResource(R.string.blend_title), stringResource(R.string.blend_detail)) { asking = "blend" }
                 SheetRow(Icons.Outlined.CreateNewFolder, stringResource(R.string.create_menu_item_folder_title)) { asking = "folder" }
                 SheetRow(Icons.Outlined.PhoneAndroid, stringResource(R.string.local_playlist_new), stringResource(R.string.local_add_note)) { asking = "local" }
+                // A playlist built from a file: the review happens before anything reaches Spotify (transfer/).
+                SheetRow(Icons.Outlined.UploadFile, stringResource(R.string.transfer_import_row_title), stringResource(R.string.transfer_import_row_detail)) {
+                    onDismiss()
+                    navController.navigate(com.music.spotui.ui.navigation.transferRoute("import"))
+                }
             }
         }
     }

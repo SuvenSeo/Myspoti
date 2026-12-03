@@ -48,6 +48,11 @@ sealed class Routes(
     object Extension : Routes(0, "Extension", "extension")
     /** A repository's extension, before it is installed (by id). */
     object ExtensionEntry : Routes(0, "ExtensionEntry", "extension-store")
+    /**
+     * Import and export (transfer): reading a track list from a file and reviewing the matches
+     * before a playlist is written, and writing a collection out to CSV or JSON.
+     */
+    object Transfer : Routes(0, "Transfer", "transfer")
     object Profile : Routes(0, "Profile", "profile")
 }
 
@@ -67,6 +72,9 @@ fun likedByArtistRoute(artistId: String, artistName: String): String =
 /** Builds a playlist route carrying the Spotify playlist id (and a display name). */
 fun playlistRoute(id: String, name: String = ""): String =
     "${Routes.Playlist.route}/${android.net.Uri.encode(id)}?name=${android.net.Uri.encode(name)}"
+
+/** The import/export screen, on its import or its export tab. */
+fun transferRoute(tab: String = "import"): String = "${Routes.Transfer.route}/$tab"
 
 /** A Spotify library folder, by its full uri (and name for the header). */
 fun folderRoute(uri: String, name: String): String =

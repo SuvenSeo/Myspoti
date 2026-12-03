@@ -386,6 +386,15 @@ fun SettingsScreen(navController: NavController) {
                 checked = com.music.spotui.data.preferences.LyricsOfflinePref.on,
                 onChecked = { com.music.spotui.data.preferences.LyricsOfflinePref.set(ctx, it) },
             )
+            // Import a track list, or export a collection to a file (see transfer/).
+            Section(R.string.settings_section_transfer)
+            Column(
+                Modifier.fillMaxWidth().clickable { navController.navigate(com.music.spotui.ui.navigation.transferRoute("import")) }
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+            ) {
+                Text(stringResource(R.string.transfer_title), color = AppText, fontSize = 16.sp)
+                Text(stringResource(R.string.settings_transfer_detail), color = AppMuted, fontSize = 12.sp)
+            }
             // What the app keeps on the phone: the caches (emptied here) and the downloads.
             Section(R.string.settings_section_storage)
             StorageRows()
