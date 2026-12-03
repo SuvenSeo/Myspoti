@@ -212,6 +212,15 @@
     <string name="widget_previous">Previous</string>
     <string name="widget_next">Next</string>
     <string name="widget_play_pause">Play or pause</string>
+    <string name="widget_vinyl_description">The record turning with the cover as its label, with play and skip buttons</string>
+    <string name="settings_live_lyrics_title">Live lyrics</string>
+    <string name="settings_live_lyrics_detail">The line being sung shows in a Live Update notification (Android 16 and later)</string>
+    <string name="tile_label">Myspoti</string>
+    <string name="tile_open_app">Tap to open</string>
+    <string name="shortcut_resume_playlist">Resume playlist</string>
+    <string name="shortcut_resume">Resume %1$s</string>
+    <string name="shortcut_liked">Liked Songs</string>
+    <string name="shortcut_downloads">Downloads</string>
     <string name="offline_only_downloaded">Offline: only the %1$d downloaded songs of %2$d play</string>
     <string name="track_sort_title">Title</string>
     <string name="track_sort_artist">Artist</string>

@@ -100,7 +100,7 @@ fun LibrarySelectionBar(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp).clip(CircleShape).pressable(0.94f, onClick = onClose)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp).clip(CircleShape).pressable(0.94f, onClick = onClose)) {
             Icon(Icons.Default.Close, stringResource(R.string.library_more_selection_close), tint = AppText, modifier = Modifier.size(22.dp))
         }
         Text(
@@ -118,7 +118,7 @@ fun LibrarySelectionBar(
 private fun SelectionAction(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(44.dp).clip(CircleShape).pressable(0.94f, enabled = enabled, onClick = onClick),
+        modifier = Modifier.size(48.dp).clip(CircleShape).pressable(0.94f, enabled = enabled, onClick = onClick),
     ) {
         Icon(icon, label, tint = if (enabled) AppText else AppMuted.copy(alpha = 0.5f), modifier = Modifier.size(22.dp))
     }

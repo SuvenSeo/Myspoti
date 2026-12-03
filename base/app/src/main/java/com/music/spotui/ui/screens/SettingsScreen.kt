@@ -223,6 +223,16 @@ fun SettingsScreen(navController: NavController) {
                 checked = headsetSkip,
                 onChecked = { headsetSkip = it; app.myspoti.host.android.PlaybackService.setSkipsOnEpisodes(ctx, it) },
             )
+            // The lyric line of the song playing, in an Android 16+ Live Update (nowhere to show it before).
+            if (android.os.Build.VERSION.SDK_INT >= 36) {
+                var liveLyrics by remember { mutableStateOf(com.music.spotui.data.preferences.LiveLyricsPref.on) }
+                OptionRow(
+                    label = stringResource(R.string.settings_live_lyrics_title),
+                    detail = stringResource(R.string.settings_live_lyrics_detail),
+                    checked = liveLyrics,
+                    onChecked = { liveLyrics = it; com.music.spotui.data.preferences.LiveLyricsPref.set(ctx, it) },
+                )
+            }
             // What other devices see of this phone, and a Jam joined here.
             Section(R.string.settings_section_connect)
             // Songs an extension streams, played by Spotify too (unheard): counted there, seen by Connect.
