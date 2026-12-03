@@ -58,6 +58,8 @@ sealed class Routes(
      */
     object Transfer : Routes(0, "Transfer", "transfer")
     object Profile : Routes(0, "Profile", "profile")
+    /** Show mode: the capture self-test, the visualiser and the haptics (Settings > Diagnostics). */
+    object CaptureTest : Routes(0, "CaptureTest", "capturetest")
 }
 
 /** A Spotify user's profile, by user id (the part after spotify:user:). */

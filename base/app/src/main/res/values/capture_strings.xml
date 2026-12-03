@@ -1,0 +1,33 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Show mode: capturing the app's own sound (W6). English only for now; the other
+         languages fall back to these strings. -->
+    <string name="show_mode_title" tools:ignore="MissingTranslation">Show mode</string>
+    <string name="show_mode_consent" tools:ignore="MissingTranslation">Pulse and haptics that follow the music this app plays.\n\nTo listen to its own sound, Android requires the screen-capture consent and the microphone permission. Only this app\'s own audio (this UID, media usage) is captured; other apps are never heard. Nothing is written to storage and nothing leaves the phone.</string>
+    <string name="show_mode_enable" tools:ignore="MissingTranslation">Turn on Show mode</string>
+    <string name="show_mode_enable_detail" tools:ignore="MissingTranslation">Off by default. Every other part of the app works without it.</string>
+    <string name="show_mode_low_rate" tools:ignore="MissingTranslation">Lower-rate mode</string>
+    <string name="show_mode_low_rate_detail" tools:ignore="MissingTranslation">25 analyses a second instead of about 100: the same picture, roughly a quarter of the CPU.</string>
+    <string name="show_mode_battery_note" tools:ignore="MissingTranslation">Battery: the full mode is about 1–2 % of a core while music plays; the lower-rate mode is closer to 0.5 %. Capture stops with the playback.</string>
+    <string name="show_mode_visualiser" tools:ignore="MissingTranslation">Visualiser</string>
+    <string name="show_mode_visualiser_detail" tools:ignore="MissingTranslation">Eight bands and the beat pulse, drawn at up to 60 frames a second.</string>
+    <string name="show_mode_haptics" tools:ignore="MissingTranslation">Haptics on the beat</string>
+    <string name="show_mode_haptics_detail" tools:ignore="MissingTranslation">A short buzz on each beat once the tempo is trusted; nothing while it is not.</string>
+
+    <string name="capture_test_title" tools:ignore="MissingTranslation">Audio capture self-test</string>
+    <string name="capture_test_row_detail" tools:ignore="MissingTranslation">Play a song, then check whether the app can hear its own output</string>
+    <string name="capture_test_explain" tools:ignore="MissingTranslation">Start something playing, then run the test. For five seconds the app records only its own output and measures the level. The result says whether capture works, is silent, or was refused, and why.</string>
+    <string name="capture_test_start" tools:ignore="MissingTranslation">Run the 5-second test</string>
+    <string name="capture_test_stop" tools:ignore="MissingTranslation">Stop</string>
+    <string name="capture_test_copy" tools:ignore="MissingTranslation">Copy result</string>
+    <string name="capture_test_copied" tools:ignore="MissingTranslation">Result copied</string>
+    <string name="capture_test_idle" tools:ignore="MissingTranslation">Not run yet.</string>
+    <string name="capture_test_running" tools:ignore="MissingTranslation">Listening…</string>
+    <string name="capture_test_playing_hint" tools:ignore="MissingTranslation">Nothing is playing: start a song first, or the result will be “silent”.</string>
+    <string name="capture_test_tempo" tools:ignore="MissingTranslation">Tempo</string>
+    <string name="capture_test_tempo_unknown" tools:ignore="MissingTranslation">No trusted tempo yet</string>
+    <string name="capture_test_live" tools:ignore="MissingTranslation">Live</string>
+
+    <string name="capture_notice_channel" tools:ignore="MissingTranslation">Show mode</string>
+    <string name="capture_notice_title" tools:ignore="MissingTranslation">Show mode is listening</string>
+    <string name="capture_notice_text" tools:ignore="MissingTranslation">Capturing this app\'s own sound for the visualiser</string>
+</resources>
