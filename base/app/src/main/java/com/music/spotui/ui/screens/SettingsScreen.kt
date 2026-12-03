@@ -420,6 +420,7 @@ fun SettingsScreen(navController: NavController) {
             // What the app keeps on the phone: the caches (emptied here) and the downloads.
             Section(R.string.settings_section_storage)
             StorageRows()
+            OfflineStorageSettings()
             if (com.music.spotui.data.offline.OfflineStore.tracks.isNotEmpty()) RemoveDownloadsRow()
             }
             if (tab == TAB_LOOK) {

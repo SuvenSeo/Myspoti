@@ -163,11 +163,13 @@ object OfflineDownloader {
     }
 
     private fun enqueueAll(list: List<Request>) {
+        // One look at the downloads for the whole batch: the folder is the last word, so a song
+        // already on the phone (even before the index was read) is never fetched again.
+        val here = OfflineStore.present(list.map { it.trackId })
         val added = synchronized(pending) {
             list.filter { r ->
                 // Last guard before the track download path, whatever the caller (resume, retry, list).
-                !isEpisodeKey(r.trackId) &&
-                    !OfflineStore.isDownloaded(r.trackId) && pending.putIfAbsent(r.trackId, r) == null
+                !isEpisodeKey(r.trackId) && r.trackId !in here && pending.putIfAbsent(r.trackId, r) == null
             }.also { if (it.isNotEmpty()) savePending() }
         }
         if (added.isEmpty()) return
@@ -403,6 +405,7 @@ object OfflineDownloader {
                         "${providerWithoutQuality(file.providerName)} AAC ${AacTranscoder.BITRATE / 1000} kbit/s" else file.provider,
                     verified = file.isrcMatched,
                     bytes = out.length(), addedAt = System.currentTimeMillis(), providerId = file.extensionId,
+                    sha256 = OfflineIntegrity.sha256(out),
                     extensionQuality = com.music.spotui.extensions.Extensions.qualityLine(file.extensionId, app.myspoti.extensions.SettingSection.DOWNLOADS),
                 )
             }
@@ -427,6 +430,10 @@ object OfflineDownloader {
         com.music.spotui.data.preferences.DownloadQuality.saved(r.quality)
             ?: com.music.spotui.data.preferences.DownloadQuality.saved(com.music.spotui.data.preferences.getDownloadQuality(Graph.app).name)
             ?: com.music.spotui.data.preferences.DownloadQuality.CD
+
+    /** What downloading [r] will take, before it starts: the quality chosen for it decides the size. */
+    fun cost(r: Request): com.music.spotui.data.offline.OfflineSize =
+        OfflineAccounting.cost(r.durationMs, qualityOf(r), reportedBytes = null)
 
     /** The quality as a download-source extension is asked for it. */
     internal fun queryQuality(q: com.music.spotui.data.preferences.DownloadQuality): String = when (q) {

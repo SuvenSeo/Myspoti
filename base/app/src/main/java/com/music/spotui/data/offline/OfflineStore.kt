@@ -48,6 +48,11 @@ data class OfflineTrack(
      * ("Quality: FLAC", manifest `role: quality`), for Stats for nerds; null without one.
      */
     val extensionQuality: String? = null,
+    /**
+     * The file's SHA-256 as it was written, so a repair can tell a song from a file cut short or
+     * written over; null in an index written before it was kept (the length is checked then).
+     */
+    val sha256: String? = null,
 ) {
     val isEpisode: Boolean get() = kind == KIND_PODCAST
 
@@ -58,6 +63,7 @@ data class OfflineTrack(
         .put("bytes", bytes).put("added", addedAt).put("kind", kind)
         .apply { providerId?.let { put("providerId", it) } }
         .apply { extensionQuality?.let { put("extQuality", it) } }
+        .apply { sha256?.let { put("sha256", it) } }
 
     companion object {
         const val KIND_MUSIC = "MUSIC"
@@ -74,6 +80,7 @@ data class OfflineTrack(
             // Absent in an index written before it was kept: unknown.
             providerId = o.optString("providerId").ifBlank { null },
             extensionQuality = o.optString("extQuality").ifBlank { null },
+            sha256 = o.optString("sha256").ifBlank { null },
         )
     }
 }
@@ -128,6 +135,8 @@ object OfflineStore {
         // that was not read yet.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             val plain = ensureLoaded()
+            // The media cache is brought within its budget behind the launch, off the main thread.
+            runCatching { MediaCachePrune.sweepLater(context.applicationContext) }
             // Songs downloaded before encryption existed: encrypted once, in the background. One file at a
             // time under [folderLock], and not after the folder was moved (another account's in its place,
             // where a file of the same name would be read as this one's): what is left goes at the next launch.
@@ -162,7 +171,6 @@ object OfflineStore {
      */
     private fun ensureLoaded(): List<File> = synchronized(loadLock) {
         if (loaded) return emptyList()
-        loaded = true
         load(root)
     }
 
@@ -179,25 +187,21 @@ object OfflineStore {
         status.clear()
         needsSpace.clear()
         // Waits for a launch read still in flight, then reads the folder now in place.
-        synchronized(loadLock) {
-            loaded = true
-            load(File(context.filesDir, "offline"))
-        }
+        synchronized(loadLock) { load(File(context.filesDir, "offline")) }
     }
 
-    /** Reads the downloads in [dir] into [tracks]; returns the audio files of the songs found. */
+    /**
+     * Reads the downloads in [dir] into [tracks]; returns the audio files of the songs found.
+     *
+     * The files are the source of truth: an index entry whose file is gone, or is not the file that
+     * was written, is not downloaded any more, so a restore that brought the index back without the
+     * audio never claims songs it cannot play. Only an index read in full, from the index itself,
+     * is trusted to say a file is a leftover; anything it does not list is kept aside, never swept.
+     */
     internal fun load(dir: File): List<File> {
-        // The index has been read: a change from here on ([ensureLoaded]) must not read it again.
-        loaded = true
         root = dir
         tracks.clear()
         audioDir.mkdirs(); coverDir.mkdirs()
-        // The index lists only finished files; anything else in the folders is a leftover.
-        // An index that cannot be read fully is never trusted to delete anything: the last
-        // good copy is used instead, and if that fails too the files are all kept. Only the
-        // index itself, read in full, sweeps leftovers: the last good copy is older and lacks
-        // the songs added since, so with it (or with no index) the files it does not list are
-        // moved to the recovered folder, which nothing deletes, rather than swept by a later load.
         val read = readIndex(indexFile) ?: run {
             if (indexFile.exists()) {
                 indexFile.copyTo(File(root, "index.corrupt-${System.currentTimeMillis()}.json"), overwrite = true)
@@ -205,23 +209,33 @@ object OfflineStore {
             }
             readIndex(backupFile)
         }
-        val list = read?.tracks.orEmpty()
-        val kept = list.filter { File(audioDir, it.file).isFile }
-        kept.forEach { tracks[it.trackId] = it }
-        val names = kept.map { it.file }.toSet()
-        val covers = kept.map { it.cover }.toSet()
-        if (read != null && read.complete && read.file == indexFile) {
-            if (kept.size != list.size) writeIndex()
-            audioDir.listFiles()?.forEach { if (it.name !in names) it.delete() }
+        // Only an index file that is there, read in full, may say a file is a leftover. An index
+        // that is gone (a restore that brought the files back alone) lists nothing: the files are
+        // kept aside rather than swept.
+        val trusted = read != null && read.complete && read.file == indexFile && indexFile.isFile
+        val files = audioDir.listFiles()?.filter { it.isFile }?.associate { it.name to it.length() } ?: emptyMap()
+        val result = OfflineRestore.reconcile(read?.tracks.orEmpty(), files)
+        result.tracks.forEach { tracks[it.trackId] = it }
+        // The index is read in full from here on: a change ([ensureLoaded]) never reads it again.
+        loaded = true
+        val names = result.tracks.map { it.file }.toSet()
+        val covers = result.tracks.map { it.cover }.toSet()
+        if (trusted) {
+            // An entry whose file is gone (or is not the file written) is no longer a download.
+            if (result.dropped.isNotEmpty()) writeIndex()
+            result.strays.forEach { File(audioDir, it).delete() }
             coverDir.listFiles()?.forEach { if (it.name !in covers) it.delete() }
-            val lyrics = kept.map { lyricsName(it.trackId) }.toSet()
+            val lyrics = result.tracks.map { lyricsName(it.trackId) }.toSet()
             lyricsDir.listFiles()?.forEach { if (it.name !in lyrics) it.delete() }
         } else {
-            val aside = keepAside(audioDir, names, File(recoveredDir, "audio")) + keepAside(coverDir, covers, File(recoveredDir, "covers"))
-            if (aside > 0) runCatching { app.myspoti.host.android.Logbook.log("offline: download index not read in full; $aside files the index does not list kept in ${recoveredDir.name}/") }
+            val aside = keepAside(audioDir, names, File(recoveredDir, "audio")) +
+                keepAside(coverDir, covers, File(recoveredDir, "covers"))
+            if (aside > 0) runCatching {
+                app.myspoti.host.android.Logbook.log("offline: download index not read in full; $aside files the index does not list kept in ${recoveredDir.name}/")
+            }
             if (read != null && read.complete) writeIndex()
         }
-        return kept.map { File(audioDir, it.file) }
+        return result.tracks.map { File(audioDir, it.file) }
     }
 
     /**
@@ -238,7 +252,7 @@ object OfflineStore {
     val audioDir: File get() = File(root, "audio")
     val coverDir: File get() = File(root, "covers")
     /** The lyrics kept with the downloaded songs (see LyricsApi.keepForOffline), one file each. */
-    private val lyricsDir: File get() = File(root, "lyrics")
+    internal val lyricsDir: File get() = File(root, "lyrics")
     private fun lyricsName(trackId: String) = "$trackId.json"
 
     /** Where [trackId]'s lyrics are kept with its download; null for no id, one unfit for a file name, or before [init]. */
@@ -266,10 +280,22 @@ object OfflineStore {
         if (!loaded && mainThread != null && Thread.currentThread() !== mainThread) ensureLoaded()
     }
 
-    fun isDownloaded(trackId: String): Boolean {
+    fun isDownloaded(trackId: String): Boolean = trackId.isNotBlank() && present(listOf(trackId)).isNotEmpty()
+
+    /**
+     * The ids of [ids] that are downloaded: what the index lists, and, before the index has been
+     * read (a tap in the first moment after launch), what the downloads folder holds. The folder is
+     * the last word either way, so a song already on the phone is never fetched a second time.
+     */
+    fun present(ids: Collection<String>): Set<String> {
         awaitIndexOffMain()
-        return trackId.isNotBlank() && tracks.containsKey(trackId)
+        if (loaded) return ids.filterTo(HashSet()) { tracks.containsKey(it) }
+        return presentIn(ids, audioDir.listFiles()?.mapTo(HashSet()) { it.name } ?: emptySet())
     }
+
+    /** The ids among [ids] with a file of their own among the downloads' [names] (`<id>.<ext>`). */
+    internal fun presentIn(ids: Collection<String>, names: Set<String>): Set<String> =
+        ids.filterTo(HashSet()) { id -> names.any { it.startsWith("$id.") } }
 
     /** What the UI shows for a track: downloaded, in the queue, failed… or nothing. */
     fun statusOf(trackId: String): OfflineStatus? =
@@ -318,11 +344,68 @@ object OfflineStore {
      */
     private fun deleted(gone: List<OfflineTrack>) {
         if (gone.isEmpty()) return
-        val songs = gone.associate { Uri.fromFile(audioFile(it)).toString() to toSong(it) }
-        android.os.Handler(android.os.Looper.getMainLooper()).post { com.music.spotui.di.LocalPlayer.downloadsDeleted(songs) }
+        // A player that cannot be reached (no main thread yet) never makes a delete fail.
+        runCatching {
+            val songs = gone.associate { Uri.fromFile(audioFile(it)).toString() to toSong(it) }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { com.music.spotui.di.LocalPlayer.downloadsDeleted(songs) }
+        }
     }
 
     fun totalBytes(): Long = tracks.values.sumOf { it.bytes }
+
+    /** What a repair of the downloads found and did. */
+    data class RepairReport(
+        /** Downloads checked, before any of them was dropped. */
+        val checked: Int,
+        /** Files that are the ones downloaded. */
+        val intact: Int,
+        /** Entries whose file was gone: dropped from the index (and downloaded again when asked). */
+        val missing: Int,
+        /** Files that were not what was downloaded: deleted, then downloaded again when asked. */
+        val damaged: Int,
+        /** Songs put back in the download queue. */
+        val queued: Int,
+    )
+
+    /**
+     * Checks every download against its file and puts the library right: an entry whose file is
+     * gone leaves the index, a file that fails its length or digest check is deleted. Both are
+     * downloaded again unless [redownload] is false. Blocking (it reads every file): off the main
+     * thread.
+     */
+    fun repair(redownload: Boolean = true): RepairReport {
+        ensureLoaded()
+        val broken = mutableListOf<OfflineTrack>()
+        var intact = 0
+        var missing = 0
+        var damaged = 0
+        synchronized(lock) {
+            tracks.values.toList().forEach { t ->
+                when (val v = OfflineIntegrity.verdict(t, audioFile(t))) {
+                    FileVerdict.Intact -> intact++
+                    FileVerdict.Missing -> { missing++; broken += t }
+                    is FileVerdict.Damaged -> {
+                        damaged++
+                        // A file that is not the song would only be found here again: it goes.
+                        audioFile(t).delete()
+                        broken += t
+                    }
+                }
+            }
+            if (broken.isNotEmpty()) {
+                broken.forEach { tracks.remove(it.trackId) }
+                writeIndex()
+            }
+        }
+        // The local player keeps playing the song it has open: a repair never cuts it (see [deleted]).
+        deleted(broken)
+        val again = broken.filter { redownload }
+        if (again.isNotEmpty()) {
+            OfflineDownloader.enqueue(again.filterNot { it.isEpisode }.map(::toSong))
+            again.filter { it.isEpisode }.forEach { PodcastDownloader.enqueue(toSong(it)) }
+        }
+        return RepairReport(tracks.size + broken.size, intact, missing, damaged, again.size)
+    }
 
     /**
      * A working internet connection (else downloaded songs play from the phone).
