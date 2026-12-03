@@ -1,10 +1,12 @@
-# Myspoti
+# Sonnet
+
+Sonnet is a GPL-3.0 fork of **Myspoti 2.4.0** under a new name and a new app id, so it installs beside the apps it came from. The Kotlin packages (`com.music.spotui`, `app.myspoti.engine`) keep their names: they are the fork's provenance and renaming them is a 400-file refactor that buys nobody anything.
 
 [![Latest release](https://img.shields.io/github/v/release/kota-zo/myspoti?label=release)](https://github.com/kota-zo/myspoti/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/github/license/kota-zo/myspoti)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/jXKnGVFnGS)
 
-**Spotify without ads, on a free account.** Your own Spotify account, playlists and Wrapped, in a native Android app that blocks the ads, with offline downloads through extensions you install.
+**Spotify without ads, on a free account.** Your own Spotify account, playlists and Wrapped, in a native Windows and Android app that blocks the ads, with offline downloads through extensions you install.
 
 <p align="center">
   <img src="docs/screenshots/banner.jpg" alt="Myspoti in its two looks: the Immersive home and player, the Classic player and an artist page" width="100%">

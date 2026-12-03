@@ -46,12 +46,12 @@ object UpdateChecker {
 
     /**
      * Only a release build of this app's own channel can be replaced by a release APK: the betas
-     * are `app.myspoti`, the stable releases `app.myspoti.stable` (see app/build.gradle.kts), and
+     * are `app.sonnet.v5`, the stable releases `app.sonnet.v5.stable` (see app/build.gradle.kts), and
      * one cannot update the other. Every other id (the debug and `.dev` builds, AutoMix Lab) has
      * no APK of its own to download, so it never checks.
      */
     private fun updatable(context: Context): Boolean =
-        context.applicationContext.packageName == (if (isBeta) "app.myspoti" else "app.myspoti.stable")
+        context.applicationContext.packageName == (if (isBeta) "app.sonnet.v5" else "app.sonnet.v5.stable")
 
     /** When the last successful check ran (epoch ms), 0 if never. */
     fun lastChecked(context: Context): Long =
@@ -138,8 +138,10 @@ object UpdateChecker {
     }
 
     /** The APK names of each channel: the 3.x app, and the 2.x betas it still reads. */
-    private const val STABLE_PREFIX = "V3-Myspoti"
-    private const val BETA_PREFIX = "Myspoti-Beta"
+    // 5.0.0 renamed the app: "V5-Sonnet" and "Sonnet-Beta" from here on, the old spellings kept so
+    // a release published before the rename still updates.
+    private const val STABLE_PREFIX = "V5-Sonnet"
+    private const val BETA_PREFIX = "Sonnet-Beta"
 
     /** The ABIs a release carries one APK for, and their names in it (as app/build.gradle.kts `collectApks`). */
     internal val RELEASE_ABIS = mapOf("arm64-v8a" to "ARMv8", "armeabi-v7a" to "ARMv7")
@@ -169,9 +171,9 @@ object UpdateChecker {
     internal fun apkAsset(release: JSONObject, beta: Boolean = isBeta, abis: List<String> = deviceAbis): String {
         val assets = release.optJSONArray("assets") ?: return ""
         val version = release.optString("tag_name").removePrefix("v")
-        // The channel's own names first ("V3-Myspoti-3.0.0-ARMv8.apk"), then the 2.x ones
+        // The channel's own names first ("V5-Sonnet-5.0.0-ARMv8.apk"), then the older ones
         // ("Myspoti-2.5.0-ARMv8.apk"), so a release under either spelling is read.
-        val names = if (beta) listOf(BETA_PREFIX) else listOf(STABLE_PREFIX, "Myspoti")
+        val names = if (beta) listOf(BETA_PREFIX, "Myspoti-Beta") else listOf(STABLE_PREFIX, "V3-Myspoti", "Myspoti")
         val channel = "myspoti-${if (beta) "beta" else "stable"}-$version"
         val byName = (0 until assets.length()).map { assets.getJSONObject(it) }
             .associateBy { it.optString("name").lowercase() }

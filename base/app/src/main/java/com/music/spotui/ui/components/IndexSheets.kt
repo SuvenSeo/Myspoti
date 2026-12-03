@@ -144,8 +144,11 @@ fun TagSheet(uri: String, title: String, onDismiss: () -> Unit) {
 fun IndexFilterChips(
     tags: List<String>,
     selectedTag: String?,
+    genres: List<String>,
+    selectedGenres: Set<String>,
     guessOnly: Boolean,
     onTag: (String?) -> Unit,
+    onGenre: (String) -> Unit,
     onGuess: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -153,8 +156,10 @@ fun IndexFilterChips(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
     ) {
-        FilterPill(tags.isEmpty() && selectedTag == null && !guessOnly, stringResource(R.string.index_filter_tag_any)) { onTag(null) }
+        FilterPill(tags.isEmpty() && selectedTag == null && selectedGenres.isEmpty() && !guessOnly, stringResource(R.string.index_filter_tag_any)) { onTag(null); selectedGenres.forEach(onGenre) }
         tags.forEach { tag -> FilterPill(IndexRules.tagMatches(tag, selectedTag.orEmpty()), tag) { onTag(if (IndexRules.tagMatches(tag, selectedTag.orEmpty())) null else tag) } }
+        // Genres sit after the tags: the same pill, and a row carries several, so more than one can be on.
+        genres.forEach { genre -> FilterPill(genre in selectedGenres, genre) { onGenre(genre) } }
         FilterPill(guessOnly, stringResource(R.string.index_filter_guess)) { onGuess() }
     }
 }

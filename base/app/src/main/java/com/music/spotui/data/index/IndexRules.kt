@@ -57,6 +57,14 @@ object IndexRules {
     }
 
     /** Every tag in use across [items], by their first spelling, alphabetically. */
+    /** The genres the rows carry, once each, most common first: what a genre filter can offer. */
+    fun allGenres(items: Collection<IndexedItem>): List<String> = items
+        .flatMap { it.genres }
+        .groupingBy { it.lowercase() }
+        .eachCount()
+        .entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+        .map { it.key }
+
     fun allTags(items: Collection<IndexedItem>): List<String> =
         items.flatMap { it.tags }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
 
@@ -72,12 +80,14 @@ object IndexRules {
  */
 data class TrackFilter(
     val tag: String? = null,
+    /** Genres kept, as Spotify names them ("dance pop"); empty keeps every genre. */
+    val genres: Set<String> = emptySet(),
     /** Only the rows [AiSuspect] guesses at. */
     val aiGuessOnly: Boolean = false,
     val hideAiGuess: Boolean = false,
     val hideExplicit: Boolean = false,
 ) {
-    val isOff: Boolean get() = tag == null && !aiGuessOnly && !hideAiGuess && !hideExplicit
+    val isOff: Boolean get() = tag == null && genres.isEmpty() && !aiGuessOnly && !hideAiGuess && !hideExplicit
 
     fun keeps(song: SongsModel, item: IndexedItem?): Boolean {
         if (hideExplicit && song.explicit) return false
@@ -85,6 +95,12 @@ data class TrackFilter(
         if (hideAiGuess && guess) return false
         if (aiGuessOnly && !guess) return false
         if (tag != null && !IndexRules.hasTag(item, tag)) return false
+        // A genre filter holds a row when it carries any of the picked genres; a row the index has
+        // not read a genre for is kept, because the index learns genres per artist as pages are read
+        // and dropping the unknown ones would empty a list the user has just opened.
+        if (genres.isNotEmpty() && item != null && item.genres.isNotEmpty() &&
+            item.genres.none { it.lowercase() in genres }
+        ) return false
         return true
     }
 
