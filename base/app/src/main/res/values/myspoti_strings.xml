@@ -819,4 +819,32 @@
     <string name="ext_settings_header">Extension settings</string>
     <string name="queue_autoplay_heading">Autoplay</string>
     <string name="login_help_native_ua">Use the phone\'s own browser for the sign-in</string>
+
+    <!-- Library index: sorting, tags, the AI guess and what the lists leave out. -->
+    <string name="track_sort_year">Year</string>
+    <string name="track_sort_plays">Plays</string>
+    <string name="index_tags_title">Tags</string>
+    <string name="index_tags_for">Tags — %1$s</string>
+    <string name="index_tag_hint">New tag</string>
+    <string name="index_tag_add">Add</string>
+    <string name="index_tags_none">No tags yet: add one and it filters your lists.</string>
+    <string name="index_tag_remove">Remove the tag %1$s</string>
+    <string name="index_guess_badge">AI?</string>
+    <string name="index_guess_detail">A guess from the credits: this may have been made with AI.</string>
+    <string name="index_not_ai">Not made with AI</string>
+    <string name="index_is_ai">It may be AI after all</string>
+    <string name="index_filter_guess">AI?</string>
+    <string name="index_filter_tag_any">All tags</string>
+    <string name="index_filter_tag_none">Nothing holds the tag %1$s</string>
+    <string name="index_filter_guess_none">No row in this list is guessed to be AI-made</string>
+    <string name="content_section_title">Library and content</string>
+    <string name="content_hide_podcasts_title">Hide podcasts and audiobooks</string>
+    <string name="content_hide_podcasts_detail">Home, search, your library and browse leave shows and episodes out</string>
+    <string name="content_hide_explicit_title">Hide explicit tracks</string>
+    <string name="content_hide_explicit_detail">Track lists leave the tracks marked explicit out</string>
+    <string name="content_hide_ai_title">Hide AI-guessed tracks</string>
+    <string name="content_hide_ai_detail">From the credits the app can read; say \"not AI\" on a track to take its badge back</string>
+    <string name="history_clear_title">Clear listening history</string>
+    <string name="history_clear_detail">Forgets the plays counted on this phone. Spotify\'s own Recently played cannot be cleared from here.</string>
+    <string name="history_clear_done">Listening history cleared</string>
 </resources>

@@ -82,6 +82,9 @@ object ListenHistory {
 
     fun record(listen: Listen) {
         if (listen.playedMs < MIN_PLAYED_MS || listen.title.isBlank()) return
+        if (listen.episode != true && listen.key.startsWith("spotify:track:")) {
+            com.music.spotui.data.index.LibraryIndex.recordPlay(listen.key, listen.atMs)
+        }
         if (file == null) return
         // Written off the thread that changes the song (it was a JSON line and a file append in
         // the middle of a track change), and one write at a time in the order they were asked:

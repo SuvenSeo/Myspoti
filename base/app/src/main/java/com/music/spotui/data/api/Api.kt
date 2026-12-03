@@ -827,7 +827,8 @@ class Api constructor(
             complete = complete,
         )
         if (LikedCache.tracks == null) LikedCache.tracks = withContext(Dispatchers.IO) { ScreenCache.liked.read() }
-        LikedCache.tracks?.let { emit(Response.Success(page(it, true))) } ?: emit(Response.Loading())
+        // The library index reads the cache too, so a list opened offline still has plays and tags.
+        LikedCache.tracks?.let { runCatching { com.music.spotui.data.index.LibraryIndexer.liked(it) }; emit(Response.Success(page(it, true))) } ?: emit(Response.Loading())
         if (!ready()) { if (LikedCache.tracks == null) emit(Response.Error(notSignedIn())); return@flow }
         val known = LikedCache.tracks
         if (!full && known != null) {
@@ -859,6 +860,7 @@ class Api constructor(
         }
         LikedCache.tracks = tracks
         ScreenCache.liked.write(tracks)
+        com.music.spotui.data.index.LibraryIndexer.liked(tracks)
         ScreenCache.markLikedFull()
         SongPlayer.registerLikedSongs(tracks.map { it.url })
         emit(Response.Success(page(tracks, true)))
@@ -921,6 +923,8 @@ class Api constructor(
             }
         }.getOrElse { if (saved == null) emit(Response.Error(context.getString(R.string.album_not_found))); return@flow }
         val songs = tracks.map { songOf(it).copy(album = album.name, coverUri = cover(album.images), albumId = albumId) }
+        // The library index takes the album's year and each song's length from this page.
+        com.music.spotui.data.index.LibraryIndexer.album(album, songs)
         SongPlayer.registerContext(songs.map { it.url }, uri)
         val type = context.getString(when (album.type) {
             "SINGLE" -> R.string.album_type_single; "EP" -> R.string.album_type_ep

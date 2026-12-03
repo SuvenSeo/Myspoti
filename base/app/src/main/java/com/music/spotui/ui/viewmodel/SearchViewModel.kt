@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.SearchResults
 import com.music.spotui.data.entity.SongsModel
+import com.music.spotui.data.preferences.ContentFilters
 import com.music.spotui.di.CurrentSongState
 import com.music.spotui.ui.repository.AppRepository
 import kotlinx.coroutines.Dispatchers
@@ -83,8 +84,9 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
         searchJob?.cancel()
         // Typed again lately (back to a shorter text, a retyped word): the results of then, at once.
         RecentSearches.get(query)?.let { cached ->
-            _results.value = Response.Success(cached)
-            _songs.value = Response.Success(cached.songs)
+            val applied = ContentFilters.apply(cached)
+            _results.value = Response.Success(applied)
+            _songs.value = Response.Success(applied.songs)
             return
         }
         searchJob = viewModelScope.launch(Dispatchers.IO) {
@@ -93,11 +95,13 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
             repository.searchEverything(query).collect { result ->
                 // While the next results load, the last ones stay on screen.
                 val keep = result is Response.Loading && (_results.value as? Response.Success)?.data?.let { it != SearchResults() } == true
-                if (!keep) _results.value = result
+                // Shows and explicit tracks, when the preferences say to leave them out.
+                val shown = if (result is Response.Success) Response.Success(ContentFilters.apply(result.data)) else result
+                if (!keep) _results.value = shown
                 if (result is Response.Success) last = result.data
                 // Keep the legacy songs flow in sync for any remaining consumers.
                 _songs.value = when (result) {
-                    is Response.Success -> Response.Success(result.data.songs)
+                    is Response.Success -> Response.Success(ContentFilters.apply(result.data).songs)
                     is Response.Error -> Response.Error(result.error)
                     is Response.Loading -> Response.Loading()
                 }
