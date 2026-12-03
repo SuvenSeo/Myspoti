@@ -1,7 +1,8 @@
 # Handoff: state of the fork, for a fresh machine
 
-Written 2 December 2026, at the 2.9.2 release. This file exists so a new thread can pick
-up the work without re-deriving it. Update it, or delete it once it is stale.
+Written 2 December 2026, at the 2.9.2 release; updated 3 December 2026 after 3.0.0 landed on
+`main`. This file exists so a new thread can pick up the work without re-deriving it. Update it,
+or delete it once it is stale.
 
 ## What this repository is
 
@@ -93,6 +94,21 @@ token, and no token may be embedded.
 
 ## What shipped
 
+- **3.0.0** — the release from [the plan](roadmap/3.0.0.md), ten streams in one: the local
+  library index (tags, sort by year and plays, the AI-suspect badge with a correction, hide
+  podcasts/audiobooks/explicit, Recently Played reset, pins past four); import with a
+  review-before-commit step and export in the CSV the importer reads back; play history with
+  skip accounting, a durable Last.fm and ListenBrainz queue, and Time Machine; recap 2.0
+  (monthly, all-time, stories reel as image or MP4, streaks with a freeze, Month as a Poster);
+  the karaoke stage and a vocal fader on audio you own; sound capture behind a default-off Show
+  mode with a five-second self-test, Pulse and beat haptics; Party Screen (LAN HTTP on private
+  addresses, six-digit join, guests queueing, TV stage with QR and ambient idle); Live Update
+  lyrics, vinyl widget, Quick Settings tile, dynamic shortcuts, 48 dp fixes; credits, server
+  artwork colours as the one provider, AutoEq onto the ten bands with headroom, extension trust
+  tiers and `myspoti-ext gate`, SECURITY.md, the anti-algorithm Home extension; offline
+  accounting, LRU pruning, sha256 repair and offline lyrics, with the files as the source of
+  truth so a missing index no longer deletes every download. **1,719 tests, 0 failures.**
+  Unverified on hardware — see "Known open work".
 - **2.5.0** — year deck, offline trust (free-space guard, offline mode, VPN-safe
   detection, download notification), loudness normalization (BS.1770-4), Maximum
   quality, radio ICY now-playing and dead-URL recovery, card-level menus, queue page
@@ -121,17 +137,27 @@ token, and no token may be embedded.
 
 ## Known open work
 
-1. **Visual verification of 2.9.2** — the owner tests on a Galaxy S21 FE paired to the
-   other thread; this thread cannot adb to it and has no emulator (no KVM). Everything in
-   2.9.2 is verified by reading the code, compiling, the 667 unit tests and the signature
-   check. Ask him what he sees rather than assuming.
+1. **Visual verification of 3.0.0 on hardware** — the owner tests on a Galaxy S21 FE paired to
+   the other thread; this thread cannot adb to it and has no emulator (no KVM). Everything in
+   3.0.0 is verified by reading the code, compiling, the 1,719 tests and the signature check;
+   nothing has been rendered on a phone. Ask him what he sees rather than assuming.
+2. **The capture verdict** — Settings → Audio capture self-test answers works / silent /
+   refused / no audio in five seconds and copies its evidence. Eight of 3.0.0's ten ideas
+   (karaoke, Pulse, Room Light, Mesh, Beat Lock, cross-source AutoMix, Practice Room, Stem
+   Table) ride on that answer; until it runs, Show mode stays a default-off flag. The MP4
+   path in the recap reel has also never run (Robolectric has no codec, it fails closed to a
+   toast), so test that on hardware first.
 2. **Font picker** — bundled with licences and a swappable type scale; the switch applies
    live in both looks, but has not been checked on hardware past a build.
 3. **From the crash-pattern review** (`audit/review-2.9.0.md`): `OfflineStore`'s
    read-before-write guard is armed before the read; the year deck's "Owned" card can
    report 0 downloads on a cold start; a cancelled update download can stick.
-4. **Playlist/mix pages tinted from the artwork** (Apple Music style): the whole page
-   takes the cover's colour with contrast-aware text. Researched, not built.
+4. **Long-standing limit worth remembering**: the Spotify path plays inside a
+   CDP-driven web page, so it cannot be sample-accurately mixed — crossfade there is
+   a level ramp only, and streaming tops out at AAC 256 kbit/s. Lossless is only
+   reachable through a download-source extension or local files. 3.0.0's vocal fader and
+   AutoEq take their samples from the app's own decoded downloads and local files only,
+   never from Spotify's stream.
 5. **Long-standing limit worth remembering**: the Spotify path plays inside a
    CDP-driven web page, so it cannot be sample-accurately mixed — crossfade there is
    a level ramp only, and streaming tops out at AAC 256 kbit/s. Lossless is only
