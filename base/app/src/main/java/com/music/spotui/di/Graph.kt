@@ -26,6 +26,10 @@ object Graph {
         com.music.spotui.data.api.SupportReminder.init(application)
         com.music.spotui.data.offline.OfflineStore.init(application)
         com.music.spotui.data.offline.OfflineCollections.init(application)
+        // What the lists leave out (podcasts, explicit, the AI guess), then the library index they read.
+        com.music.spotui.data.preferences.ContentFilters.init(application)
+        com.music.spotui.data.index.LibraryIndex.init(application)
+        com.music.spotui.data.local.LocalPins.init(application)
         SongPlayer.startLibraryOutbox(application)
         com.music.spotui.data.offline.OfflineCollections.refreshAll(application)
         com.music.spotui.data.local.LocalPlaylists.init(application)

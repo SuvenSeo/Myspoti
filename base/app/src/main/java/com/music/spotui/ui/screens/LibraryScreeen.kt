@@ -378,9 +378,12 @@ fun LibraryScreen(navController: NavController) {
                 val localLists = com.music.spotui.data.local.LocalPlaylists.list()
                 val rootPinned = base.indexOfFirst { it.spotifyId == Api.HomeCache.LIKED_SONGS_ID } + 2 +
                     (if (hasDownloads) 1 else 0) + (if (radioOn) 1 else 0)
-                val allEntries = remember(base, localName, downloadsName, localSubtitle, likedName, radioName, packageName, hasDownloads, radioOn, sort, saved, localLists) {
+                // Pins past Spotify's own four, kept on this phone: read here so a new one redraws the page.
+                val localPins = com.music.spotui.data.local.LocalPins.uris
+                val allEntries = remember(base, localName, downloadsName, localSubtitle, likedName, radioName, packageName, hasDownloads, radioOn, sort, saved, localLists, localPins) {
                     base.map {
-                        if (it.spotifyId == Api.HomeCache.LIKED_SONGS_ID) it.copy(name = likedName, subtitle = "") else it
+                        val named = if (it.spotifyId == Api.HomeCache.LIKED_SONGS_ID) it.copy(name = likedName, subtitle = "") else it
+                        if (com.music.spotui.data.local.LocalPins.has(named.uri)) named.copy(pinned = true) else named
                     }.let { list ->
                         // "Local Files" pinned right under Liked Songs, as in the official app.
                         val local = com.music.spotui.data.entity.LibraryEntry(
@@ -443,6 +446,10 @@ fun LibraryScreen(navController: NavController) {
                         it.name.contains(searchQuery, ignoreCase = true) ||
                         it.subtitle.contains(searchQuery, ignoreCase = true)
                     }
+                // "Hide podcasts and audiobooks" (Settings): the shows leave the library list too.
+                val visibleEntries = if (com.music.spotui.data.preferences.ContentFilters.hidePodcasts)
+                    filteredEntries.filterNot { it.uri.startsWith("spotify:show:") || it.spotifyId == Api.HomeCache.EPISODES_ID }
+                else filteredEntries
                 val filteredArtists = remember(chipArtists, sort) {
                     com.music.spotui.data.local.LibraryOrder.arrangeArtists(chipArtists, sort)
                 }.let { sorted ->
@@ -468,10 +475,10 @@ fun LibraryScreen(navController: NavController) {
                         s.filterNot { LibraryOrder.key(it) == LibraryOrder.key(entry) }.toSet() else s + entry
                 }
                 if (podcasts && showsLoad is Response.Loading) LibrarySkeleton(PaddingValues(0.dp))
-                else if (gridView) LibraryGridScreen(PaddingValues(0.dp), filteredEntries, filteredArtists, navController,
+                else if (gridView) LibraryGridScreen(PaddingValues(0.dp), visibleEntries, filteredArtists, navController,
                     reorderLevel = if (movable) LibraryOrder.ROOT else null, pinned = rootPinned, note = chipNote, onRetry = chipRetry,
                     selection = ticked, onPick = ::pick, onSelectRow = { e -> if (picked == null) picked = setOf(e) })
-                else SumUpLibraryScreen(PaddingValues(0.dp), filteredEntries, filteredArtists, navController,
+                else SumUpLibraryScreen(PaddingValues(0.dp), visibleEntries, filteredArtists, navController,
                     reorderLevel = if (movable) LibraryOrder.ROOT else null, pinned = rootPinned,
                     onChanged = { libraryViewModel.load() }, note = chipNote, onRetry = chipRetry,
                     selection = ticked, onPick = ::pick, onSelectRow = { e -> if (picked == null) picked = setOf(e) })

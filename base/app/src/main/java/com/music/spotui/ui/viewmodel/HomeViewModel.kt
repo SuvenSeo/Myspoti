@@ -79,7 +79,8 @@ class HomeViewModel constructor(private val repository: AppRepository = Graph.re
         fetchedAt = System.currentTimeMillis()
         homeJob = viewModelScope.launch(Dispatchers.IO) {
             repository.provideHomeFeed(f).collect { feed ->
-                _home.value = feed
+                _home.value = if (feed is Response.Success) Response.Success(
+                    com.music.spotui.data.preferences.ContentFilters.apply(feed.data)) else feed
             }
         }
     }

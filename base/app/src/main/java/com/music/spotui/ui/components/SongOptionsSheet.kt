@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.ThumbDownOffAlt
@@ -111,6 +112,7 @@ fun SongOptionsSheet(
     var showSavedIn by remember { mutableStateOf(false) }
     var showAddTo by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
+    var showTags by remember { mutableStateOf(false) }
     var showCredits by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
     var showNerd by remember { mutableStateOf(false) }
@@ -125,6 +127,10 @@ fun SongOptionsSheet(
     }
     if (showCredits) {
         CreditsSheet(song = song, onDismiss = { showCredits = false; onDismiss() })
+        return
+    }
+    if (showTags) {
+        TagSheet(uri = "spotify:track:${song.spotifyTrackId}", title = song.title) { showTags = false; onDismiss() }
         return
     }
     if (showSpeed) {
@@ -286,6 +292,8 @@ fun SongOptionsSheet(
                 onDismiss()
                 playerViewModel.goToArtist(song.spotifyTrackId, song.singer) { route -> navController.navigate(route) }
             }
+            // Tags, and the correction of the AI guess: kept on this phone, they filter its lists.
+            if (hasId && episodeKey == null) MenuRow(Icons.Outlined.Sell, stringResource(R.string.index_tags_title)) { showTags = true }
             MenuRow(Icons.Outlined.Info, stringResource(R.string.track_credits), enabled = hasId) { showCredits = true }
             // "Not interested": kept on this phone only; the song leaves the queue and lists skip it.
             if (hasId && episodeKey == null) {
