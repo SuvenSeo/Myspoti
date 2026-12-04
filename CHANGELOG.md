@@ -2,6 +2,14 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 5.1.0
+
+The app asks the panel for its fastest mode, and starts measuring what it was only claiming.
+
+- ⚡ **The window takes the display's highest refresh mode.** Android picks a mode for the content, and a music app is mostly still frames with a slow sweep: on a 120 Hz panel it settles at 60. The activity now sets `preferredDisplayModeId` and `preferredRefreshRate` to the fastest mode the panel reports, so the pages, the sweep and the artwork are drawn at the rate the phone can actually show. The system keeps the last word under thermal or power pressure — nothing here fights it, it is only what the app asks for when it is free to.
+- 📊 **The frames that run late are counted, and a report says where.** A performance claim with nothing behind it is how a janky build ships as a smooth one: JankStats now watches the window and writes one line a minute into the log — how many frames were late, and the worst of them — so a diagnostic report from a real session carries the number rather than a hope. Counting costs a listener per frame; the line costs one write a minute.
+- ⚡ **A dragged queue row no longer re-sums every row above it**, the downloads list stops re-sorting on every progress tick, and the add-to-playlist and library-selection rows are keyed by identity and typed per kind. Three costs, each measured before it was touched; the walk the queue's binary search replaced is the test.
+
 ## 5.0.2
 
 Three costs, each one measured before it was touched rather than guessed at.

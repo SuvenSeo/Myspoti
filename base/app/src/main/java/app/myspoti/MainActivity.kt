@@ -125,6 +125,12 @@ class MainActivity : AppCompatActivity() {
         // under the status bar and handle its inset, otherwise a band of the window's colour sits
         // above their gradient on 14 and older.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        // The panel's fastest mode, asked for on the window: Android otherwise picks a rate for the
+        // content — 60 on a 120 Hz panel, for a screen that is mostly still — so the pages animate at
+        // half the rate the phone can show. The system still has the last word under thermal or power
+        // pressure; this is what it is allowed to give.
+        holdTheFastestDisplay()
+        watchJank()
         // The user's rotation choice (portrait by default); changes are applied from the UI below.
         requestedOrientation = orientationFor(resources.configuration)
         signedIn = prefs.getBoolean("LoggedIn", false)
@@ -364,6 +370,53 @@ class MainActivity : AppCompatActivity() {
     }
 
     // The clip player follows the app on screen: paused with its side jobs in the background.
+    /**
+     * The display's highest refresh mode, on this activity's window
+     * ([android.view.WindowManager.LayoutParams.preferredDisplayModeId] and `preferredRefreshRate`):
+     * Android otherwise picks a mode for the content and settles at 60 on a 120 Hz panel for a screen
+     * that is mostly still. Nothing here overrides the system's own choice under thermal or power
+     * pressure — it is what the app asks for when it is free to.
+     */
+    private fun holdTheFastestDisplay() {
+        val fast: android.view.Display.Mode = runCatching<android.view.Display.Mode?> {
+            @Suppress("DEPRECATION")
+            val shown = if (android.os.Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
+            shown?.supportedModes?.maxByOrNull { it.refreshRate }
+        }.getOrNull() ?: return
+        runCatching {
+            val attributes = window.attributes
+            attributes.preferredDisplayModeId = fast.modeId
+            attributes.preferredRefreshRate = fast.refreshRate
+            window.attributes = attributes
+        }
+    }
+
+    private var jank: androidx.metrics.performance.JankStats? = null
+    private var janky = 0
+    private var worstMs = 0L
+    private var jankLoggedAt = 0L
+
+    /**
+     * The frames that ran late, into the log: a performance claim with nothing behind it is how a
+     * janky build ships as a smooth one. Counting them costs a listener per frame; a line is written
+     * at most once a minute, with the worst of it, so a report says where the session lost frames.
+     */
+    private fun watchJank() {
+        if (jank != null) return
+        jank = runCatching {
+            androidx.metrics.performance.JankStats.createAndTrack(window) { stats ->
+                if (!stats.isJank) return@createAndTrack
+                janky++
+                worstMs = maxOf(worstMs, stats.frameDurationUiNanos / 1_000_000L)
+                val now = System.currentTimeMillis()
+                if (jankLoggedAt == 0L) jankLoggedAt = now
+                if (now - jankLoggedAt < 60_000L) return@createAndTrack
+                Logbook.log("jank: $janky frames late in ${(now - jankLoggedAt) / 1000} s, worst ${worstMs} ms")
+                janky = 0; worstMs = 0; jankLoggedAt = now
+            }
+        }.getOrNull()
+    }
+
     override fun onStart() {
         // Beta and dev builds only, like the log button: a stable release has no freeze reports to read.
         if (com.music.spotui.data.api.UpdateChecker.isBeta || app.myspoti.engine.BuildConfig.DEBUG) app.myspoti.host.android.MainThreadWatch.start()
@@ -392,6 +445,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        // JankStats has no stop of its own: turning tracking off is what detaches its listener.
+        runCatching { jank?.isTrackingEnabled = false }
+        jank = null
         pipReceiver?.let { runCatching { unregisterReceiver(it) } }
         pipReceiver = null
         // The process-wide WebView lives in this activity's root while attached:

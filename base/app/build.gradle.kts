@@ -154,6 +154,7 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.media)
+    implementation(libs.androidx.metrics)
 
 
     // Jetpack Compose
