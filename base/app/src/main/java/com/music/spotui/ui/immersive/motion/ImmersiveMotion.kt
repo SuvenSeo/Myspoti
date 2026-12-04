@@ -120,36 +120,68 @@ object ImmersiveMotion {
      * instead of jumping once the transition is over.
      */
     object Pages {
-        private val tabRoutes = setOf(Routes.Home.route, Routes.Search.route, Routes.Library.route)
+        private val tabOrder = listOf(Routes.Home.route, Routes.Search.route, Routes.Library.route)
+        private val tabRoutes = tabOrder.toSet()
 
         private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
             initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes
 
+        /**
+         * Which way the tabs moved: +1 when the new one sits after the old in the bar (it comes in
+         * from the right, the old one leaves to the left), -1 the other way, 0 for the same tab.
+         * The bar's pill slides with the finger, so the page behind it now moves with it instead of
+         * dissolving under it.
+         */
+        private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabStep(): Int {
+            val from = tabOrder.indexOf(initialState.destination.route)
+            val to = tabOrder.indexOf(targetState.destination.route)
+            return if (from < 0 || to < 0 || from == to) 0 else if (to > from) 1 else -1
+        }
+
+        /** A tab switch: a short shared-axis step, a fade at the hand-over, [TAB_MOVE_MS] on the Standard curve. */
+        private const val TAB_MOVE_MS = 260
+        private const val TAB_SHIFT = 0.10f
+        private val Standard = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+        private fun tabIn(step: Int): EnterTransition =
+            slideInHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (it * TAB_SHIFT * step).toInt() } +
+                fadeIn(tween(TAB_MOVE_MS - 80, delayMillis = 80, easing = FastOutSlowInEasing))
+
+        private fun tabOut(step: Int): ExitTransition =
+            slideOutHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (-it * TAB_SHIFT * step).toInt() } +
+                fadeOut(tween(TAB_MOVE_MS - 80, easing = FastOutSlowInEasing))
+
         fun enter(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-            val still = reduce || isTabSwitch()
-            PageFade.enterMs = if (still) FADE_MS else PAGE_MS / 2
-            // Tabs cross-fade over FADE_MS; without an enter transition, Compose detaches the outgoing tab immediately (#172).
-            if (still) fadeIn(tween(FADE_MS)) else slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset(1, 1))) { it }
+            val tab = isTabSwitch()
+            PageFade.enterMs = if (reduce || tab) FADE_MS else PAGE_MS / 2
+            when {
+                // "Remove animations": nothing moves.
+                reduce -> fadeIn(tween(FADE_MS))
+                // Tabs: the page moves with the bar. Without an enter transition Compose detaches
+                // the outgoing tab immediately (#172), so there is always one.
+                tab -> tabStep().let { step -> if (step == 0) fadeIn(tween(FADE_MS)) else tabIn(step) }
+                else -> slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset(1, 1))) { it }
+            }
         }
 
         fun exit(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
             val tab = isTabSwitch()
             PageFade.exitMs = if (reduce || tab) FADE_MS else PAGE_MS
             when {
-                // "Remove animations": the page is gone in the same frame, as before.
                 reduce -> ExitTransition.None
-                // Tabs cross-fade: the outgoing one leaves over the same beat the incoming one
-                // arrives on, instead of vanishing between two frames (#172, the other half).
-                tab -> fadeOut(tween(FADE_MS))
+                tab -> tabStep().let { step -> if (step == 0) fadeOut(tween(FADE_MS)) else tabOut(step) }
                 else -> slideOutHorizontally(tween(PAGE_MS)) { -it / 3 }
             }
         }
 
         fun popEnter(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-            val still = reduce || isTabSwitch()
-            PageFade.enterMs = if (still) FADE_MS else PAGE_MS
-            // Tabs cross-fade over FADE_MS; without an enter transition, Compose detaches the outgoing tab immediately (#172).
-            if (still) fadeIn(tween(FADE_MS)) else slideInHorizontally(tween(PAGE_MS)) { -it / 3 }
+            val tab = isTabSwitch()
+            PageFade.enterMs = if (reduce || tab) FADE_MS else PAGE_MS
+            when {
+                reduce -> fadeIn(tween(FADE_MS))
+                tab -> tabStep().let { step -> if (step == 0) fadeIn(tween(FADE_MS)) else tabIn(step) }
+                else -> slideInHorizontally(tween(PAGE_MS)) { -it / 3 }
+            }
         }
 
         fun popExit(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
@@ -157,7 +189,7 @@ object ImmersiveMotion {
             PageFade.exitMs = if (reduce || tab) FADE_MS else PAGE_MS / 2
             when {
                 reduce -> ExitTransition.None
-                tab -> fadeOut(tween(FADE_MS))
+                tab -> tabStep().let { step -> if (step == 0) fadeOut(tween(FADE_MS)) else tabOut(step) }
                 else -> slideOutHorizontally(tween(PAGE_MS)) { it }
             }
         }

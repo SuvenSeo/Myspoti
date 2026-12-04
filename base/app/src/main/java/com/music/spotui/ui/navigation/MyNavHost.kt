@@ -355,27 +355,48 @@ private fun pageOut(toLeft: Boolean): ExitTransition =
     slideOutHorizontally(tween(PAGE_MS, easing = Standard)) { (it * SHIFT).toInt() * if (toLeft) -1 else 1 } +
         fadeOut(tween(FADE_OUT_MS, easing = Accelerate))
 
+// The bar's pill slides with the finger; the page behind it moves the same short step, so a tab
+// change reads as one gesture rather than a page dissolving under a sliding control.
+private val TAB_ORDER = listOf(Routes.Home.route, Routes.Search.route, Routes.Library.route)
+private const val TAB_MOVE_MS = 260
+private const val TAB_STEP = 0.10f
+
+/** +1 when the new tab sits after the old one in the bar, -1 the other way, 0 for the same tab. */
+private fun tabStep(from: NavBackStackEntry, to: NavBackStackEntry): Int {
+    val a = TAB_ORDER.indexOf(from.destination.route)
+    val b = TAB_ORDER.indexOf(to.destination.route)
+    return if (a < 0 || b < 0 || a == b) 0 else if (b > a) 1 else -1
+}
+
+private fun tabIn(step: Int): EnterTransition =
+    slideInHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (it * TAB_STEP * step).toInt() } +
+        fadeIn(tween(TAB_MOVE_MS - 80, delayMillis = 80, easing = Decelerate))
+
+private fun tabOut(step: Int): ExitTransition =
+    slideOutHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (-it * TAB_STEP * step).toInt() } +
+        fadeOut(tween(TAB_MOVE_MS - 80, easing = Accelerate))
+
 private fun navEnter(from: NavBackStackEntry, to: NavBackStackEntry): EnterTransition = when {
-    isTabSwitch(from, to) -> fadeIn(tween(TAB_MS, easing = Decelerate))
+    isTabSwitch(from, to) -> tabStep(from, to).let { if (it == 0) fadeIn(tween(TAB_MS, easing = Decelerate)) else tabIn(it) }
     to.isSheet() -> slideInVertically(tween(SHEET_IN_MS, easing = Decelerate)) { it }
     else -> pageIn(fromRight = true)
 }
 
 private fun navExit(from: NavBackStackEntry, to: NavBackStackEntry): ExitTransition = when {
-    isTabSwitch(from, to) -> ExitTransition.None
+    isTabSwitch(from, to) -> tabStep(from, to).let { if (it == 0) ExitTransition.None else tabOut(it) }
     // The page stays still under the rising sheet until it covers it.
     to.isSheet() -> fadeOut(tween(durationMillis = 1, delayMillis = SHEET_IN_MS))
     else -> pageOut(toLeft = true)
 }
 
 private fun navPopEnter(from: NavBackStackEntry, to: NavBackStackEntry): EnterTransition = when {
-    isTabSwitch(from, to) -> fadeIn(tween(TAB_MS, easing = Decelerate))
+    isTabSwitch(from, to) -> tabStep(from, to).let { if (it == 0) fadeIn(tween(TAB_MS, easing = Decelerate)) else tabIn(it) }
     from.isSheet() -> EnterTransition.None
     else -> pageIn(fromRight = false)
 }
 
 private fun navPopExit(from: NavBackStackEntry, to: NavBackStackEntry): ExitTransition = when {
-    isTabSwitch(from, to) -> ExitTransition.None
+    isTabSwitch(from, to) -> tabStep(from, to).let { if (it == 0) ExitTransition.None else tabOut(it) }
     from.isSheet() -> slideOutVertically(tween(SHEET_OUT_MS, easing = Accelerate)) { it }
     else -> pageOut(toLeft = false)
 }

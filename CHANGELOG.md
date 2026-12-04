@@ -2,6 +2,10 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 5.1.2
+
+- 🎞️ **A tab change moves the page, it does not dissolve it.** Home, Search and Library swapped with a cross-fade while the bar's pill slid under your finger — two gestures in one beat, one of them motionless. The page now takes the same short step the pill does, with the direction read from the bar's order: forward, the old page leaves to the left and the new one comes in from the right; back, the reverse. A 10% shared-axis shift over 260 ms on the Standard curve, the fade running behind the movement so the hand-over is not visible as a cut. Both looks, and "Remove animations" still holds everything still.
+
 ## 5.1.1
 
 - 📐 **The floating bars sit at the screen's foot, not above it.** They stood off the bottom edge by the whole navigation-bar inset — 24 to 48 dp on most phones — plus 2 dp more, which read as chrome hovering over the screen rather than resting at its foot. They now give 8 dp of that inset back, and never stand lower than a gesture bar's own height, so the pill and the mini player come down without landing on the gesture line. The room the lists leave for them follows the same number, so nothing is covered either way.
