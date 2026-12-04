@@ -358,8 +358,8 @@ private fun pageOut(toLeft: Boolean): ExitTransition =
 // The bar's pill slides with the finger; the page behind it moves the same short step, so a tab
 // change reads as one gesture rather than a page dissolving under a sliding control.
 private val TAB_ORDER = listOf(Routes.Home.route, Routes.Search.route, Routes.Library.route)
-private const val TAB_MOVE_MS = 260
-private const val TAB_STEP = 0.10f
+private const val TAB_MOVE_MS = 300
+private const val TAB_STEP = 0.20f
 
 /** +1 when the new tab sits after the old one in the bar, -1 the other way, 0 for the same tab. */
 private fun tabStep(from: NavBackStackEntry, to: NavBackStackEntry): Int {
@@ -369,12 +369,10 @@ private fun tabStep(from: NavBackStackEntry, to: NavBackStackEntry): Int {
 }
 
 private fun tabIn(step: Int): EnterTransition =
-    slideInHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (it * TAB_STEP * step).toInt() } +
-        fadeIn(tween(TAB_MOVE_MS - 80, delayMillis = 80, easing = Decelerate))
+    slideInHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (it * TAB_STEP * step).toInt() }
 
 private fun tabOut(step: Int): ExitTransition =
-    slideOutHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (-it * TAB_STEP * step).toInt() } +
-        fadeOut(tween(TAB_MOVE_MS - 80, easing = Accelerate))
+    slideOutHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (-it * TAB_STEP * step).toInt() }
 
 private fun navEnter(from: NavBackStackEntry, to: NavBackStackEntry): EnterTransition = when {
     isTabSwitch(from, to) -> tabStep(from, to).let { if (it == 0) fadeIn(tween(TAB_MS, easing = Decelerate)) else tabIn(it) }

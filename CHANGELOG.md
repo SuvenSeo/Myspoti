@@ -2,6 +2,10 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 5.1.3
+
+- 🎞️ **A tab change is a slide, not a fade — 5.1.2's cross-fade was still there and read as nothing.** The page kept fading in over 180 ms while it moved, so the move happened while the page was still mostly transparent: what reached the eye was the old dissolve, and once the outgoing page had faded there was no motion left to see. Both pages now stay opaque for the whole move and take the same 20% step together over 300 ms on the Standard curve, the new one sliding in over the old, which is the shape the bar's pill already has. No fade is left in it; "Remove animations" still holds the pages still and fades.
+
 ## 5.1.2
 
 - 🎞️ **A tab change moves the page, it does not dissolve it.** Home, Search and Library swapped with a cross-fade while the bar's pill slid under your finger — two gestures in one beat, one of them motionless. The page now takes the same short step the pill does, with the direction read from the bar's order: forward, the old page leaves to the left and the new one comes in from the right; back, the reverse. A 10% shared-axis shift over 260 ms on the Standard curve, the fade running behind the movement so the hand-over is not visible as a cut. Both looks, and "Remove animations" still holds everything still.
