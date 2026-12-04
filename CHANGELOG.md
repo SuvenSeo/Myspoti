@@ -2,6 +2,10 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 5.2.3
+
+- 🔑 **Signed with the app's own key again** — `myspoti-release.jks`, `CN=Myspoti`, SHA-256 `b934b20c…`, the certificate the installed app already has, so this one updates in place with nothing to export and nothing to uninstall. 5.2.2 shipped signed with the new Sonnet key by mistake: same package id, different certificate, and Android refused it at the installer — which is exactly right, and exactly why it never reached a phone.
+
 ## 5.2.2
 
 - 🆔 **The package is `app.myspoti.stable` again; the name is still Sonnet.** Mornye verifies the app it runs in through Android key attestation, and that chain carries the **package name and the signing certificate** — the rename to `app.sonnet.v5.stable` meant its server saw an app it had never allowed, so it granted the permission and then answered "not available" for every song. Spotify kept working because it never asks Mornye anything. The id is back; the label, the icon and the README stay Sonnet.
