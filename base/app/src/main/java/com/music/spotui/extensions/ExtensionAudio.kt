@@ -284,11 +284,16 @@ object ExtensionAudio {
                 Extensions.audio(info, timeoutMs = Extensions.AUDIO_MS)
                     ?: if (wasStarting && Extensions.awaitStarted(START_WAIT_MS)) Extensions.audio(info, timeoutMs = Extensions.AUDIO_MS) else null
             }
+            // A question the app is asking for an extension holds its answer: while one is on
+            // screen the song waits on the user rather than falling back under the prompt (seen:
+            // the answer sat behind "An extension asks", Spotify played at 6 s, and the prompt was
+            // still up when the song changed). With none waiting, the pick keeps its 6 s.
+            val bound = if (ExtensionConfirm.waiting.value.isNotEmpty()) Extensions.CONFIRM_WAIT_MS else Extensions.PICK_AUDIO_MS + 1_000
             val first = try {
-                cached ?: withTimeoutOrNull(Extensions.PICK_AUDIO_MS + 1_000) { ask!!.await() }
+                cached ?: withTimeoutOrNull(bound) { ask!!.await() }
             } finally { picking.decrementAndGet() } ?: run {
                 if (ask != null && !ask.isCompleted) {
-                    app.myspoti.host.android.Logbook.log("audio: no extension audio for ${picked.title} within ${(Extensions.PICK_AUDIO_MS + 1_000) / 1000} s: Spotify plays it, the extension's answer is still awaited")
+                    app.myspoti.host.android.Logbook.log("audio: no extension audio for ${picked.title} within ${bound / 1000} s: Spotify plays it, the extension's answer is still awaited")
                     awaited.add(picked.spotifyTrackId)
                     late.launch {
                         val s = try { runCatching { ask.await() }.getOrNull() } finally { awaited.remove(picked.spotifyTrackId) } ?: return@launch

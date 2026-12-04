@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 5.0.1
+
+- 🎧 **A song asked of an audio-source extension waits while a consent question is on screen.** The pick holds for six seconds before Spotify starts the song; a question the app is asking for that extension ("An extension asks", with its "Always allow") sits in front of the answer, so the six seconds ran out under the prompt, Spotify played, and the prompt was still up when the song changed. While a question is waiting the pick now runs to the sandbox's own bound instead — the song waits on the user, not behind them.
+- 🎧 **The next song is asked of the extensions a song early.** A source that answered in eight seconds lost every song to Spotify at six; asked a song ahead, its answer is in hand before that song starts. The app already did this on a source change; it now does it on every track change, when nothing else is playing and nothing is metered.
+
 ## 5.0.0
 
 - 🏷️ **The app is Sonnet.** A new name, a new app id (`app.sonnet.v5`, the stable channel `app.sonnet.v5.stable`) and a new signing key, so it installs beside Myspoti 2 and 3 rather than over them. The Kotlin packages keep their names — `com.music.spotui`, `app.myspoti.engine` — because they are the fork's provenance, and renaming them would touch 400 files and change nothing a user sees. Nothing carries over by itself: export from the old app and import into this one, which resolves the matches before anything is written.

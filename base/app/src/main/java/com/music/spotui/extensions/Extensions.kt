@@ -107,6 +107,12 @@ object Extensions {
      * is asked again for the next songs; one timing out several times in a row is set aside a while.
      */
     const val PICK_AUDIO_MS = 5_000L
+    /**
+     * How long a song waits while a consent question for an extension is on screen: the answer is
+     * held behind the user, so falling back would take the song away under the prompt. The
+     * sandbox's own answer bound (120 s) is the most it can take.
+     */
+    const val CONFIRM_WAIT_MS = 120_000L
     /** A download-source hook call (an extension may try several places). */
     const val DOWNLOAD_MS = HookBudgets.DOWNLOAD
     private const val TRACK_MS = HookBudgets.TRACK
