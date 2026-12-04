@@ -358,6 +358,12 @@ private fun pageOut(toLeft: Boolean): ExitTransition =
 // The bar's pill slides with the finger; the page behind it moves the same short step, so a tab
 // change reads as one gesture rather than a page dissolving under a sliding control.
 private val TAB_ORDER = listOf(Routes.Home.route, Routes.Search.route, Routes.Library.route)
+
+/** How far a tab page starts aside, as a fraction of its width, before it slides to its place. */
+private const val TAB_ENTRY = 0.28f
+
+/** The tab the last page composed was: what the next one reads to know which way to come in. */
+private object TabEntry { @Volatile var last: Int = -1 }
 private const val TAB_MOVE_MS = 300
 private const val TAB_STEP = 0.20f
 
@@ -375,26 +381,27 @@ private fun tabOut(step: Int): ExitTransition =
     slideOutHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (-it * TAB_STEP * step).toInt() }
 
 private fun navEnter(from: NavBackStackEntry, to: NavBackStackEntry): EnterTransition = when {
-    isTabSwitch(from, to) -> tabStep(from, to).let { if (it == 0) fadeIn(tween(TAB_MS, easing = Decelerate)) else tabIn(it) }
+    // A tab: the page slides itself in ([page]), so the host hands over at once.
+    isTabSwitch(from, to) -> EnterTransition.None
     to.isSheet() -> slideInVertically(tween(SHEET_IN_MS, easing = Decelerate)) { it }
     else -> pageIn(fromRight = true)
 }
 
 private fun navExit(from: NavBackStackEntry, to: NavBackStackEntry): ExitTransition = when {
-    isTabSwitch(from, to) -> tabStep(from, to).let { if (it == 0) ExitTransition.None else tabOut(it) }
+    isTabSwitch(from, to) -> ExitTransition.None
     // The page stays still under the rising sheet until it covers it.
     to.isSheet() -> fadeOut(tween(durationMillis = 1, delayMillis = SHEET_IN_MS))
     else -> pageOut(toLeft = true)
 }
 
 private fun navPopEnter(from: NavBackStackEntry, to: NavBackStackEntry): EnterTransition = when {
-    isTabSwitch(from, to) -> tabStep(from, to).let { if (it == 0) fadeIn(tween(TAB_MS, easing = Decelerate)) else tabIn(it) }
+    isTabSwitch(from, to) -> EnterTransition.None
     from.isSheet() -> EnterTransition.None
     else -> pageIn(fromRight = false)
 }
 
 private fun navPopExit(from: NavBackStackEntry, to: NavBackStackEntry): ExitTransition = when {
-    isTabSwitch(from, to) -> tabStep(from, to).let { if (it == 0) ExitTransition.None else tabOut(it) }
+    isTabSwitch(from, to) -> ExitTransition.None
     from.isSheet() -> slideOutVertically(tween(SHEET_OUT_MS, easing = Accelerate)) { it }
     else -> pageOut(toLeft = false)
 }
@@ -409,6 +416,21 @@ private fun NavGraphBuilder.page(
     val settled = androidx.compose.runtime.remember {
         androidx.compose.runtime.derivedStateOf {
             scope.transition.currentState == scope.transition.targetState
+        }
+    }
+    // Which tab this page is, and which one was on screen when it was composed: a tab page slides
+    // in over the one it replaces. The nav host's own tab transition read as a fade whatever it was
+    // given (the pages are opaque and full-screen), so the motion is the page's, driven here.
+    val tabIndex = TAB_ORDER.indexOf(route)
+    val slide = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    if (tabIndex >= 0) {
+        val fromTab = TabEntry.last
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            TabEntry.last = tabIndex
+            if (fromTab >= 0 && fromTab != tabIndex) {
+                slide.snapTo(if (tabIndex > fromTab) TAB_ENTRY else -TAB_ENTRY)
+                slide.animateTo(0f, tween(TAB_MOVE_MS, easing = Standard))
+            }
         }
     }
     val immersive = isImmersive()
@@ -433,7 +455,11 @@ private fun NavGraphBuilder.page(
             entry.destination.route?.substringBefore('/')?.substringBefore('?') !in FullWidthRoutes
         // Immersive look: every page (Classic fallbacks too) sits on its black page colour.
         Box(Modifier.fillMaxSize()
-            .then(if (fade == null) Modifier else Modifier.graphicsLayer { this.alpha = fade.value })
+            .graphicsLayer {
+                // A fraction of this page's own width: the whole page moves, edges and all.
+                translationX = slide.value * size.width
+                if (fade != null) this.alpha = fade.value
+            }
             .background(if (immersive) com.music.spotui.ui.immersive.Immersive.Page else AppBackground)) {
             Box(
                 Modifier.fillMaxHeight().then(

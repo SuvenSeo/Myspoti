@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 5.2.1
+
+- ↩️ **The extension-audio change from 5.0.1 is reverted.** Two things went in there — the next song asked of an audio-source extension a song early, and a song waiting up to two minutes while a consent question was on screen — and with Mornye in the mix the result was that Spotify played everything. Both are gone; the pick is the six-second one it was before, and warming happens only where it already did (a page's own songs, and a source change).
+- 🎞️ **A tab change moves the page, and now you can see it.** 5.1.3 made the *nav host's* tab transition a 20% slide and it still read as a fade: both pages are opaque and full-screen inside that host, so what the host animates is never the thing your eye is on. The motion is the page's own now — a tab page starts 28% of its width aside, in the direction the bar moved, and slides to its place over 320 ms while the host hands over in a single frame — so the incoming page visibly travels over the one it replaces. Same in both looks; "Remove animations" still holds it still.
+
 ## 5.2.0
 
 Settings travel between installs now, and the motion is written the way Apple writes it.

@@ -784,14 +784,6 @@ object SongPlayer {
         // Started or moved on without Myspoti asking (another device, a transfer back here): the
         // Connect mirror sends it back through the extensions. After this state's own follow-ups.
         val moved = trackChanged || (!wasPlaying && playing)
-        // The next song is asked of the extensions a song early, so the one after has its answer
-        // before it starts: the pick waits 6 s, and a source that answers in 8 used to lose the
-        // song to Spotify every time (see Extensions.PICK_AUDIO_MS). Warming is what closes that
-        // window; the ask a song ahead is already the app's own on a source change.
-        if (moved && com.music.spotui.extensions.Extensions.hasAudioSource() && _activeDevice.value == null && !routing && !com.music.spotui.data.DataSaver.active) {
-            val next = _queue.value.let { it.queued + it.nextUp }.map { it.song }.firstOrNull { it.spotifyTrackId.isNotBlank() && it.spotifyTrackId != id }
-            if (next != null) scope.launch { runCatching { com.music.spotui.extensions.ExtensionAudio.warm(listOf(next)) } }
-        }
         if (moved || ConnectMirror.waitsBack) {
             val intended = engineIntended()
             main.post { if (!LocalPlayer.active.value && !routing) ConnectMirror.onEngine(s, moved, intended) }
