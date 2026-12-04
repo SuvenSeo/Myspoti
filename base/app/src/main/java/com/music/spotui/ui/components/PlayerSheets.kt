@@ -696,21 +696,24 @@ private fun QueueList(
     var lastSlot by remember { mutableStateOf(-1) }
     var autoScrollJob by remember { mutableStateOf<Job?>(null) }
 
-    val entries = buildList {
-        if (queued.isNotEmpty()) add(QEntry.Header(true))
-        queued.forEach { add(QEntry.Row(it, true)) }
-        if (nextUp.isNotEmpty()) add(QEntry.Header(false))
-        nextUp.forEach { add(QEntry.Row(it, false)) }
+    // Kept across recompositions: a queue of 500 rows was rebuilt (and each row copied into a
+    // fresh list) on every state the sheet saw, dragging included.
+    val entries = remember(queued, nextUp) {
+        buildList {
+            if (queued.isNotEmpty()) add(QEntry.Header(true))
+            queued.forEach { add(QEntry.Row(it, true)) }
+            if (nextUp.isNotEmpty()) add(QEntry.Header(false))
+            nextUp.forEach { add(QEntry.Row(it, false)) }
+        }
     }
+    // Where each row starts, summed once: [topOf] was a running sum over every row before it, so a
+    // drag frame over a long queue did hundreds of thousands of additions and as many list copies.
+    val tops = remember(entries, rowPx, headerPx) { QueueGeometry.tops(entries.map { it is QEntry.Header }, rowPx, headerPx) }
     fun height(e: QEntry) = if (e is QEntry.Header) headerPx else rowPx
-    fun topOf(index: Int) = entries.take(index).sumOf { height(it).toDouble() }.toFloat()
+    fun topOf(index: Int) = QueueGeometry.top(tops, index)
 
     /** Entry under a y position (list coordinates). */
-    fun entryAt(y: Float): Int {
-        var acc = 0f
-        entries.forEachIndexed { i, e -> acc += height(e); if (y < acc) return i }
-        return entries.lastIndex
-    }
+    fun entryAt(y: Float): Int = QueueGeometry.entryAt(tops, y)
 
     /**
      * Top of the queue block in viewport coordinates (negative once scrolled past the

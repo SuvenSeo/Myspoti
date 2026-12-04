@@ -192,7 +192,9 @@ fun AddCollectionsToPlaylistSheet(sources: List<String>, onDismiss: () -> Unit) 
                     color = AppMuted, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 12.dp),
                 )
                 else -> LazyColumn(modifier = Modifier.heightIn(max = 420.dp).padding(top = 4.dp)) {
-                    items(shown.size) { i -> PickRow(shown[i]) { pick(shown[i]) } }
+                    items(shown.size, key = { i -> "pick:${shown[i].folderUri ?: shown[i].id}" }, contentType = { "pick" }) { i ->
+                        PickRow(shown[i]) { pick(shown[i]) }
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))

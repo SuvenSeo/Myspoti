@@ -215,7 +215,14 @@ fun SavedInSheet(
             when (val list = playlists) {
                 null -> Text(stringResource(R.string.loading_playlists), color = Color.Gray, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 12.dp))
                 else -> LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
-                    items(list.size) { i ->
+                    // Keyed by the playlist's own id, and typed per row kind: the folder rows and the
+                    // playlist rows then reuse their composition across a typed search instead of
+                    // being rebuilt in place at every keystroke.
+                    items(
+                        list.size,
+                        key = { i -> "pl:${list[i].folderUri ?: list[i].id}" },
+                        contentType = { i -> if (list[i].isFolder) "folder" else "playlist" },
+                    ) { i ->
                         val pl = list[i]
                         if (pl.isFolder) {
                             FolderRow(pl.name, pluralStringResource(R.plurals.add_to_playlist_folder_subtitle_playlists_count, pl.trackCount, pl.trackCount.toString())) {

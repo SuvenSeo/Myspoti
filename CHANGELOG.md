@@ -2,6 +2,16 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 5.0.2
+
+Three costs, each one measured before it was touched rather than guessed at.
+
+- ⚡ **A dragged queue row no longer re-sums every row above it.** The sheet lays its rows out at fixed heights, so where an entry begins is arithmetic — and it was done as one: a running sum over every entry before the one asked for, called for the row under the finger and again in the draw phase, so a drag frame over 500 songs did hundreds of thousands of additions and as many list copies. The positions are summed once per queue now, and the entry under a y position is found by binary search (`QueueGeometry`, with the walk it replaced as a test). The entry list is also kept across recompositions instead of being rebuilt on every state the sheet saw.
+- ⚡ **The downloads list stops re-sorting on every tick.** It sorted the whole download store on every composition — a progress tick included — and now derives it, so it sorts when the store changes and not when a row's percentage does.
+- ⚡ **Two picker lists are keyed by identity and typed per row kind.** The add-to-playlist and library-selection sheets listed rows by index, so typing in their search rebuilt each row in place; keyed by the playlist's own id and typed per kind, the rows reuse their composition instead of being rebuilt at every keystroke.
+
+Not here, and why: the queue sheet still composes every upcoming row when it opens — converting it to lazy rows changes the drag maths, and I would not ship that without a device to drag on. And the page's own rAF loop still runs at panel rate while the app shows its own screens; a throttle is a small change with a real risk of breaking the page's own animations, and it wants a session on the phone to measure before and after.
+
 ## 5.0.1
 
 - 🎧 **A song asked of an audio-source extension waits while a consent question is on screen.** The pick holds for six seconds before Spotify starts the song; a question the app is asking for that extension ("An extension asks", with its "Always allow") sits in front of the answer, so the six seconds ran out under the prompt, Spotify played, and the prompt was still up when the song changed. While a question is waiting the pick now runs to the sandbox's own bound instead — the song waits on the user, not behind them.
