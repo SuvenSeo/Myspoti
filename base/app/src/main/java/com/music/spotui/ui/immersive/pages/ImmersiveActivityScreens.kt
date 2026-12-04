@@ -107,7 +107,12 @@ import kotlinx.coroutines.launch
 fun ImmersiveFriendsScreen(navController: NavController) {
     var attempt by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<Result<List<FriendActivity>>?>(null) }
-    LaunchedEffect(attempt) { state = runCatching { MyspotiRuntime.api.users.friendActivity() } }
+    LaunchedEffect(attempt) {
+        state = runCatching { MyspotiRuntime.api.users.friendActivity() }
+        // What the screen got, in the log: the two sources merged can still leave a short list, and
+        // a report from a short one is the only way to tell "Spotify sent five" from "we dropped five".
+        state?.getOrNull()?.let { app.myspoti.host.android.Logbook.log("friends: ${it.size} rows") }
+    }
     val now = remember(state) { System.currentTimeMillis() }
     ImmersivePage(
         title = stringResource(R.string.friends_title),

@@ -345,12 +345,13 @@ class SpotifyUsers(private val gql: Gql, private val bridge: Bridge, private val
      */
     override suspend fun friendActivity(): List<FriendActivity> {
         var failure: Exception? = null
-        try {
-            buddyListActivity().let { if (it.isNotEmpty()) return it }
+        val listed = try {
+            buddyListActivity()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             failure = e
+            null
         }
         val feed = try {
             listeningFeedActivity()
@@ -360,8 +361,12 @@ class SpotifyUsers(private val gql: Gql, private val bridge: Bridge, private val
             failure?.addSuppressed(e)
             null
         }
-        // An empty buddylist stays an empty list when the feed does not answer.
-        return feed ?: failure?.let { throw it } ?: emptyList()
+        // Both, not the first non-empty one: the desktop's buddylist is the shorter of the two for
+        // some accounts — five friends where the desktop client's own sidebar shows more than ten —
+        // and the mobile feed carries the rest. Merged by user, the freshest row each.
+        val merged = mergeFriendActivity(listed.orEmpty(), feed.orEmpty())
+        // An empty answer stays an empty list when neither source did.
+        return merged.ifEmpty { failure?.let { throw it } ?: emptyList() }
     }
 
     /**

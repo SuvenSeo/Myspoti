@@ -1,6 +1,7 @@
 package app.myspoti.spotify
 
 import app.myspoti.api.FriendActivity
+import app.myspoti.api.UserRef
 import app.myspoti.api.TimeRange
 import app.myspoti.spotify.bridge.Bridge
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -92,5 +93,16 @@ class SocialMappersTest {
         assertTrue(f.isNowPlaying(1_000_000 + 14 * 60_000))
         assertFalse(f.isNowPlaying(1_000_000 + 15 * 60_000))
         assertFalse(f.isNowPlaying(999_000))
+    }
+
+    @Test fun `both friend sources are merged, one row per user, the fresher kept`() {
+        val a = FriendActivity(UserRef("spotify:user:a", "A", null), null, null, timestampMs = 100)
+        val b = FriendActivity(UserRef("spotify:user:b", "B", null), null, null, timestampMs = 200)
+        val merged = mergeFriendActivity(listOf(a, b), listOf(a.copy(timestampMs = 50)))
+        assertEquals(listOf("spotify:user:b", "spotify:user:a"), merged.map { it.user.uri })
+        assertEquals(100L, merged.last().timestampMs, "the buddylist's newer row wins")
+        assertEquals(150L,
+            mergeFriendActivity(listOf(a.copy(timestampMs = 50)), listOf(a.copy(timestampMs = 150))).single().timestampMs,
+            "and the feed's when it is the newer one")
     }
 }

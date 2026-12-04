@@ -115,3 +115,16 @@ internal fun feedActivity(feed: List<FeedEntry>, entities: Map<String, JsonEleme
             playing = f.playing,
         )
     }
+
+/**
+ * [activity] and [more] as one list: one row per user, the freshest of theirs, newest first.
+ *
+ * Two sources, not one: the desktop's buddylist and the mobile listening feed cover different
+ * friends — five against more than ten on the same account, seen — so what one leaves out the
+ * other has. A user in both keeps whichever row is newer, so nobody appears twice.
+ */
+internal fun mergeFriendActivity(activity: List<FriendActivity>, more: List<FriendActivity>): List<FriendActivity> =
+    (activity + more)
+        .groupBy { it.user.uri }
+        .mapNotNull { (_, rows) -> rows.maxByOrNull { it.timestampMs } }
+        .sortedByDescending { it.timestampMs }

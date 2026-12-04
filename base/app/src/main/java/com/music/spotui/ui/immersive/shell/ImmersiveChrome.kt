@@ -227,8 +227,7 @@ fun ImmersiveBottomChrome(
             modifier = Modifier
                 .widthIn(max = ImmersiveBarMaxWidth + TAB_INSET * 2)
                 .fillMaxWidth()
-                .padding(horizontal = MINI_MARGIN)
-                .padding(bottom = 2.dp),
+                .padding(horizontal = MINI_MARGIN),
         ) { (tabSlot, pillSlot, miniSlot), constraints ->
             val p = progress.value
             val width = constraints.maxWidth

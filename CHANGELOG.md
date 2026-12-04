@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 5.1.1
+
+- 📐 **The floating bars sit at the screen's foot, not above it.** They stood off the bottom edge by the whole navigation-bar inset — 24 to 48 dp on most phones — plus 2 dp more, which read as chrome hovering over the screen rather than resting at its foot. They now give 8 dp of that inset back, and never stand lower than a gesture bar's own height, so the pill and the mini player come down without landing on the gesture line. The room the lists leave for them follows the same number, so nothing is covered either way.
+- 👥 **Friend activity reads both of Spotify's feeds, not whichever answered first.** `friendActivity()` asked the desktop's buddylist and **returned the moment it was non-empty** — the mobile listening feed was only read when the buddylist came back empty. An account whose buddylist answers with five friends never has its listening feed asked, whatever that feed holds — seen as five in the app against more than ten in Spotify's own sidebar. Both are read now and merged: one row per user, the fresher of their two, newest first, so neither source's friends are thrown away and nobody appears twice. Whether the second source holds the missing ones is what the count line below settles.
+- 🧾 **The screen writes how many rows it got into the log.** A short list is only a bug if the source had more: `friends: N rows` in a diagnostic report says whether Spotify sent five or we dropped five, instead of leaving it to inference.
+
 ## 5.1.0
 
 The app asks the panel for its fastest mode, and starts measuring what it was only claiming.

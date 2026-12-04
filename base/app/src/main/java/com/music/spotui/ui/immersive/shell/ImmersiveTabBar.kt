@@ -51,15 +51,22 @@ import com.music.spotui.ui.navigation.TabReselect
 internal val PILL_INSET = 6.dp
 
 /**
- * How far the floating bars stand off the bottom edge: the system navigation bar's inset, but
- * never less than a gesture bar's. With the gesture hint switched off that inset is zero and the
- * bar would drop onto the very edge of the screen.
+ * How far the floating bars stand off the bottom edge: the navigation bar's own inset, less a
+ * little, but never under a gesture bar's height. The bars already float on their own shadow and
+ * pill, so the full system inset read as a bar hovering above the screen rather than sitting at
+ * its foot; [BAR_LIFT] is what brings it down without putting it over the gesture line.
  */
 internal val ImmersiveBarInsets: WindowInsets
-    @Composable get() = WindowInsets.navigationBars.union(WindowInsets(bottom = GESTURE_BAR_FLOOR))
+    @Composable get() {
+        val system = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        return WindowInsets(bottom = maxOf(system - BAR_LIFT, GESTURE_BAR_FLOOR))
+    }
 
-/** A gesture bar's inset. */
-private val GESTURE_BAR_FLOOR = 15.dp
+/** How much of the system inset the bars give back, so they sit at the screen's foot. */
+private val BAR_LIFT = 8.dp
+
+/** A gesture bar's inset: the least the bars may stand off the edge. */
+private val GESTURE_BAR_FLOOR = 10.dp
 
 /**
  * Each tab's own vertical padding, the counterweight to [PILL_INSET]: the pill has no height of
@@ -80,7 +87,7 @@ val ImmersiveBarMaxWidth = 440.dp
  */
 @Composable
 fun immersiveTabBarHeight(): androidx.compose.ui.unit.Dp =
-    tabBarContentHeight() + 2.dp + ImmersiveBarInsets.asPaddingValues().calculateBottomPadding()
+    tabBarContentHeight() + ImmersiveBarInsets.asPaddingValues().calculateBottomPadding()
 
 /** The bar's own height: a 25 dp glyph, the gap, an 11 sp label, the tab padding and the pill inset. */
 @Composable
@@ -137,7 +144,6 @@ fun ImmersiveTabBar(navController: NavController, modifier: Modifier = Modifier)
             modifier = Modifier
                 .windowInsetsPadding(ImmersiveBarInsets)
                 .padding(horizontal = Immersive.Gutter)
-                .padding(bottom = 2.dp)
                 .widthIn(max = ImmersiveBarMaxWidth),
         )
     }
