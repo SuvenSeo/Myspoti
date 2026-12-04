@@ -38,17 +38,33 @@ object RadioPlayer {
         return station.takeIf { LocalPlayer.current()?.let { it.isRadio && it.id == stableId(station) } == true }
     }
 
-    /** Starts [station]: LocalPlayer.play pauses Spotify / whatever else was playing on its own. */
+    /**
+     * Starts [station]: LocalPlayer.play pauses Spotify / whatever else was playing on its own.
+     *
+     * A tap that cannot start the station leaves the app as it was and says why in the log, rather
+     * than taking the process down from a callback no caller could have caught: a station is an
+     * outside address, and the one thing a play path must never do with one is crash.
+     */
     fun play(station: RadioStation) {
         // A favorite saved before a stream was checked, say: never handed to a player that would fail on it.
-        if (!RadioBrowserApi.playable(station.streamUrl)) return
-        started = station
-        LocalPlayer.play(
-            listOf(track(station)), 0,
-            context = Graph.app.getString(app.myspoti.engine.R.string.live_radio_title), contextUri = "",
-        )
-        follow()
-        scope.launch { RadioBrowserApi.reportClick(station.stationUuid) }
+        if (!RadioBrowserApi.playable(station.streamUrl)) {
+            app.myspoti.host.android.Logbook.log("radio: ${station.name} refused: not a playable stream")
+            return
+        }
+        runCatching {
+            started = station
+            LocalPlayer.play(
+                listOf(track(station)), 0,
+                context = Graph.app.getString(app.myspoti.engine.R.string.live_radio_title), contextUri = "",
+            )
+            follow()
+        }.onFailure {
+            started = null
+            metadata?.cancel(); metadata = null
+            app.myspoti.host.android.Logbook.log("radio: ${station.name} did not start: ${it::class.simpleName}: ${it.message}")
+            app.myspoti.host.android.Logbook.log(it.stackTraceToString().lineSequence().take(6).joinToString(" | "))
+        }
+        scope.launch { runCatching { RadioBrowserApi.reportClick(station.stationUuid) } }
     }
 
     /** Leaves radio: only actually stops LocalPlayer if it is still on the station (not, say, a song since played). */

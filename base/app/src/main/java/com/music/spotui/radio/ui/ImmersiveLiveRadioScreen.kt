@@ -38,7 +38,8 @@ import com.music.spotui.ui.immersive.screens.ImmersiveChipRow
 @Composable
 fun ImmersiveLiveRadioScreen(navController: NavController) {
     val state = rememberLiveRadioState()
-    val favorites = RadioFavoritesStore.list()
+    // Derived, not recomputed: the page rebuilt itself on every heart tapped.
+    val favorites by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { RadioFavoritesStore.list() } }
     ImmersivePage(
         title = stringResource(R.string.live_radio_title),
         subtitle = stringResource(R.string.live_radio_subtitle),

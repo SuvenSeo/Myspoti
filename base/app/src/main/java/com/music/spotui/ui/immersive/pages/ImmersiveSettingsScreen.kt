@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,7 +27,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Extension
@@ -872,6 +875,12 @@ private fun DataPage(back: () -> Unit) {
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         exempt = app.myspoti.power.BatteryExemption.isExempt(ctx)
     }
+    // The settings themselves, out and back in: a new install (Sonnet beside Myspoti) starts with
+    // the look, the font, the equaliser and the rest only if they travel. Here rather than in the
+    // page's own scope: that one is a lazy list, not a composition.
+    var importing by remember { mutableStateOf(false) }
+    var pasted by remember { mutableStateOf("") }
+    var outcome by remember { mutableStateOf<String?>(null) }
     ImmersivePage(title = stringResource(R.string.settings_section_data), onBack = back) {
         immersiveGroup("data") {
             row {
@@ -900,8 +909,67 @@ private fun DataPage(back: () -> Unit) {
                 )
             }
         }
+        immersiveGroup("settings-backup", headerRes = R.string.settings_backup_title, footerRes = R.string.settings_backup_detail) {
+            row {
+                ImmersiveGroupRow(
+                    stringResource(R.string.settings_backup_export),
+                    icon = androidx.compose.material.icons.Icons.Rounded.IosShare,
+                    chevron = true,
+                    onClick = {
+                        val exported = com.music.spotui.data.settings.SettingsBackup.export(ctx)
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(android.content.Intent.EXTRA_SUBJECT, ctx.getString(R.string.settings_backup_share_subject))
+                            .putExtra(android.content.Intent.EXTRA_TEXT, exported.json)
+                        ctx.startActivity(android.content.Intent.createChooser(send, ctx.getString(R.string.settings_backup_export)))
+                    },
+                )
+            }
+            row {
+                ImmersiveGroupRow(
+                    stringResource(R.string.settings_backup_import),
+                    icon = androidx.compose.material.icons.Icons.Rounded.ContentPaste,
+                    value = outcome,
+                    chevron = true,
+                    onClick = { importing = true },
+                )
+            }
+        }
     }
+    // Over the page: what the import will do, and where the text goes.
+    if (importing) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { importing = false },
+        containerColor = com.music.spotui.ui.theme.tone(0xFF282828),
+        title = { Text(stringResource(R.string.settings_backup_import), color = com.music.spotui.ui.theme.AppText) },
+        text = {
+            Column {
+                Text(stringResource(R.string.settings_backup_import_detail), color = com.music.spotui.ui.theme.AppMuted, fontSize = 13.sp)
+                androidx.compose.material3.OutlinedTextField(
+                    value = pasted,
+                    onValueChange = { pasted = it },
+                    minLines = 3,
+                    maxLines = 6,
+                    modifier = Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 96.dp),
+                    label = { Text(stringResource(R.string.settings_backup_paste)) },
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                outcome = runCatching { com.music.spotui.data.settings.SettingsBackup.apply(ctx, pasted) }
+                    .map { ctx.getString(R.string.settings_backup_imported, it.count) }
+                    .getOrElse { ctx.getString(R.string.settings_backup_failed, it.message ?: "") }
+                importing = false
+            }) { Text(stringResource(R.string.settings_backup_apply), color = com.music.spotui.ui.theme.AppAccent) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = { importing = false }) {
+                Text(stringResource(R.string.cancel), color = com.music.spotui.ui.theme.AppText)
+            }
+        },
+    )
 }
+
 
 // ---------------------------------------------------------------- Display
 

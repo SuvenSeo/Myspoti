@@ -13,6 +13,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -34,17 +35,25 @@ fun Modifier.immersiveClickable(
     role: Role? = Role.Button,
 ): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.pressSpring(),
-        label = "immersiveClickableScale",
-    )
+    // The shrink is snapped in the frame the finger lands, from the interaction stream, instead of
+    // through "is pressed" as state: that read cost a recomposition and a frame between the touch
+    // and the move, on every card and row of the Immersive look. The release keeps its spring.
+    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(interaction) {
+        interaction.interactions.collect { i ->
+            when (i) {
+                is androidx.compose.foundation.interaction.PressInteraction.Press -> scale.snapTo(pressedScale)
+                is androidx.compose.foundation.interaction.PressInteraction.Release,
+                is androidx.compose.foundation.interaction.PressInteraction.Cancel,
+                -> scale.animateTo(1f, com.music.spotui.ui.immersive.motion.ImmersiveMotion.pressSpring())
+            }
+        }
+    }
     val haptics = LocalHapticFeedback.current
     this
         .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
+            scaleX = scale.value
+            scaleY = scale.value
         }
         // A mouse's right click opens the same menu as the long press (DeX, tablets).
         .secondaryClick(if (enabled) onLongClick else null)

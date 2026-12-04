@@ -524,7 +524,15 @@ object LocalPlayer {
         // Timed (on the main thread, as Media3 wants): a long list's timeline is built here, the
         // hotspot of a 2.3.0 ANR (an audit asked for the measure before any change to it).
         val built = android.os.SystemClock.elapsedRealtime()
-        p.setMediaItems(order.map(::item), if (whole) 0 else start, startMs.coerceAtLeast(0L))
+        // A stream address can make ExoPlayer fail while building the MediaSource (a playlist format
+        // the build has no module for): that throw is on this thread and used to reach the process.
+        runCatching {
+            p.setMediaItems(order.map(::item), if (whole) 0 else start, startMs.coerceAtLeast(0L))
+        }.onFailure {
+            log("setMediaItems failed: ${it::class.simpleName}: ${it.message}")
+            app.myspoti.host.android.Logbook.log("player: setMediaItems failed for ${order.getOrNull(start)?.uri}: ${it::class.simpleName}: ${it.message}")
+            return
+        }
         val took = android.os.SystemClock.elapsedRealtime() - built
         if (took >= 50) log("setMediaItems: ${order.size} songs in $took ms")
         p.prepare()

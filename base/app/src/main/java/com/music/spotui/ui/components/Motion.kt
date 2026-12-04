@@ -94,13 +94,21 @@ fun Modifier.pressScale(source: MutableInteractionSource, pressedScale: Float = 
  */
 @Composable
 internal fun Modifier.pressFeedback(source: MutableInteractionSource, pressedScale: Float): Modifier {
-    val pressed by source.collectIsPressedAsState()
     val scale = remember { Animatable(1f) }
-    LaunchedEffect(pressed, pressedScale) {
-        scale.animateTo(
-            if (pressed) pressedScale else 1f,
-            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        )
+    val target by rememberUpdatedState(pressedScale)
+    // The press is snapped in the frame the finger lands, from the interaction itself: reading
+    // "is pressed" as state and starting the animation from an effect put a recomposition and a
+    // frame between the touch and the shrink, which is most of what "unresponsive" was. The
+    // release keeps a spring — that is the part a finger lets go of.
+    LaunchedEffect(source) {
+        source.interactions.collect { interaction ->
+            when (interaction) {
+                is androidx.compose.foundation.interaction.PressInteraction.Press -> scale.snapTo(target)
+                is androidx.compose.foundation.interaction.PressInteraction.Release,
+                is androidx.compose.foundation.interaction.PressInteraction.Cancel,
+                -> scale.animateTo(1f, spring(dampingRatio = 0.80f, stiffness = 503f)) // response 0.28, Apple's dismiss damping
+            }
+        }
     }
     return Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
 }

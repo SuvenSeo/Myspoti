@@ -66,7 +66,8 @@ import com.music.spotui.ui.theme.headerTint
 @Composable
 fun LiveRadioScreen(navController: NavController) {
     val state = rememberLiveRadioState()
-    val favorites = RadioFavoritesStore.list()
+    // Derived, not recomputed: the list rebuilt the whole page on every favourite toggled.
+    val favorites by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { RadioFavoritesStore.list() } }
 
     Box(Modifier.fillMaxSize().background(AppBackground)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -143,7 +144,8 @@ fun LiveRadioScreen(navController: NavController) {
                     Text(stringResource(R.string.live_radio_no_results), color = AppMuted, fontSize = 14.sp,
                         modifier = Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center)
                 }
-                else -> itemsIndexed(results.orEmpty(), key = { _, s -> s.stationUuid }) { _, s ->
+                // Deduped by uuid in the API; the prefix keeps these apart from the favourites above.
+                else -> itemsIndexed(results.orEmpty(), key = { _, s -> "st-${s.stationUuid}" }) { _, s ->
                     StationRow(s)
                 }
             }

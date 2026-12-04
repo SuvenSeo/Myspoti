@@ -941,4 +941,14 @@
     <string name="party_settings_title" tools:ignore="MissingTranslation">Party screen</string>
     <string name="party_settings_detail" tools:ignore="MissingTranslation">On a TV, guests queue and vote from their phone\'s browser. The server runs only while the party screen is open.</string>
     <string name="party_settings_port" tools:ignore="MissingTranslation">Port</string>
+    <string name="settings_backup_title">Settings backup</string>
+    <string name="settings_backup_detail">The look, the font, the equaliser, the crossfade, quality and what is hidden — not your library, and never your sign-in.</string>
+    <string name="settings_backup_export">Export settings</string>
+    <string name="settings_backup_import">Import settings</string>
+    <string name="settings_backup_import_detail">Paste the text the other install exported. A file from a newer version, or one this app cannot read, leaves your settings as they are.</string>
+    <string name="settings_backup_paste">Pasted settings</string>
+    <string name="settings_backup_apply">Import</string>
+    <string name="settings_backup_imported">%1$d settings imported</string>
+    <string name="settings_backup_failed">Not imported: %1$s</string>
+    <string name="settings_backup_share_subject">Sonnet settings</string>
 </resources>

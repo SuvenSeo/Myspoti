@@ -39,7 +39,9 @@ object ImmersiveMotion {
      * controls shrinking): a soft spring with a hint of overshoot. Snaps under "reduce motion".
      */
     fun <T> chromeSpring(reduce: Boolean = false): androidx.compose.animation.core.FiniteAnimationSpec<T> =
-        if (reduce) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+        // A tap, not a throw: WWDC18's rule is 100% damping "because the tap doesn't have any
+        // momentum", so the bar folds to its pill without overshooting the mark.
+        if (reduce) androidx.compose.animation.core.snap() else spring<T>(response = 0.35f, damping = 1f)
 
     /**
      * The one set of durations and springs of the Immersive look (iOS 26 feel): everything that
@@ -54,17 +56,31 @@ object ImmersiveMotion {
     /** A sheet warming into its cover's colours the first time it is seen: quicker than the player's [TINT_MS], as a sheet is brief. */
     const val SHEET_TINT_MS = 400
 
+    /**
+     * A spring written the way Apple writes it: [response] is the period of the undamped
+     * oscillator in seconds and [damping] the damping fraction, exactly SwiftUI's
+     * `spring(response:dampingFraction:)`. Compose takes a stiffness instead, and its simulator
+     * reports the natural frequency squared, so `stiffness = (2π / response)²` — which is why the
+     * numbers below are quoted as responses and not as stiffnesses nobody can reason about.
+     * (WWDC18 "Designing Fluid Interfaces": 100% damping for a tap, ~80% for a swipe.)
+     */
+    fun <T> spring(response: Float, damping: Float): androidx.compose.animation.core.SpringSpec<T> {
+        val omega = (2.0 * Math.PI / response).toFloat()
+        return spring(dampingRatio = damping, stiffness = omega * omega)
+    }
+
     /** Press feedback (scale under the finger): stiff and fully damped, it never wobbles. */
     fun <T> pressSpring() = spring<T>(stiffness = 900f)
 
     /**
-     * Glass objects that travel (the tab selection pill, a lens): one soft pass beyond the mark,
-     * then settled. Damping 0.72, stiffness 320.
+     * Glass objects that travel (the tab selection pill, a lens). Response 0.35, damping 0.86 —
+     * Apple's `interactiveSpring` damping, which is the driest value it documents, because these
+     * move under a finger rather than being thrown.
      */
-    fun <T> glassSpring() = spring<T>(dampingRatio = 0.72f, stiffness = 320f)
+    fun <T> glassSpring() = spring<T>(response = 0.35f, damping = 0.86f)
 
-    /** Release of a glass surface after a press: a touch of overshoot. */
-    fun <T> releaseSpring() = spring<T>(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium)
+    /** Release of a glass surface after a press: 0.80, Apple's own value for a dismiss-by-swipe. */
+    fun <T> releaseSpring() = spring<T>(response = 0.30f, damping = 0.80f)
 
     /** Content that resizes inside a floating container (controls opening in a pill). */
     fun <T> sizeSpring() = spring<T>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
@@ -75,7 +91,12 @@ object ImmersiveMotion {
      */
     fun slideSpring(reduce: Boolean = false): androidx.compose.animation.core.AnimationSpec<Float> =
         if (reduce) androidx.compose.animation.core.snap()
-        else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 195f, visibilityThreshold = 0.5f)
+        // Response 0.45, critically damped: the player rises and settles without a bounce.
+        else spring<Float>(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = 195f, // (2π / 0.45)²
+            visibilityThreshold = 0.5f,
+        )
 
     /** A page pushed or popped by the nav host. */
     private const val PAGE_MS = 380

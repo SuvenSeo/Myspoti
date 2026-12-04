@@ -42,7 +42,9 @@ internal class LiveRadioState(query: String = "", genre: String = "") {
 
     /** The genre chips; none when the directory does not answer (the stations' own ask says so). */
     suspend fun loadGenres() {
-        genres = try { RadioBrowserApi.tags(limit = 16).map { it.name } } catch (e: java.io.IOException) { emptyList() }
+        // Any failure of the directory — a dropped connection, a body that is not what it was —
+        // leaves the chips out; none of them is worth taking the page down for.
+        genres = try { RadioBrowserApi.tags(limit = 16).map { it.name } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() }
     }
 
     /**

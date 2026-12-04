@@ -158,7 +158,16 @@ object RadioBrowserApi {
     }
 
     /** The directory's station list, without the ones [playable] turns down. */
-    internal fun stations(array: JsonArray): List<RadioStation> = array.mapNotNull(::station)
+    /**
+     * The stations in [array], one per uuid.
+     *
+     * radio-browser is a mirror of many servers and answers the same station more than once (same
+     * uuid, sometimes a different stream address); two rows with one key in a lazy list throw
+     * "Key … was already used" at composition, which is a crash the directory's own data caused.
+     * The first of a uuid is kept — the search orders by votes, so it is the better-known entry.
+     */
+    internal fun stations(array: JsonArray): List<RadioStation> =
+        array.mapNotNull(::station).distinctBy { it.stationUuid }
 
     private fun station(e: JsonElement): RadioStation? {
         val o = e as? JsonObject ?: return null
