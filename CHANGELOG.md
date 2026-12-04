@@ -2,6 +2,10 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 5.2.2
+
+- 🆔 **The package is `app.myspoti.stable` again; the name is still Sonnet.** Mornye verifies the app it runs in through Android key attestation, and that chain carries the **package name and the signing certificate** — the rename to `app.sonnet.v5.stable` meant its server saw an app it had never allowed, so it granted the permission and then answered "not available" for every song. Spotify kept working because it never asks Mornye anything. The id is back; the label, the icon and the README stay Sonnet.
+
 ## 5.2.1
 
 - ↩️ **The extension-audio change from 5.0.1 is reverted.** Two things went in there — the next song asked of an audio-source extension a song early, and a song waiting up to two minutes while a consent question was on screen — and with Mornye in the mix the result was that Spotify played everything. Both are gone; the pick is the six-second one it was before, and warming happens only where it already did (a page's own songs, and a source change).
