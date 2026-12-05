@@ -2,6 +2,10 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 6.0.1
+
+- ⚡ **A sleeve is found in one wave of requests, not five in a row.** The artwork lookup asked Apple, then Spotify for the ISRC, then Deezer by ISRC, then Deezer by name, then the Cover Art Archive — each one waiting for the one before it, so on a slow connection the player's sleeve could sit there for ten seconds behind five round trips. The catalogues are asked together now and read in preference order (an answer that already arrived costs nothing to await), the ISRC has 2.5 s before the lookups that need it carry on without it, a whole lookup gives up after 6 s and leaves the cover the app already drew, and at most three lookups run at once so a screenful of sleeves cannot starve the screen's own requests. Same cover chosen, same size rule: Apple's master only when it is really 1000 px or more, else Deezer's, else the archive's.
+
 ## 6.0.0
 
 - 🎧 **A lossless source ships with the app.** Settings → Playback → Sources now offers **Lossless FLAC** — one tap downloads and installs it from this repository (`extensions/lossless-flac/`), through the same prompt, permissions and checks as any extension, and it is put first in the source order so the next song plays from it. It is not inside the APK: the package, its sources and the script that rebuilds it live beside the app, and installing fetches them. What it gives you is FLAC — 24-bit/192 kHz, 24-bit/96 kHz or 16-bit/44.1 kHz CD — from NetEase, Monochrome, Tidal, Qobuz, Deezer, JioSaavn, QQ Music and YouTube Music, with no account needed for the keyless ones and 320 kbps AAC where a catalogue has no lossless. Every stream is checked before it is called lossless: a direct URL is probed for `fLaC` in its first bytes, a DASH manifest for a FLAC representation, and a Tidal preview is refused. Spotify keeps counting the play through the app's own muted mirror.
