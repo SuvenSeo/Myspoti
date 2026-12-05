@@ -29,7 +29,7 @@
     <string name="sources_setup_title">Sources</string>
     <string name="sources_order_spotify">Spotify only</string>
     <string name="sources_setup_open_order">Open the source order</string>
-    <string name="sources_setup_footer">Sonnet ships no music itself: songs play from the source you add, its own code is not part of the app, and what you listen to is your responsibility. Installing goes through the same prompt, permissions and checks as an extension from Extensions.</string>
+    <string name="sources_setup_footer">Sonnet ships no music itself: songs play from the source you add in Extensions, its own code is not part of the app, and what you listen to is your responsibility. Adding one goes through the same prompt, permissions and checks as any extension.</string>
     <string name="sources_state_installed">Installed</string>
     <string name="sources_state_needs_permission">Needs permission</string>
     <string name="sources_state_off">Off</string>
@@ -37,6 +37,6 @@
     <string name="sources_action_open">Open</string>
     <string name="sources_action_review">Review</string>
     <string name="sources_action_turn_on">Turn on</string>
-    <string name="sources_mornye_name">Stream &amp; Download Mornye Integration</string>
-    <string name="sources_mornye_detail">The lossless FLAC of a song from Tidal, Qobuz or Deezer, through Mornye. Unofficial: not affiliated with Mornye.</string>
+    <string name="sources_flac_name">Lossless FLAC</string>
+    <string name="sources_flac_detail">Hi-Res and CD FLAC for your songs: NetEase, Tidal, Qobuz, Deezer, JioSaavn, QQ Music and YouTube Music, with no account needed. Community-written, GPL-3.0.</string>
 </resources>

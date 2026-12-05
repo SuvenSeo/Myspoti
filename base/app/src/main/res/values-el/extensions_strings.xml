@@ -168,7 +168,6 @@
     <string name="extension_signin_body">Άνοιξε το %1$s και πληκτρολόγησε αυτόν τον κωδικό. Το Sonnet δεν βλέπει ποτέ τον κωδικό πρόσβασής σου.</string>
     <string name="extension_signin_open">Άνοιγμα του GitHub</string>
     <string name="extension_report">Αναφορά</string>
-    <string name="extension_detail_github">GitHub</string>
     <string name="extension_detail_ref">Έκδοση στο GitHub</string>
 
     <!-- Updates from GitHub -->

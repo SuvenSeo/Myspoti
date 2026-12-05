@@ -7,7 +7,12 @@ import com.music.spotui.di.Graph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -132,7 +137,11 @@ object Artwork {
         if (DataSaver.active) return null
         if (!running.add(lookup.key)) return null
         return try {
-            val found = withContext(Dispatchers.IO) { search(lookup) }
+            // One slow catalogue may not hold the sleeve open: whatever has not answered by the
+            // budget leaves the app's own cover in place, which is what was drawn anyway.
+            val found = withTimeoutOrNull(BUDGET_MS) {
+                lookups.withPermit { withContext(Dispatchers.IO) { search(lookup) } }
+            }
             remember(lookup.key, found.orEmpty())
             if (found == null) Log.d(TAG, "${lookup.title}: no bigger art than ${larger(from)}")
             else Log.d(TAG, "${lookup.title}: art $found")
@@ -149,22 +158,34 @@ object Artwork {
      * The biggest of what the catalogues know: Apple's, unless its master turns out smaller than
      * Deezer's; then the exact recording by ISRC; then a strict name match; then the archive.
      */
-    private suspend fun search(lookup: Lookup): String? {
-        apple(lookup)?.let { url ->
+    private suspend fun search(lookup: Lookup): String? = supervisorScope {
+        // The catalogues do not depend on each other, so they are asked together: one round trip
+        // on a fast link and, on a slow one, the answer of whichever replied instead of four
+        // waits in a row. Awaiting them in preference order below costs nothing extra — an async
+        // that already finished is returned at once.
+        val apple = async { runCatching { apple(lookup) }.getOrNull() }
+        val byName = async { runCatching { deezerByName(lookup) }.getOrNull() }
+        val isrc = async { runCatching { isrcOf(lookup) }.getOrNull() }
+        val byIsrc = async {
+            val i = withTimeoutOrNull(ISRC_WAIT_MS) { isrc.await() } ?: return@async null
+            runCatching { deezerByIsrc(i) }.getOrNull()
+        }
+
+        val appleUrl = apple.await()
+        if (appleUrl != null) {
             // Apple's master is whatever the label uploaded: some are 600 px, less than Deezer's
             // 1000, so the size in the file decides rather than the catalogue it came from.
-            val width = widthOf(url)
+            val width = widthOf(appleUrl)
             Log.d(TAG, "${lookup.title}: Apple ${width ?: "?"}px")
-            if (width == null || width >= 1000) return url
+            if (width == null || width >= 1000) return@supervisorScope appleUrl
         }
-        val isrc = isrcOf(lookup)
-        if (isrc != null) {
-            Log.d(TAG, "${lookup.title}: isrc $isrc")
-            deezerByIsrc(isrc)?.let { return it }
+        byIsrc.await()?.let { found ->
+            Log.d(TAG, "${lookup.title}: Deezer by ISRC")
+            return@supervisorScope found
         }
-        deezerByName(lookup)?.let { return it }
-        isrc?.let { coverArtArchive(it, lookup.album) }?.let { return it }
-        return null
+        byName.await()?.let { return@supervisorScope it }
+        val i = withTimeoutOrNull(ISRC_WAIT_MS) { isrc.await() } ?: return@supervisorScope null
+        coverArtArchive(i, lookup.album)
     }
 
     /** Spotify's ISRC for the track (one request through the Web Player's metadata), when it knows one. */
@@ -277,6 +298,13 @@ object Artwork {
     }
 
     // ── The cache: one answer per track, kept on disk ──
+
+    /** How long a lookup may take in all: what is not found by then leaves the cover the app has. */
+    private const val BUDGET_MS = 6_000L
+    /** How long the ISRC read may take before the lookups that need it go on without it. */
+    private const val ISRC_WAIT_MS = 2_500L
+    /** Lookups in flight at once: a screenful of sleeves must not starve the screen's own calls. */
+    private val lookups = Semaphore(3)
 
     private const val FILE = "artwork_lookup.json"
     /** Tracks remembered before the least recently used are dropped: ~90 bytes each, under 1 MB. */

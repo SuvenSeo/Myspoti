@@ -158,7 +158,7 @@ internal suspend fun installFromAddress(ctx: Context, url: String) {
 internal suspend fun installFromStore(ctx: Context, repo: String, entry: Catalog.Entry) {
     ExtensionStore.busy.value = ExtensionStore.busy.value + entry.id
     runCatching { Extensions.fetch(repo, entry) }
-        .onSuccess { f -> offer(ctx, f.zip, f.origin?.let { "https://github.com/${it.repo}" } ?: repo, f.origin) }
+        .onSuccess { f -> offer(ctx, f.zip, f.origin?.page() ?: repo, f.origin) }
         .onFailure { toastError(ctx, it) }
     ExtensionStore.busy.value = ExtensionStore.busy.value - entry.id
 }

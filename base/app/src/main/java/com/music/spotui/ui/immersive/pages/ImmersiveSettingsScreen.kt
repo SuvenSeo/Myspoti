@@ -360,8 +360,8 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
     val ext = remember(registry, session) { com.music.spotui.extensions.Extensions.sectionPlacement(app.myspoti.extensions.SettingSection.PLAYBACK) }
     val extHeader = ext?.let { stringResource(R.string.ext_section_settings, it.name) }
     ImmersivePage(title = stringResource(R.string.settings_section_playback), onBack = back) {
-        // What plays now, and the sources that can be added from here: at the top, where a source
-        // is looked for before anything else in Playback.
+        // What plays now, and where its order is changed: at the top, where a source is looked for
+        // before anything else in Playback.
         immersiveGroup("sources-setup", headerRes = R.string.sources_setup_title) {
             row {
                 SourcesSetupBlock(ImmersiveSourceLook, onOpenOrder = { open(SettingsPage.Sources) },

@@ -168,7 +168,6 @@
     <string name="extension_signin_body">Откройте %1$s и введите этот код. Sonnet никогда не видит ваш пароль.</string>
     <string name="extension_signin_open">Открыть GitHub</string>
     <string name="extension_report">Пожаловаться</string>
-    <string name="extension_detail_github">GitHub</string>
     <string name="extension_detail_ref">Версия на GitHub</string>
 
     <!-- Updates from GitHub -->

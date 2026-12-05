@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,23 +37,24 @@ import com.music.spotui.extensions.Grants
 import kotlinx.coroutines.launch
 
 /**
- * A source Myspoti knows how to add, with the address it is installed from. [id] is the manifest id
+ * A source Sonnet knows how to add, with the address it is installed from. [id] is the manifest id
  * it installs as: what says whether it is there already.
  */
 internal class KnownSource(val id: String, val name: Int, val detail: Int, val url: String)
 
 /**
- * The sources listed in Settings > Playback. One row per source, each with a verified address (a
- * repository holding a Myspoti `manifest.json` with the source actions): a wrong one would offer
- * the user an install that refuses at the prompt. A source is added, never bundled: nothing of it
- * ships in the app.
+ * The sources listed in Settings > Playback. One row per source, each with a verified address: a
+ * repository holding a `manifest.json` with the source actions, or the package itself. A wrong one
+ * would offer the user an install that refuses at the prompt. A source is added, never bundled:
+ * nothing of it ships inside the APK (the package is a file in this repository, installed over the
+ * network like any other).
  */
 internal val KnownSources = listOf(
     KnownSource(
-        id = "codeberg.kotazi_dev.lossless",
-        name = R.string.sources_mornye_name,
-        detail = R.string.sources_mornye_detail,
-        url = "https://codeberg.org/kotazi-dev/mornye-download-integration",
+        id = "audio.lossless.flac",
+        name = R.string.sources_flac_name,
+        detail = R.string.sources_flac_detail,
+        url = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/main/extensions/lossless-flac/lossless-flac.zip",
     ),
 )
 
@@ -61,7 +63,8 @@ internal val KnownSources = listOf(
  * where it is changed), then the sources that can be added in one tap. An install runs
  * [installFromAddress], the Extensions screen's own path, so the prompt, the permissions and the
  * checks are the same; the row only says which of them is installed, needs a permission or is off,
- * and its button does that.
+ * and its button does that. A source installed from here is put first in the order: the row is the
+ * app's own offer, and a song should play from it without a second trip to Settings.
  */
 @Composable
 internal fun SourcesSetupBlock(look: SourceLook, onOpenOrder: () -> Unit, onOpenExtension: (String) -> Unit) {
@@ -130,6 +133,15 @@ internal fun SourcesSetupBlock(look: SourceLook, onOpenOrder: () -> Unit, onOpen
             }
         }
         Text(stringResource(R.string.sources_setup_footer), style = look.line, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+    }
+    // A source installed or turned on from this row leads, so the next song plays from it. The
+    // welcome of the package asks for the same thing; this is the tap that makes it true. Keyed on
+    // the source, so moving it by hand afterwards is not undone.
+    val known = registry.find(KnownSources.first().id)
+    LaunchedEffect(known?.id, known?.enabled) {
+        if (known?.enabled != true) return@LaunchedEffect
+        val at = Extensions.savedSourceLine(Action.AUDIO_SOURCE).indexOf(known.id)
+        if (at > 0) Extensions.moveSource(Action.AUDIO_SOURCE, known.id, -at)
     }
 }
 

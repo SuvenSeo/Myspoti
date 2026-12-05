@@ -1,0 +1,536 @@
+{
+  "id": "audio.lossless.flac",
+  "name": "Lossless FLAC",
+  "version": "1.2.0",
+  "versionCode": 3,
+  "apiVersion": 1,
+  "author": "Lossless Audio",
+  "description": "Lossless audio streaming and downloads for Sonnet: instant Hi-Res 24-bit and CD 16-bit FLAC with no keys (NetEase Lossless + Monochrome), JioSaavn 320 kbps AAC, QQ Music, YouTube Music InnerTube, your own Tidal account (OAuth2 PKCE, bring your own client credentials), Qobuz Direct, Deezer, Amazon Music and an optional Cloud Pool.",
+  "main": "main.js",
+  "icon": "icon.png",
+  "category": "tools",
+  "tags": [
+    "lossless",
+    "flac",
+    "hi-res",
+    "downloads",
+    "netease",
+    "tidal",
+    "qobuz",
+    "jiosaavn"
+  ],
+  "minAppVersion": "6.0.0",
+  "replaces": [
+    "codeberg.kotazi_dev.lossless"
+  ],
+  "changelog": "1.2.0 - Sources are published and rebuildable (src/ + scripts/build.py reproduce main.js byte for byte). The network permission names hosts instead of any address. Tidal credentials are yours to provide (the borrowed client id and secret are gone). The interface speaks English, with Italian kept as a translation. Installing it offers to turn the old Mornye integration off.",
+  "welcome": {
+    "message": "Lossless FLAC streams and downloads Hi-Res 24-bit FLAC, CD 16-bit FLAC, AAC 320k and MP3 with no key required.",
+    "steps": [
+      "IMPORTANT: in Settings -> Audio sources put Lossless FLAC first, ABOVE Spotify (use the up arrow).",
+      "Press Play or Download on any song: Hi-Res/CD FLAC, AAC 320k, QQ Music and YouTube Music start at once.",
+      "Optional: open the extension's page to configure sources, quality and instances, and to see the log."
+    ]
+  },
+  "actions": [
+    {
+      "name": "audio.source",
+      "why": "Streams Hi-Res/CD lossless FLAC and AAC 320k as an alternative source for songs"
+    },
+    {
+      "name": "download.source",
+      "why": "Downloads Hi-Res/CD FLAC, DASH-FLAC, M4A and MP3 for offline listening"
+    },
+    {
+      "name": "trackinfo.provide",
+      "why": "Shows the active source, bit depth/rate and ISRC in song details"
+    },
+    {
+      "name": "webview.page",
+      "why": "Control panel for sources, quality, instances, sign-in and the log"
+    },
+    {
+      "name": "webview.auth",
+      "why": "Signs in to your own Tidal account with OAuth2 PKCE, without copying tokens"
+    },
+    {
+      "name": "settings.page",
+      "why": "Sets source priority, audio quality, credentials and proxy instances"
+    },
+    {
+      "name": "storage",
+      "why": "Keeps the Tidal session, instance cache, cooldowns and diagnostics"
+    },
+    {
+      "name": "notify",
+      "why": "Short messages for account sign-in, pool sync and cache clearing"
+    },
+    {
+      "name": "network",
+      "hosts": [
+        "music.163.com",
+        "*.music.163.com",
+        "*.music.126.net",
+        "music-api.gdstudio.xyz",
+        "tracks.monochrome.st",
+        "*.monochrome.st",
+        "*.monochrome.tf",
+        "tidal.com",
+        "*.tidal.com",
+        "qobuz.com",
+        "*.qobuz.com",
+        "mls.kouzu.in",
+        "*.kouzu.in",
+        "api.deezer.com",
+        "www.deezer.com",
+        "*.deezer.com",
+        "www.jiosaavn.com",
+        "*.jiosaavn.com",
+        "*.saavncdn.com",
+        "u.y.qq.com",
+        "c.y.qq.com",
+        "*.qq.com",
+        "music.youtube.com",
+        "www.youtube.com",
+        "*.googlevideo.com",
+        "api.song.link"
+      ],
+      "why": "Contacts the lossless music catalogues and the instances you configure"
+    }
+  ],
+  "settings": [
+    {
+      "key": "enable_audio_stream",
+      "type": "toggle",
+      "default": true,
+      "label": "Replace live streaming too (audio-source)",
+      "description": "When on, Sonnet plays songs directly in Lossless FLAC / AAC 320k, not only offline downloads."
+    },
+    {
+      "key": "preferred_quality",
+      "type": "choice",
+      "default": "HI_RES_LOSSLESS",
+      "options": [
+        "HI_RES_LOSSLESS",
+        "LOSSLESS",
+        "HIGH"
+      ],
+      "label": "Preferred audio quality",
+      "description": "HI_RES_LOSSLESS (24-bit/192kHz), LOSSLESS (16-bit/44.1kHz CD FLAC) or HIGH (320 kbps AAC/MP3)."
+    },
+    {
+      "key": "audio_priority",
+      "type": "text",
+      "default": "netease,tidal,qobuz,deezer,qobuz_backup,jiosaavn,qqmusic,amazon,youtube",
+      "label": "Audio and download source order",
+      "description": "Comma-separated codes: netease, tidal, qobuz, deezer, qobuz_backup, jiosaavn, qqmusic, amazon, youtube"
+    },
+    {
+      "key": "strict_match",
+      "type": "toggle",
+      "default": true,
+      "label": "Strict metadata check",
+      "description": "Checks ISRC, title/artist similarity (Jaro-Winkler), live/remix/sped-up tags and duration."
+    },
+    {
+      "key": "show_trackinfo",
+      "type": "toggle",
+      "default": true,
+      "label": "Show the source badge in song details",
+      "description": "Adds an info card with the resolved source, codec, bit depth/sample rate and ISRC."
+    },
+    {
+      "key": "netease_enabled",
+      "type": "toggle",
+      "default": true,
+      "label": "Source: NetEase Hi-Res / Lossless FLAC (no account)",
+      "description": "Instant FLAC 24-bit/16-bit and MP3 320k streaming and downloads with no account (on by default)."
+    },
+    {
+      "key": "tidal_enabled",
+      "type": "toggle",
+      "default": true,
+      "label": "Source: Tidal (your account + HiFi instances)",
+      "description": "Uses your own Tidal account (OAuth2 PKCE), HiFi instances or Monochrome when on."
+    },
+    {
+      "key": "monochrome_enabled",
+      "type": "toggle",
+      "default": true,
+      "label": "Fallback: Monochrome v2.10 (tracks.monochrome.st)",
+      "description": "Also tries the Monochrome v2.10 streamer (with an automatic short cooldown when the server is down)."
+    },
+    {
+      "key": "monochrome_url",
+      "type": "text",
+      "default": "https://tracks.monochrome.st",
+      "label": "Monochrome / HiFi streamer URL",
+      "description": "Secondary lossless endpoint (default: https://tracks.monochrome.st)."
+    },
+    {
+      "key": "tidal_instances",
+      "type": "text",
+      "default": "",
+      "label": "Tidal HiFi instances (comma-separated)",
+      "description": "Base URLs of compatible hifi-api instances (/trackManifests/ or /track/), e.g. https://my-hifi.example.com. Only hosts the extension declares can be reached; a monochrome.st, kouzu.in or tidal.com address works."
+    },
+    {
+      "key": "tidal_client_id",
+      "type": "text",
+      "label": "Tidal client id (your own)",
+      "description": "The client id of a Tidal app you control, needed only for signing in with an account. Without it the account path stays off and the keyless sources are used.",
+      "default": ""
+    },
+    {
+      "key": "tidal_client_secret",
+      "type": "secret",
+      "label": "Tidal client secret (your own)",
+      "description": "The client secret that goes with that client id. Kept in this extension's storage on the phone; never sent anywhere but auth.tidal.com.",
+      "default": ""
+    },
+    {
+      "key": "tidal_token",
+      "type": "secret",
+      "default": "",
+      "label": "Manual Tidal bearer token (optional)",
+      "description": "Instead of the sign-in, paste an access token you obtained elsewhere."
+    },
+    {
+      "key": "tidal_country",
+      "type": "text",
+      "default": "IT",
+      "label": "Tidal catalogue country",
+      "description": "Two-letter ISO code (e.g. GB, US, IT)."
+    },
+    {
+      "key": "qobuz_enabled",
+      "type": "toggle",
+      "default": true,
+      "label": "Source: Qobuz (direct account + proxy instances)",
+      "description": "Supports FLAC 24-bit/192kHz (format 27), 24-bit/96kHz (7), CD 16-bit (6) and MP3 320 (5)."
+    },
+    {
+      "key": "qobuz_instances",
+      "type": "text",
+      "default": "",
+      "label": "Qobuz proxy instances (comma-separated)",
+      "description": "Compatible base URLs (/api/get-music and /api/download-music)."
+    },
+    {
+      "key": "qobuz_app_id",
+      "type": "text",
+      "default": "",
+      "label": "Qobuz app id (optional)",
+      "description": "A Qobuz app id for direct calls to www.qobuz.com/api.json/0.2."
+    },
+    {
+      "key": "qobuz_app_secret",
+      "type": "secret",
+      "default": "",
+      "label": "Qobuz app secret (optional)",
+      "description": "The MD5 signing secret for track/getFileUrl on Qobuz."
+    },
+    {
+      "key": "qobuz_user_token",
+      "type": "secret",
+      "default": "",
+      "label": "Qobuz user auth token (optional)",
+      "description": "The X-User-Auth-Token header of your Qobuz Studio/Sublime account."
+    },
+    {
+      "key": "qobuz_backup_enabled",
+      "type": "toggle",
+      "default": false,
+      "label": "Source: Qobuz Backup (muzo mirror / kouzu.in)",
+      "description": "Secondary lossless mirror compatible with muzo (/api/search and /api/stream)."
+    },
+    {
+      "key": "qobuz_backup_url",
+      "type": "text",
+      "default": "https://mls.kouzu.in",
+      "label": "Qobuz Backup URL",
+      "description": "A muzo-compatible endpoint (/api/search and /api/stream)."
+    },
+    {
+      "key": "deezer_enabled",
+      "type": "toggle",
+      "default": true,
+      "label": "Source: Deezer (ISRC catalogue + decrypted instances)",
+      "description": "Resolves the ISRC on api.deezer.com and fetches FLAC/MP3 from compatible instances."
+    },
+    {
+      "key": "deezer_instances",
+      "type": "text",
+      "default": "",
+      "label": "Deezer instances (comma-separated)",
+      "description": "Base URLs exposing /stream/?isrc=... or /stream/{deezerId}."
+    },
+    {
+      "key": "jiosaavn_enabled",
+      "type": "toggle",
+      "default": true,
+      "label": "Source: JioSaavn (direct 320 kbps AAC)",
+      "description": "Decrypts encrypted_media_url natively (DES-ECB) to the aac.saavncdn.com CDN, no account."
+    },
+    {
+      "key": "qqmusic_enabled",
+      "type": "toggle",
+      "default": true,
+      "label": "Source: QQ Music (musicu.fcg)",
+      "description": "Supports FLAC F000, MP3 320 M800, AAC C400 and MP3 128 M500 (more songs with a UIN/musickey)."
+    },
+    {
+      "key": "qqmusic_uin",
+      "type": "text",
+      "default": "",
+      "label": "QQ Music UIN (optional)",
+      "description": "A QQ Music account number to unlock FLAC F000 and MP3 320 M800."
+    },
+    {
+      "key": "qqmusic_key",
+      "type": "secret",
+      "default": "",
+      "label": "QQ Music authst / qm_keyst (optional)",
+      "description": "The QQ Music session token passed in the musicu.fcg JSON body."
+    },
+    {
+      "key": "amazon_enabled",
+      "type": "toggle",
+      "default": true,
+      "label": "Source: Amazon Music (proxy instances)",
+      "description": "Uses Amazon Music proxy instances when they return direct, unencrypted streams."
+    },
+    {
+      "key": "amazon_instances",
+      "type": "text",
+      "default": "",
+      "label": "Amazon Music instances (comma-separated)",
+      "description": "Base URLs of compatible instances (/api/v2/track/ or /api/track/)."
+    },
+    {
+      "key": "youtube_enabled",
+      "type": "toggle",
+      "default": true,
+      "label": "Source: YouTube Music (InnerTube + Piped)",
+      "description": "Universal fallback (InnerTube clients ANDROID_VR / VISIONOS / IOS plus any Piped instances)."
+    },
+    {
+      "key": "piped_instances",
+      "type": "text",
+      "default": "",
+      "label": "Piped / Invidious instances (comma-separated)",
+      "description": "E.g. https://pipedapi.example.org (exposes /streams/{videoId})."
+    },
+    {
+      "key": "pool_enabled",
+      "type": "toggle",
+      "default": false,
+      "label": "Use a remote Cloud Pool (optional)",
+      "description": "Asks a Cloud Pool server of your own for instances and shared accounts, when configured."
+    },
+    {
+      "key": "pool_url",
+      "type": "text",
+      "default": "",
+      "label": "Cloud Pool URL (optional)",
+      "description": "The HTTPS base URL of your Cloud Pool-compatible server (/api/accounts and /api/discovery/*)."
+    },
+    {
+      "key": "pool_read_key",
+      "type": "secret",
+      "default": "",
+      "label": "Cloud Pool key (v2 Bearer / AES-GCM)",
+      "description": "Optional key for Bearer authentication and AES-256-GCM decryption of the accounts."
+    },
+    {
+      "key": "songlink_key",
+      "type": "secret",
+      "default": "",
+      "label": "Songlink / Odesli API key (optional)",
+      "description": "Adds cross-catalogue resolution through api.song.link."
+    },
+    {
+      "key": "btn_sync_pool",
+      "type": "button",
+      "label": "Sync Cloud Pool and instances now"
+    },
+    {
+      "key": "btn_clear_cache",
+      "type": "button",
+      "label": "Clear the cache and reset source cooldowns"
+    }
+  ],
+  "translations": {
+    "it": {
+      "description": "Streaming e download audio lossless per Sonnet: riproduzione immediata FLAC Hi-Res 24-bit e CD 16-bit senza chiavi (NetEase Lossless + Monochrome v2.10), JioSaavn 320 kbps AAC, QQ Music, YouTube Music InnerTube, login personale Tidal OAuth2 PKCE, Qobuz Direct, Deezer, Amazon Music e Cloud Pool opzionale.",
+      "changelog": "1.2.0 - Sorgenti pubblicate e ricostruibili (src/ + scripts/build.py riproducono main.js byte per byte). Il permesso di rete nomina gli host invece di qualsiasi indirizzo. Le credenziali Tidal le fornisci tu (client id e secret presi in prestito rimossi). L'interfaccia parla inglese, con l'italiano come traduzione. L'installazione propone di spegnere la vecchia integrazione Mornye.",
+      "welcome": {
+        "message": "Lossless FLAC riproduce e scarica brani in FLAC Hi-Res 24-bit, CD 16-bit, AAC 320k e MP3 senza chiavi obbligatorie.",
+        "steps": [
+          "IMPORTANTE: vai in Impostazioni -> Sorgenti audio e metti Lossless FLAC al 1 posto SOPRA Spotify (usa la freccia su).",
+          "Premi Play o Scarica su qualsiasi brano: FLAC Hi-Res/CD, AAC 320k, QQ Music e YouTube Music partono subito.",
+          "Opzionale: apri la pagina dell'estensione per configurare fonti, qualita e istanze, e vedere il registro."
+        ]
+      },
+      "actions": {
+        "audio.source": "Streaming lossless FLAC Hi-Res/CD e AAC 320k alternativo per i brani",
+        "download.source": "Download offline in formato FLAC Hi-Res/CD, DASH-FLAC, M4A e MP3",
+        "trackinfo.provide": "Mostra nei dettagli brano la fonte Lossless FLAC attiva, bit/kHz e ISRC",
+        "webview.page": "Pannello di controllo per fonti, qualita, istanze, login e registro diagnostico",
+        "webview.auth": "Accesso OAuth2 PKCE diretto al tuo account Tidal senza copiare token",
+        "settings.page": "Configura priorita fonti, qualita audio, credenziali e istanze proxy",
+        "storage": "Salva sessione OAuth Tidal, cache istanze, cooldown e diagnostica",
+        "notify": "Mostra notifiche per login Tidal, sincronizzazione Pool e pulizia cache",
+        "network": "Contatta i cataloghi musicali lossless e le istanze configurate dall'utente"
+      },
+      "settings": {
+        "enable_audio_stream": {
+          "label": "Sostituisci anche lo streaming live (audio-source)",
+          "description": "Se attivo, Sonnet riproduce i brani direttamente in Lossless FLAC / AAC 320k oltre ai download offline."
+        },
+        "preferred_quality": {
+          "label": "Qualita audio preferita",
+          "description": "HI_RES_LOSSLESS (24-bit/192kHz), LOSSLESS (16-bit/44.1kHz CD FLAC) o HIGH (320 kbps AAC/MP3)."
+        },
+        "audio_priority": {
+          "label": "Ordine priorita fonti audio e download",
+          "description": "Codici separati da virgola: netease, tidal, qobuz, deezer, qobuz_backup, jiosaavn, qqmusic, amazon, youtube"
+        },
+        "strict_match": {
+          "label": "Controllo metadati rigoroso",
+          "description": "Verifica ISRC, similarita titolo/artista Jaro-Winkler, tag live/remix/sped-up e durata."
+        },
+        "show_trackinfo": {
+          "label": "Mostra badge fonte nei dettagli brano",
+          "description": "Aggiunge una scheda informativa con fonte risolta, codec, bit/sample-rate e ISRC."
+        },
+        "netease_enabled": {
+          "label": "Fonte: NetEase Hi-Res / Lossless FLAC (Zero-Config)",
+          "description": "Streaming e download immediati FLAC 24-bit/16-bit e MP3 320k senza account (attiva di default)."
+        },
+        "tidal_enabled": {
+          "label": "Fonte: Tidal (account personale + istanze HiFi)",
+          "description": "Usa il tuo account Tidal (OAuth2 PKCE), istanze HiFi o Monochrome quando attivo."
+        },
+        "monochrome_enabled": {
+          "label": "Fallback Monochrome v2.10 (tracks.monochrome.st)",
+          "description": "Tenta anche lo streamer Monochrome v2.10 (con cooldown rapido automatico se il server e offline)."
+        },
+        "monochrome_url": {
+          "label": "URL Monochrome / HiFi Streamer v2.10",
+          "description": "Endpoint lossless secondario (predefinito: https://tracks.monochrome.st)."
+        },
+        "tidal_instances": {
+          "label": "Istanze Tidal HiFi (separate da virgola)",
+          "description": "URL base di istanze compatibili hifi-api (/trackManifests/ o /track/). Si raggiungono solo gli host dichiarati dall'estensione: un indirizzo monochrome.st, kouzu.in o tidal.com funziona."
+        },
+        "tidal_client_id": {
+          "label": "Tidal client id (tuo)",
+          "description": "Il client id di una app Tidal che controlli, necessario solo per accedere con un account. Senza, il percorso account resta spento e si usano le fonti senza chiavi."
+        },
+        "tidal_client_secret": {
+          "label": "Tidal client secret (tuo)",
+          "description": "Il secret che accompagna quel client id. Resta nella memoria dell'estensione sul telefono e non va da nessuna parte tranne auth.tidal.com."
+        },
+        "tidal_token": {
+          "label": "Token Bearer Tidal manuale (opzionale)",
+          "description": "In alternativa al login, incolla un access token ottenuto altrove."
+        },
+        "tidal_country": {
+          "label": "Paese catalogo Tidal",
+          "description": "Codice ISO a 2 lettere (es. IT, US, GB)."
+        },
+        "qobuz_enabled": {
+          "label": "Fonte: Qobuz (account diretto + istanze proxy)",
+          "description": "Supporta FLAC 24-bit/192kHz (format 27), 24-bit/96kHz (7), CD 16-bit (6) e MP3 320 (5)."
+        },
+        "qobuz_instances": {
+          "label": "Istanze proxy Qobuz (separate da virgola)",
+          "description": "URL base compatibili (/api/get-music e /api/download-music)."
+        },
+        "qobuz_app_id": {
+          "label": "Qobuz App ID (opzionale)",
+          "description": "App ID Qobuz per chiamate dirette a www.qobuz.com/api.json/0.2."
+        },
+        "qobuz_app_secret": {
+          "label": "Qobuz App Secret (opzionale)",
+          "description": "Segreto MD5 per firmare track/getFileUrl su Qobuz."
+        },
+        "qobuz_user_token": {
+          "label": "Qobuz User Auth Token (opzionale)",
+          "description": "Header X-User-Auth-Token del tuo account Qobuz Studio/Sublime."
+        },
+        "qobuz_backup_enabled": {
+          "label": "Fonte: Qobuz Backup (mirror muzo / kouzu.in)",
+          "description": "Mirror lossless secondario compatibile muzo (/api/search e /api/stream)."
+        },
+        "qobuz_backup_url": {
+          "label": "URL Qobuz Backup",
+          "description": "Endpoint compatibile muzo (/api/search e /api/stream)."
+        },
+        "deezer_enabled": {
+          "label": "Fonte: Deezer (catalogo ISRC + istanze decifrate)",
+          "description": "Risolve ISRC su api.deezer.com e scarica FLAC/MP3 da istanze compatibili."
+        },
+        "deezer_instances": {
+          "label": "Istanze Deezer (separate da virgola)",
+          "description": "URL base che espongono /stream/?isrc=... oppure /stream/{deezerId}."
+        },
+        "jiosaavn_enabled": {
+          "label": "Fonte: JioSaavn (320 kbps AAC diretto)",
+          "description": "Decifra nativamente encrypted_media_url (DES-ECB) verso CDN aac.saavncdn.com senza account."
+        },
+        "qqmusic_enabled": {
+          "label": "Fonte: QQ Music (musicu.fcg)",
+          "description": "Supporta FLAC F000, MP3 320 M800, AAC C400 e MP3 128 M500 (piu brani con UIN/musickey)."
+        },
+        "qqmusic_uin": {
+          "label": "QQ Music UIN (opzionale)",
+          "description": "Numero account QQ Music per sbloccare FLAC F000 e MP3 320 M800."
+        },
+        "qqmusic_key": {
+          "label": "QQ Music authst / qm_keyst (opzionale)",
+          "description": "Token sessione QQ Music passato nel body JSON di musicu.fcg."
+        },
+        "amazon_enabled": {
+          "label": "Fonte: Amazon Music (istanze proxy)",
+          "description": "Usa istanze proxy Amazon Music quando restituiscono stream diretti non cifrati."
+        },
+        "amazon_instances": {
+          "label": "Istanze Amazon Music (separate da virgola)",
+          "description": "URL base di istanze compatibili /api/v2/track/ o /api/track/."
+        },
+        "youtube_enabled": {
+          "label": "Fonte: YouTube Music (InnerTube + Piped)",
+          "description": "Fallback universale (client InnerTube ANDROID_VR / VISIONOS / IOS + eventuali istanze Piped)."
+        },
+        "piped_instances": {
+          "label": "Istanze Piped / Invidious (separate da virgola)",
+          "description": "Es. https://pipedapi.esempio.org (espone /streams/{videoId})."
+        },
+        "pool_enabled": {
+          "label": "Usa Cloud Pool remoto (opzionale)",
+          "description": "Interroga un server Cloud Pool personale per istanze e account condivisi se configurato."
+        },
+        "pool_url": {
+          "label": "URL Cloud Pool (opzionale)",
+          "description": "URL base HTTPS del tuo server Cloud Pool compatibile (/api/accounts e /api/discovery/*)."
+        },
+        "pool_read_key": {
+          "label": "Chiave Cloud Pool (v2 Bearer / AES-GCM)",
+          "description": "Chiave opzionale per autenticazione Bearer e decifratura AES-256-GCM degli account."
+        },
+        "songlink_key": {
+          "label": "API Key Songlink / Odesli (opzionale)",
+          "description": "Abilita risoluzione cross-catalogo aggiuntiva tramite api.song.link."
+        },
+        "btn_sync_pool": {
+          "label": "Sincronizza ora Cloud Pool e istanze"
+        },
+        "btn_clear_cache": {
+          "label": "Svuota cache e azzera cooldown fonti"
+        }
+      }
+    }
+  }
+}

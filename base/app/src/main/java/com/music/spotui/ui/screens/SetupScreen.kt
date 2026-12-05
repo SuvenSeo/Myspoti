@@ -282,9 +282,8 @@ private fun IntroStep(onNext: () -> Unit) {
 
 /**
  * What extensions are, shown once to everyone (new installs and updates) as the last step: optional,
- * written by the community, permission-checked, and where downloads come from (Mornye is the one
- * most people install). "See the extensions" ends the setup on their page (the Store, in the chosen
- * look); "Skip to Home" ends it on Home.
+ * written by the community, permission-checked, and where downloads come from. "See the extensions"
+ * ends the setup on their page (the Store, in the chosen look); "Skip to Home" ends it on Home.
  */
 @Composable
 private fun ExtensionsStep(onBrowse: () -> Unit, onLater: () -> Unit) {
@@ -296,7 +295,7 @@ private fun ExtensionsStep(onBrowse: () -> Unit, onLater: () -> Unit) {
         SetupTitle(stringResource(R.string.setup_ext_title), Modifier.riseIn(row++))
         SetupSubtitle(stringResource(R.string.setup_ext_subtitle), Modifier.riseIn(row++))
         Spacer(Modifier.height(8.dp))
-        InfoRow(Icons.Rounded.Download, stringResource(R.string.setup_ext_download_title), stringResource(R.string.setup_ext_download_mornye_detail), Modifier.riseIn(row++))
+        InfoRow(Icons.Rounded.Download, stringResource(R.string.setup_ext_download_title), stringResource(R.string.setup_ext_download_detail), Modifier.riseIn(row++))
         InfoRow(Icons.Rounded.Headphones, stringResource(R.string.setup_ext_audio_title), stringResource(R.string.setup_ext_audio_detail), Modifier.riseIn(row++))
         InfoRow(Icons.Rounded.Widgets, stringResource(R.string.setup_ext_more_title), stringResource(R.string.setup_ext_more_detail), Modifier.riseIn(row++))
         InfoRow(Icons.Rounded.VerifiedUser, stringResource(R.string.setup_ext_safe_title), stringResource(R.string.setup_ext_safe_detail), Modifier.riseIn(row++))

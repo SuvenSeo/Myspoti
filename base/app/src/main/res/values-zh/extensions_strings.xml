@@ -168,7 +168,6 @@
     <string name="extension_signin_body">打开 %1$s 并输入此验证码。Sonnet 不会看到你的密码。</string>
     <string name="extension_signin_open">打开 GitHub</string>
     <string name="extension_report">举报</string>
-    <string name="extension_detail_github">GitHub</string>
     <string name="extension_detail_ref">GitHub 上的版本</string>
 
     <!-- Updates from GitHub -->

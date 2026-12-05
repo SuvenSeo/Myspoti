@@ -38,9 +38,9 @@ android {
     // "-beta" as in UpdateChecker.isBeta, one predicate for the app id, the label and the log stripping.
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
     defaultConfig {
-        // The name is Sonnet; the id stays Myspoti's. An audio-source extension verifies the app it
-        // runs in through Android key attestation, whose chain carries the package name — Mornye's
-        // allowlist names app.myspoti, and a rename made every song "not available" (5.0.0–5.2.1).
+        // The name is Sonnet; the id stays Myspoti's. An audio-source extension can verify the app
+        // it runs in through Android key attestation, whose chain carries the package name, so the
+        // id does not move again: 5.0.0–5.2.1's rename had every song answer "not available".
         applicationId = if (automixLab) "app.myspoti.automixlab" else if (beta) "app.myspoti" else "app.myspoti.stable"
         manifestPlaceholders["appLabel"] = if (automixLab) "Sonnet Mix Lab" else if (beta) "Sonnet Beta" else "Sonnet v5"
         // The adb command line (com.music.spotui.cli): betas and debug builds only.

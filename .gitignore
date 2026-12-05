@@ -4,6 +4,8 @@ build/
 .kotlin/
 *.apk
 *.zip
+# the default source's package, installed from this repository (! keeps it tracked)
+!extensions/lossless-flac/lossless-flac.zip
 *.log
 dist/
 local.properties
