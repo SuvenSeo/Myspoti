@@ -2,6 +2,10 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 5.2.4
+
+- 🧹 **Mornye is out of the app.** Its one-tap install row in Settings → Playback, its row in Settings' search and its name in the setup step are gone, with every string behind them in all eleven languages. Sources are still added the way extensions always were — from Extensions, by address — and the Sources block now says so instead of naming a source that answers "not available" for every song. Nothing else changes: an installed Mornye keeps working (or not) exactly as it did, and uninstalling it is the same as any extension.
+
 ## 5.2.3
 
 - 🔑 **Signed with the app's own key again** — `myspoti-release.jks`, `CN=Myspoti`, SHA-256 `b934b20c…`, the certificate the installed app already has, so this one updates in place with nothing to export and nothing to uninstall. 5.2.2 shipped signed with the new Sonnet key by mistake: same package id, different certificate, and Android refused it at the installer — which is exactly right, and exactly why it never reached a phone.

@@ -160,10 +160,10 @@ fun SettingsScreen(navController: NavController) {
             // A source picked in the player for this session leads too ([com.music.spotui.extensions.SessionSource]).
             val session by com.music.spotui.extensions.Extensions.sessionSource.collectAsStateWithLifecycle()
             if (tab == 0) {
-            // What plays now, and the sources that can be added from here: at the top, where a
-            // source is looked for before anything else in Playback.
+            // What plays now, and where its order is changed: at the top, where a source is looked
+            // for before anything else in Playback.
             Section(R.string.sources_setup_title)
-            SourcesSetupBlock(SourceLook.Classic, onOpenOrder = { tab = TAB_SOURCES }, onOpenExtension = { navController.navigate(installedRoute(it)) })
+            SourcesSetupBlock(SourceLook.Classic, onOpenOrder = { tab = TAB_SOURCES })
             Section(R.string.settings_section_playback)
             // An extension above Spotify: its settings, and Spotify's quality (kept, still used for what Spotify plays) leaves.
             val ext = remember(registry, session) { com.music.spotui.extensions.Extensions.sectionPlacement(app.myspoti.extensions.SettingSection.PLAYBACK) }
