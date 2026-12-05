@@ -1,0 +1,24 @@
+# Changelog
+
+## 1.2.0
+
+- **Sources published.** `src/*.js` are the nine files `main.js` is made of; `python3 scripts/build.py`
+  writes it and `--check` fails when the two disagree. The published bundle is that output byte for
+  byte.
+- **No `"*"` in the network permission.** 26 named hosts; user-configured instances must live on one
+  of them.
+- **Tidal credentials are the user's.** The borrowed client id and secret are gone; the account path
+  stays off until a client id and secret are set, and every keyless source works without them.
+- **English interface**, the original Italian kept as a translation.
+- **`replaces: codeberg.kotazi_dev.lossless`** — installing offers to turn the dead Mornye
+  integration off.
+
+## 1.1.0
+
+- Matching fix for live songs and similar titles by the same artist (edition tags, keyword overlap,
+  live album check, no blind fallback).
+
+## 1.0.0
+
+- First release: Hi-Res/CD FLAC and 320k from NetEase, Tidal, Qobuz, Deezer, JioSaavn, QQ Music,
+  YouTube Music and Amazon Music, with Tidal OAuth2 PKCE and an optional Cloud Pool.

@@ -43,17 +43,18 @@ import kotlinx.coroutines.launch
 internal class KnownSource(val id: String, val name: Int, val detail: Int, val url: String)
 
 /**
- * The sources listed in Settings > Playback. One row per source, each with a verified address (a
- * repository holding a `manifest.json` with the source actions): a wrong one would offer the user
- * an install that refuses at the prompt. A source is added, never bundled: nothing of it ships in
- * the app.
+ * The sources listed in Settings > Playback. One row per source, each with a verified address: a
+ * repository holding a `manifest.json` with the source actions, or the package itself. A wrong one
+ * would offer the user an install that refuses at the prompt. A source is added, never bundled:
+ * nothing of it ships inside the APK (the package is a file in this repository, installed over the
+ * network like any other).
  */
 internal val KnownSources = listOf(
     KnownSource(
         id = "audio.lossless.flac",
         name = R.string.sources_flac_name,
         detail = R.string.sources_flac_detail,
-        url = "https://github.com/SuvenSeo/lossless-flac-myspoti",
+        url = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/main/extensions/lossless-flac/lossless-flac.zip",
     ),
 )
 
