@@ -2360,7 +2360,8 @@ fun PlayerConnectRow(
                 if (nerd) com.music.spotui.ui.components.StatsForNerdsSheet { nerd = false }
                 if (source.isNotBlank() && com.music.spotui.data.preferences.PlayerSourceLinePref.shown) Text(
                     text = source,
-                    color = com.music.spotui.ui.theme.AppMuted,
+                    // Lossless in the accent, everything else muted: the source at a glance.
+                    color = if (com.music.spotui.ui.components.playingSourceLossless()) com.music.spotui.ui.theme.AppAccent else com.music.spotui.ui.theme.AppMuted,
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

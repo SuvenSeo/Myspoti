@@ -1,0 +1,147 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Player</title>
+<script>
+// The desktop DRM player's page: one <audio> per item on Media Source Extensions, the browser's
+// own Widevine module through Encrypted Media Extensions. It asks the app (same origin, this
+// page's folder) for commands, the file's chunks, the service certificate and the licences, and
+// tells it what the audio element really does. It holds no address of the service and no token.
+const items = new Map();
+let current = null, volume = 1;
+
+const post = (type, extra = {}) => fetch('event', { method: 'POST', body: JSON.stringify({ type, ...extra }) }).catch(() => {});
+const ms = (a) => Math.round((a?.currentTime || 0) * 1000);
+
+// One MediaKeys per item: the browser lets a MediaKeys object serve one media element at a time,
+// and the next song's element is prepared while the current one plays.
+let access = null, cert = null;
+async function mediaKeys(mime, id) {
+  access ||= await navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{
+    initDataTypes: ['cenc'], audioCapabilities: [{ contentType: mime, robustness: 'SW_SECURE_CRYPTO' }],
+  }]);
+  const keys = await access.createMediaKeys();
+  cert ||= await (await fetch(`cert/${id}`)).arrayBuffer();
+  if (cert.byteLength) await keys.setServerCertificate(cert).catch(() => {});
+  return keys;
+}
+
+function append(sb, bytes) {
+  return new Promise((resolve, reject) => {
+    sb.addEventListener('updateend', resolve, { once: true });
+    sb.addEventListener('error', () => reject(new Error('append failed')), { once: true });
+    sb.appendBuffer(bytes);
+  });
+}
+
+async function chunk(item, name) {
+  const r = await fetch(`media/${item.id}/${name}`);
+  if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+  return r.arrayBuffer();
+}
+
+// Appends the segments from where the audio is to AHEAD_S ahead (one at a time, in order); a
+// preloaded item gets its first one only.
+const AHEAD_S = 30;
+async function pump(item) {
+  if (item.pumping || item.gone) return;
+  item.pumping = true;
+  try {
+    for (;;) {
+      if (item.gone) return;
+      const at = item.audio.currentTime;
+      const from = Math.max(0, item.segments.findIndex(s => s.start + s.duration > at));
+      let next = -1;
+      for (let i = from; i < item.segments.length; i++) {
+        if (item.done.has(i)) continue;
+        if (item.segments[i].start > at + AHEAD_S || (item.preload && i > from)) break;
+        next = i; break;
+      }
+      if (next < 0) {
+        if (item.done.size === item.segments.length && item.source.readyState === 'open') item.source.endOfStream();
+        return;
+      }
+      await append(item.buffer, await chunk(item, `seg/${next}`));
+      item.done.add(next);
+    }
+  } catch (e) {
+    if (item === current) post('error', { message: String(e.message || e), positionMs: ms(item.audio) });
+  } finally { item.pumping = false; }
+}
+
+async function prepare(c) {
+  const audio = new Audio();
+  const item = { id: c.id, audio, segments: c.segments, done: new Set(), preload: true, source: new MediaSource(), durationMs: c.durationMs };
+  items.set(c.id, item);
+  audio.addEventListener('encrypted', async (e) => {
+    if (item.session) return;
+    try {
+      const session = item.session = item.keys.createSession();
+      session.addEventListener('message', async (m) => {
+        const r = await fetch(`licence/${item.id}`, { method: 'POST', body: m.message });
+        if (!r.ok) throw new Error(`licence: HTTP ${r.status}`);
+        await session.update(await r.arrayBuffer());
+      });
+      await session.generateRequest(e.initDataType, e.initData);
+    } catch (err) { post('error', { message: 'licence: ' + String(err.message || err), positionMs: ms(audio) }); }
+  });
+  const on = (name, f) => audio.addEventListener(name, () => { if (item === current) f(); });
+  on('playing', () => post('playing', { positionMs: ms(audio) }));
+  on('pause', () => { if (!audio.ended) post('paused', { positionMs: ms(audio) }); });
+  on('waiting', () => post('buffering', { positionMs: ms(audio) }));
+  on('seeked', () => post('seeked', { positionMs: ms(audio) }));
+  on('ended', () => post('ended', { positionMs: ms(audio) }));
+  on('error', () => post('error', { message: 'audio: ' + (audio.error?.message || audio.error?.code), positionMs: ms(audio) }));
+  on('timeupdate', () => { const now = Date.now(); if (now - (item.told || 0) >= 400) { item.told = now; post('position', { positionMs: ms(audio) }); } pump(item); });
+  item.keys = await mediaKeys(c.mime, c.id);
+  await audio.setMediaKeys(item.keys);
+  audio.src = URL.createObjectURL(item.source);
+  await new Promise(r => item.source.addEventListener('sourceopen', r, { once: true }));
+  item.buffer = item.source.addSourceBuffer(c.mime);
+  item.source.duration = c.durationMs / 1000;
+  await append(item.buffer, await chunk(item, 'init'));
+  return item;
+}
+
+function drop(item) {
+  if (!item) return;
+  item.gone = true;
+  items.delete(item.id);
+  item.audio.pause();
+  item.session?.close().catch(() => {});
+  URL.revokeObjectURL(item.audio.src);
+  item.audio.removeAttribute('src'); item.audio.load();
+}
+
+async function run(c) {
+  switch (c.cmd) {
+    case 'preload': { if (!items.has(c.id)) { const item = await prepare(c); await pump(item); } break; }
+    case 'load': {
+      const item = items.get(c.id) || await prepare(c);
+      for (const other of [...items.values()]) if (other !== item) drop(other);
+      current = item; item.preload = false;
+      item.audio.volume = volume;
+      if (c.positionMs > 0) item.audio.currentTime = c.positionMs / 1000;
+      post('loaded', { durationMs: c.durationMs });
+      pump(item);
+      if (c.play) await item.audio.play();
+      break;
+    }
+    case 'pause': current?.audio.pause(); break;
+    case 'resume': await current?.audio.play(); break;
+    case 'seek': if (current) { current.audio.currentTime = c.positionMs / 1000; pump(current); } break;
+    case 'stop': for (const item of [...items.values()]) drop(item); current = null; break;
+    case 'volume': volume = c.level; if (current) current.audio.volume = volume; break;
+  }
+}
+
+(async function loop() {
+  for (;;) {
+    try {
+      const r = await fetch('poll');
+      if (r.status === 200) { const c = await r.json(); await run(c).catch(e => post('error', { message: `${c.cmd}: ${e.message || e}`, positionMs: ms(current?.audio) })); }
+      else if (r.status !== 204) await new Promise(r => setTimeout(r, 1000));
+    } catch (e) { await new Promise(r => setTimeout(r, 1000)); }
+  }
+})();
+post('ready');
+</script>

@@ -27,6 +27,11 @@ dependencyResolutionManagement {
 
 rootProject.name = "Myspoti"
 include(":app")
+include(":engine")
+include(":engine-desktop")
+include(":desktop")
+include(":catalog")
+include(":pass")
 include(":api")
 include(":automix")
 include(":extensions")
