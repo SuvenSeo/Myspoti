@@ -116,9 +116,13 @@ private fun Line(title: String, detail: String, color: Color) {
 }
 
 @Composable
-private fun Detail(label: Int, value: String, mono: Boolean = false) {
+private fun Detail(label: Int, value: String, mono: Boolean = false) = DetailText(stringResource(label), value, mono)
+
+/** The same row for a label that is not a string resource: the code host an extension came from. */
+@Composable
+private fun DetailText(label: String, value: String, mono: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp)) {
-        Text(stringResource(label), color = AppMuted, fontSize = 12.sp, modifier = Modifier.width(110.dp))
+        Text(label, color = AppMuted, fontSize = 12.sp, modifier = Modifier.width(110.dp))
         Text(value, color = AppText, fontSize = 12.sp, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default)
     }
 }
@@ -304,7 +308,7 @@ fun ExtensionScreen(navController: NavController, id: String) {
         Detail(R.string.extension_detail_id, e.id, mono = true)
         Detail(R.string.extension_detail_source, e.source)
         e.origin?.let { o ->
-            Detail(R.string.extension_detail_github, o.repo, mono = true)
+            DetailText(o.gitHub()?.host?.label ?: "GitHub", o.repo, mono = true)
             Detail(R.string.extension_detail_ref, o.label(), mono = true)
         }
         Detail(R.string.extension_detail_sha, e.sha256.take(16) + "…", mono = true)

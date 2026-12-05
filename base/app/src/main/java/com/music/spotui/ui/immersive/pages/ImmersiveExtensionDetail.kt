@@ -100,9 +100,13 @@ private fun ExtHeader(id: String, name: String, author: String, repo: String?, v
 
 /** A label and its value, the value in monospace for ids and hashes. */
 @Composable
-private fun DetailRow(label: Int, value: String, mono: Boolean = false) {
+private fun DetailRow(label: Int, value: String, mono: Boolean = false) = DetailRowText(stringResource(label), value, mono)
+
+/** The same row for a label that is not a string resource: the code host an extension came from. */
+@Composable
+private fun DetailRowText(label: String, value: String, mono: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text(stringResource(label), style = Immersive.Caption, modifier = Modifier.width(100.dp))
+        Text(label, style = Immersive.Caption, modifier = Modifier.width(100.dp))
         Text(
             value,
             style = Immersive.Caption.copy(color = Immersive.Text, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default),
@@ -316,7 +320,7 @@ fun ImmersiveExtensionScreen(navController: NavController, id: String) {
             row { DetailRow(R.string.extension_detail_id, e.id, mono = true) }
             row { DetailRow(R.string.extension_detail_source, e.source) }
             e.origin?.let { o ->
-                row { DetailRow(R.string.extension_detail_github, o.repo, mono = true) }
+                row { DetailRowText(o.gitHub()?.host?.label ?: "GitHub", o.repo, mono = true) }
                 row { DetailRow(R.string.extension_detail_ref, o.label(), mono = true) }
             }
             row { DetailRow(R.string.extension_detail_sha, e.sha256.take(16) + "…", mono = true) }

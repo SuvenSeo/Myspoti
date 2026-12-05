@@ -168,7 +168,6 @@
     <string name="extension_signin_body">Öffne %1$s und gib diesen Code ein. Sonnet sieht dein Passwort nie.</string>
     <string name="extension_signin_open">GitHub öffnen</string>
     <string name="extension_report">Melden</string>
-    <string name="extension_detail_github">GitHub</string>
     <string name="extension_detail_ref">Version auf GitHub</string>
 
     <!-- Updates from GitHub -->
