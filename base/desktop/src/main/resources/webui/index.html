@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fr" translate="no" class="notranslate">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="google" content="notranslate">
+<title>Myspoti</title>
+<link rel="icon" href="/myspoti.png">
+<link rel="preload" href="/fonts/inter.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="boot" class="boot"><img src="/myspoti.png" alt="" width="72" height="72"><p id="bootText"></p></div>
+
+<div id="app" class="app" hidden>
+  <nav id="side" class="side">
+    <div class="brand"><img src="/myspoti.png" alt=""><span>Myspoti</span></div>
+    <button class="nav" data-go="home"><i data-icon="home"></i><span data-t="home"></span></button>
+    <button class="nav" data-go="search"><i data-icon="search"></i><span data-t="search"></span></button>
+    <button class="nav" data-go="library"><i data-icon="library"></i><span data-t="library"></span></button>
+    <button class="nav" data-go="extensions"><i data-icon="extensions"></i><span data-t="extensions"></span></button>
+    <div class="side-div"></div>
+    <div class="lib-head">
+      <button class="lib-title" id="libTitle"><i data-icon="library"></i><span data-t="yourLibrary" class="ell"></span></button>
+      <span class="lib-tools">
+        <button class="ib xs" id="libSearchBtn" data-tip="searchLibrary"><i data-icon="search"></i></button>
+        <button class="ib xs" id="fold" data-tip="collapse"><i data-icon="sidebar"></i></button>
+      </span>
+    </div>
+    <div class="chips" id="chips"></div>
+    <label class="lib-search" id="libSearch" hidden><i data-icon="search"></i><input id="libQ" autocomplete="off" spellcheck="false"></label>
+    <button class="order" id="order"></button>
+    <div class="lib-list" id="libList"></div>
+  </nav>
+
+  <main class="main">
+    <div id="page" class="page"></div>
+    <header class="top" id="top">
+      <button id="back" class="disc" data-tip="back"><i data-icon="back"></i></button>
+      <button id="fwd" class="disc" data-tip="forward"><i data-icon="forward"></i></button>
+      <label class="searchbox"><i data-icon="search"></i><input id="q" type="search" autocomplete="off" spellcheck="false"><button class="clear" id="qClear" hidden><i data-icon="close"></i></button></label>
+    </header>
+    <div id="notice" class="notice" hidden></div>
+  </main>
+
+  <aside id="panel" class="panel" hidden>
+    <div class="panel-head">
+      <div class="seg"><button data-panel="queue" data-t="queue"></button><button data-panel="lyrics" data-t="lyrics"></button></div>
+      <button class="ib xs" id="panelClose" data-tip="close"><i data-icon="close"></i></button>
+    </div>
+    <div id="panelBody" class="panel-body"></div>
+  </aside>
+
+  <footer class="bar">
+    <div class="np">
+      <button class="cvbtn" id="npCover"><img class="cv" id="npImg" alt="" hidden><div class="cv" id="npPh"></div></button>
+      <div class="txt"><div class="t ell" id="npTitle"></div><div class="s ell" id="npArtists"></div></div>
+      <button id="like" class="ib" hidden><i data-icon="star"></i></button>
+    </div>
+    <div class="mid">
+      <div class="transport">
+        <button id="shuffle" class="ib sm" data-tip="shuffle"><i data-icon="shuffle"></i></button>
+        <button id="prev" class="ib white" data-tip="previous"><i data-icon="previous"></i></button>
+        <button id="toggle" class="toggle" data-tip="play"><i data-icon="play" id="toggleIcon"></i></button>
+        <button id="next" class="ib white" data-tip="next"><i data-icon="next"></i></button>
+        <button id="repeat" class="ib sm" data-tip="repeat"><i data-icon="repeat" id="repeatIcon"></i></button>
+      </div>
+      <div class="progress" id="progress"><span id="pos" class="time l"></span><div id="seek" class="slider"><div class="fill"></div><div class="knob"></div></div><span id="dur" class="time"></span></div>
+      <button class="elsewhere" id="elsewhere" data-devices hidden></button>
+    </div>
+    <div class="right">
+      <button id="lyricsBtn" class="ib" data-tip="lyrics"><i data-icon="lyrics"></i></button>
+      <button id="queueBtn" class="ib" data-tip="queue"><i data-icon="queue"></i></button>
+      <button id="devicesBtn" class="ib" data-tip="devices" data-devices><i data-icon="speaker"></i></button>
+      <button id="muteBtn" class="ib" data-tip="mute"><i data-icon="volume" id="volIcon"></i></button>
+      <div id="vol" class="slider vol"><div class="fill"></div><div class="knob"></div></div>
+    </div>
+  </footer>
+</div>
+
+<div id="overlay" class="overlay" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

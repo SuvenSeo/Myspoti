@@ -907,6 +907,7 @@ private fun RowScope.PlayerCredits(
     // a moment after the song starts), so its arrival fades in below the title and artist
     // instead of moving them.
     val sourceLabel = com.music.spotui.ui.components.playingSourceLabel()
+    val lossless = com.music.spotui.ui.components.playingSourceLossless()
     val sourceShown = com.music.spotui.data.preferences.PlayerSourceLinePref.shown
     val hasSource = sourceLabel.isNotBlank() && !state.adPlaying
     val sourceAlpha by animateFloatAsState(if (hasSource) 1f else 0f, tween(250), label = "sourceLine")
@@ -979,7 +980,8 @@ private fun RowScope.PlayerCredits(
         if (!state.adPlaying && sourceShown) Text(
             text = sourceLabel.ifEmpty { " " },
             style = Immersive.Caption.copy(lineHeight = 14.sp),
-            color = tint.copy(alpha = 0.6f),
+            // Lossless says so in the accent, lossy and Spotify stay quiet: one glance, no reading.
+            color = if (lossless) com.music.spotui.ui.immersive.Immersive.Accent else tint.copy(alpha = 0.6f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
@@ -1545,6 +1547,7 @@ private fun RowScope.OriginalPlayerCredits(
     // a moment after the song starts), so its arrival fades in below the title and artist
     // instead of moving them.
     val sourceLabel = com.music.spotui.ui.components.playingSourceLabel()
+    val lossless = com.music.spotui.ui.components.playingSourceLossless()
     val sourceShown = com.music.spotui.data.preferences.PlayerSourceLinePref.shown
     val hasSource = sourceLabel.isNotBlank() && !state.adPlaying
     val sourceAlpha by animateFloatAsState(if (hasSource) 1f else 0f, tween(250), label = "sourceLine")

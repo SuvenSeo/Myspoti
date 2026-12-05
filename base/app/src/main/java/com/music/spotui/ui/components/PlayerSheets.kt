@@ -173,7 +173,27 @@ private fun spotifyQualityLabel(uri: String): String {
             if (bitrate > 0) { value = "${codecName(mime)} · ${bitrate / 1000} kbit/s"; return@produceState }
         }
     }
-    return if (label.isBlank()) "" else stringResource(R.string.player_source_spotify, label)
+    // While the page has not said what it streams (the first seconds, an ad, a slow start) the
+    // line still says where the sound comes from: never a blank where every other source has one.
+    return if (label.isBlank()) stringResource(R.string.player_source_spotify_plain)
+    else stringResource(R.string.player_source_spotify, label)
+}
+
+/**
+ * Whether the sound playing on this phone is lossless (FLAC, Hi-Res, or an extension that announced
+ * one), so the source line can say it at a glance rather than in a whisper: Spotify and the lossy
+ * fallbacks stay neutral. Read from what is actually playing, not from a setting.
+ */
+@Composable
+fun playingSourceLossless(): Boolean {
+    val uri = SongPlayer.nowPlaying.value.uri
+    if (SongPlayer.routing || !com.music.spotui.di.LocalPlayer.active.value) return false
+    val t = com.music.spotui.di.LocalPlayer.current() ?: return false
+    val mime = com.music.spotui.di.LocalPlayer.audioFormat()?.sampleMimeType.orEmpty()
+    if (mime.contains("flac", ignoreCase = true)) return true
+    val id = t.uri.takeIf { it.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME }?.lastPathSegment ?: return false
+    val announced = com.music.spotui.extensions.ExtensionAudio.qualityOf(id).orEmpty()
+    return announced.contains("FLAC", ignoreCase = true) || announced.contains("24-bit", ignoreCase = true) || announced.contains("Hi-Res", ignoreCase = true)
 }
 
 /** The name of the extension streaming the song playing, for the mini player; null otherwise (see [playingSourceLabel]). */

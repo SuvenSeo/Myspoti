@@ -283,3 +283,13 @@ data class JamSession(
 )
 
 data class HistoryEntry(val uri: Uri, val kind: MediaKind, val name: String, val images: List<Image>, val playedAtMs: Long?)
+
+/**
+ * One chapter of a podcast episode, as its publisher marked it: where it starts in the episode
+ * and, when given, where it ends. [title] is empty when Spotify gave none (the caller numbers it).
+ */
+data class EpisodeChapter(
+    val title: String,
+    val startMs: Long,
+    val endMs: Long? = null,
+)

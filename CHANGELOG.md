@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 6.0.2
+
+- 🏷️ **The player always says where the sound comes from.** The source line under the title used to vanish for Spotify while the page had not yet reported its stream — the first seconds of a song, an ad, a slow start — so the one place that answers "is this Spotify or the extension?" went blank right when you looked. It says **Spotify** from the first frame now, and adds the codec and bitrate as soon as the page answers ("Spotify · AAC · 160 kbit/s").
+- 🟢 **Lossless shows at a glance.** When what plays is FLAC — an extension's Hi-Res or CD stream, an extension that announced one, a FLAC download — the line is drawn in the app's accent in both looks instead of the muted grey; lossy sources and Spotify stay quiet. Read from the audio actually playing (the player's own format, else the source's announced quality), not from a setting, so it cannot claim lossless for a song that is not.
+- 🌐 The line still opens the quality sheet on a tap and Stats for nerds on a long press, and follows "Show the source in the player" in Settings → Display.
+
 ## 6.0.1
 
 - ⚡ **A sleeve is found in one wave of requests, not five in a row.** The artwork lookup asked Apple, then Spotify for the ISRC, then Deezer by ISRC, then Deezer by name, then the Cover Art Archive — each one waiting for the one before it, so on a slow connection the player's sleeve could sit there for ten seconds behind five round trips. The catalogues are asked together now and read in preference order (an answer that already arrived costs nothing to await), the ISRC has 2.5 s before the lookups that need it carry on without it, a whole lookup gives up after 6 s and leaves the cover the app already drew, and at most three lookups run at once so a screenful of sleeves cannot starve the screen's own requests. Same cover chosen, same size rule: Apple's master only when it is really 1000 px or more, else Deezer's, else the archive's.

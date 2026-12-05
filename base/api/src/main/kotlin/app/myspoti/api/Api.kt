@@ -1,7 +1,10 @@
 package app.myspoti.api
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 
 /** Entry point the UI talks to. One instance per signed-in account. */
 interface MyspotiApi {
@@ -92,6 +95,12 @@ interface Catalog {
     suspend fun track(uri: Uri): Track
     suspend fun album(uri: Uri): Album
     suspend fun albumTracks(uri: Uri, offset: Int = 0, limit: Int = 50): Page<Track>
+
+    /** The album header and its first page of tracks, asked together. */
+    suspend fun albumWithTracks(uri: Uri, limit: Int = 50): Pair<Album, Page<Track>> = coroutineScope {
+        val first = async { albumTracks(uri, limit = limit) }
+        album(uri) to first.await()
+    }
     suspend fun artist(uri: Uri): Artist
     suspend fun artistTopTracks(uri: Uri): List<Track>
     suspend fun artistPage(uri: Uri): ArtistPage
@@ -251,11 +260,16 @@ interface Podcasts {
     /** Episodes the user saved ("Your Episodes"). */
     suspend fun savedEpisodes(offset: Int = 0, limit: Int = 50): Page<Episode>
     suspend fun setEpisodeSaved(uri: Uri, saved: Boolean)
+    /** The chapters of a podcast episode, in order, as the Web Player marks them on its seek bar; empty when it has none. */
+    suspend fun episodeChapters(uri: Uri): List<EpisodeChapter> = emptyList()
 }
 
 interface Users {
     suspend fun me(): Account
     suspend fun profile(userUri: Uri): UserProfile
+
+    /** Emits the visible profile before any additional pages of playlists finish loading. */
+    fun profileUpdates(userUri: Uri): Flow<UserProfile> = flow { emit(profile(userUri)) }
     /** People following this user. */
     suspend fun followers(userUri: Uri): List<UserRef>
     /** People this user follows. */

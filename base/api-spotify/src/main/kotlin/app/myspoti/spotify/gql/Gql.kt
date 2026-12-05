@@ -120,6 +120,28 @@ class SpotifyHttp(
     /** Drops the cached web token (it belongs to one account); the client token is kept. */
     suspend fun forgetWebToken() = lock.withLock { web = null }
 
+    /**
+     * The credentials [send] uses, for a client on another HTTP stack: the native playback engine
+     * on the desktop makes its own requests with the same token, client id and device id.
+     */
+    class Credentials(
+        val accessToken: String,
+        val accessExpiresAtMs: Long,
+        val clientId: String,
+        /** The page's `clientVersion` (`spotify-app-version`). */
+        val appVersion: String,
+        val clientToken: String,
+        /** The `js_sdk_data.device_id` the client token was minted with. */
+        val clientDeviceId: String,
+    )
+
+    /** The web token and the client token, refreshed exactly as [send] does; [forceRefresh] after a 401 elsewhere. */
+    suspend fun credentials(forceRefresh: Boolean = false): Credentials {
+        if (forceRefresh) forgetWebToken()
+        val (w, c) = tokens()
+        return Credentials(w.access, w.expiresAtMs, w.clientId, w.appVersion, c.value, deviceId)
+    }
+
     /** True when the page's token belongs to a signed-in user (the cached one is reused). */
     /**
      * Asks the page, never the cached token: a token cached before a logout (valid up to an hour)
