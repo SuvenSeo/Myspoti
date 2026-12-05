@@ -163,7 +163,7 @@ fun SettingsScreen(navController: NavController) {
             // What plays now, and where its order is changed: at the top, where a source is looked
             // for before anything else in Playback.
             Section(R.string.sources_setup_title)
-            SourcesSetupBlock(SourceLook.Classic, onOpenOrder = { tab = TAB_SOURCES })
+            SourcesSetupBlock(SourceLook.Classic, onOpenOrder = { tab = TAB_SOURCES }, onOpenExtension = { navController.navigate(installedRoute(it)) })
             Section(R.string.settings_section_playback)
             // An extension above Spotify: its settings, and Spotify's quality (kept, still used for what Spotify plays) leaves.
             val ext = remember(registry, session) { com.music.spotui.extensions.Extensions.sectionPlacement(app.myspoti.extensions.SettingSection.PLAYBACK) }

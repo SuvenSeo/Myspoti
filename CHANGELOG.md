@@ -2,10 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
-## 5.2.4
+## 6.0.0
 
+- 🎧 **A lossless source ships with the app.** Settings → Playback → Sources now offers **Lossless FLAC** — one tap installs it from its own repository, through the same prompt, permissions and checks as any extension, and it is put first in the source order so the next song plays from it. It is not bundled: nothing of it is in the APK. What it gives you is FLAC — 24-bit/192 kHz, 24-bit/96 kHz or 16-bit/44.1 kHz CD — from NetEase, Monochrome, Tidal, Qobuz, Deezer, JioSaavn, QQ Music and YouTube Music, with no account needed for the keyless ones and 320 kbps AAC where a catalogue has no lossless. Every stream is checked before it is called lossless: a direct URL is probed for `fLaC` in its first bytes, a DASH manifest for a FLAC representation, and a Tidal preview is refused. Spotify keeps counting the play through the app's own muted mirror.
+- 🔒 **That source asks for named hosts, not the internet.** Its manifest lists the 26 hosts it contacts instead of `*`, it no longer carries a borrowed Tidal client id and secret (Tidal sign-in wants your own, and everything else works without), its nine source files are published and its `main.js` is byte-for-byte their build, and installing it offers to turn the dead Mornye integration off.
 - 🏷️ **An extension's source names the host it really came from.** Installing from the store built the "Installed from" line as `https://github.com/<owner>/<name>` for every host, so a GitLab or Codeberg extension showed an address that 404s — the row above it was labelled GitHub too. Both come from the origin now: the repository's own page, and its host's name.
-- 🧹 **Mornye is out of the app.** Its one-tap install row in Settings → Playback, its row in Settings' search and its name in the setup step are gone, with every string behind them in all eleven languages. Sources are still added the way extensions always were — from Extensions, by address — and the Sources block now says so instead of naming a source that answers "not available" for every song. Nothing else changes: an installed Mornye keeps working (or not) exactly as it did, and uninstalling it is the same as any extension.
+- 🧹 **Mornye is out of the app.** Its one-tap install row in Settings → Playback, its row in Settings' search and its name in the setup step are gone, with every string behind them in all eleven languages — the Sources block and the "no download source" line say Extensions instead. Nothing else about it changes: an already-installed Mornye stays an ordinary extension, uninstalled the same way as any other.
 
 ## 5.2.3
 

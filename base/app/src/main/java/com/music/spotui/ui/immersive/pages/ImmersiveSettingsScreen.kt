@@ -364,7 +364,8 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
         // before anything else in Playback.
         immersiveGroup("sources-setup", headerRes = R.string.sources_setup_title) {
             row {
-                SourcesSetupBlock(ImmersiveSourceLook, onOpenOrder = { open(SettingsPage.Sources) })
+                SourcesSetupBlock(ImmersiveSourceLook, onOpenOrder = { open(SettingsPage.Sources) },
+                    onOpenExtension = { navController.navigate(com.music.spotui.ui.screens.installedRoute(it)) })
             }
         }
         if (ext != null && extHeader != null) extensionSectionGroup(ext, extHeader)

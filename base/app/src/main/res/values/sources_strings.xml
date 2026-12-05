@@ -37,4 +37,6 @@
     <string name="sources_action_open">Open</string>
     <string name="sources_action_review">Review</string>
     <string name="sources_action_turn_on">Turn on</string>
+    <string name="sources_flac_name">Lossless FLAC</string>
+    <string name="sources_flac_detail">Hi-Res and CD FLAC for your songs: NetEase, Tidal, Qobuz, Deezer, JioSaavn, QQ Music and YouTube Music, with no account needed. Community-written, GPL-3.0.</string>
 </resources>
