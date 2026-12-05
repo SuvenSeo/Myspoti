@@ -4,6 +4,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## 5.2.4
 
+- 🏷️ **An extension's source names the host it really came from.** Installing from the store built the "Installed from" line as `https://github.com/<owner>/<name>` for every host, so a GitLab or Codeberg extension showed an address that 404s — the row above it was labelled GitHub too. Both come from the origin now: the repository's own page, and its host's name.
 - 🧹 **Mornye is out of the app.** Its one-tap install row in Settings → Playback, its row in Settings' search and its name in the setup step are gone, with every string behind them in all eleven languages. Sources are still added the way extensions always were — from Extensions, by address — and the Sources block now says so instead of naming a source that answers "not available" for every song. Nothing else changes: an installed Mornye keeps working (or not) exactly as it did, and uninstalling it is the same as any extension.
 
 ## 5.2.3
