@@ -327,7 +327,7 @@ internal fun ArtistCompactSongRow(
                 title = song.title,
                 explicit = song.explicit,
                 style = Immersive.Body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
-                color = if (current) Immersive.Accent else Immersive.Text,
+                color = if (current) Immersive.AccentInk else Immersive.Text,
             )
             Text(text = subtitle, style = Immersive.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

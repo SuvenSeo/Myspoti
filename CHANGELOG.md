@@ -2,6 +2,28 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 8.1.0
+
+- 🔤 **The real Inter, weighted like SF Pro.** The Inter bundled in the APK was a 424-glyph subset
+  with only `calt`/`locl` — the tabular figures the player's clocks ask for did not exist in it, so
+  the clock reflowed on every digit change. It is the full Latin variable cut now (474 glyphs,
+  165 KB), keeping `tnum`, `pnum`, `case`, `zero` and the character variants, and its weights are
+  remapped onto SF Pro's measured strokes (Inter 390 draws the same stem as SF Regular, 570 as
+  Semibold, 685 as Bold) with the optical-size cuts and Apple's tracking table unchanged. Inter is
+  the closest open face to SF Pro there is — 0.887 glyph overlap, against 0.81 for Roboto — and
+  SF Pro itself cannot be shipped: Apple's licence forbids embedding it in any non-Apple product.
+- ☀️ **Light mode's contrast, measured and fixed.** Every screen was rendered in light and each text
+  node's ink sampled against the pixels behind it. Fifteen defects were under 4.5:1 and are fixed:
+  the hero card's title over its scrim (1.05:1), the profile initial on the accent (2.95), the accent
+  used as text on a row or a label (2.92–3.15), white labels on the accent (3.15), the download
+  badges' glyphs on white (~1.0), the toggle chips' glyphs and plate, the karaoke's unsung lines and
+  second singer, and the Apple play pill on a white wash (1.0). The accent gets an `AccentInk` that
+  is deepened in light until it clears 4.5:1 on every plate, and a `OnAccentLabel` that is black in
+  light and white in dark; dark resolves to the values it had, and the six dark screenshots are
+  byte-identical to before.
+- 🎚️ **A seek bar you can see and catch.** 8/12 dp instead of 6/10, the played track at full white
+  rather than 92 % of it, the rest of the track at 30 %, corners a half-circle of the bar's height.
+
 ## 8.0.0
 
 - ☀️ **A light appearance, dark still the default.** Settings → Display → Appearance: Dark (as it

@@ -33,7 +33,7 @@ fun ImmersiveHiddenSongsScreen(navController: NavController) {
                         trailing = {
                             Text(
                                 stringResource(R.string.show_song_again),
-                                style = Immersive.Body.copy(color = Immersive.Accent),
+                                style = Immersive.Body.copy(color = Immersive.AccentInk),
                                 modifier = Modifier.immersiveClickable(onClick = { HiddenSongs.show(context, s.id) }).padding(8.dp),
                             )
                         },

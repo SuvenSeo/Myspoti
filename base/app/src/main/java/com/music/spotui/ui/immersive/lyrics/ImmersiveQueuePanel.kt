@@ -691,7 +691,7 @@ private fun QueueRow(
             Text(
                 text = title,
                 style = Immersive.Body,
-                color = if (isCurrent) Immersive.Accent else Immersive.Text,
+                color = if (isCurrent) Immersive.AccentInk else Immersive.Text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

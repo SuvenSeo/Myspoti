@@ -118,7 +118,7 @@ private fun <T> QualityGroup(
     if (com.music.spotui.ui.navigation.isImmersive()) {
         Column(modifier.fillMaxWidth().padding(horizontal = 20.dp).selectableGroup()) {
             Text(title, style = Immersive.Headline, modifier = Modifier.padding(top = 4.dp))
-            Text(detail, style = Immersive.Caption.copy(color = Color.White.copy(alpha = 0.72f)), modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+            Text(detail, style = Immersive.Caption.copy(color = Immersive.TextSecondary), modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
             Column(Modifier.fillMaxWidth().clip(Immersive.Card).background(Immersive.Raised.copy(alpha = 0.92f))) {
                 options.forEachIndexed { i, o ->
                     ImmersiveChoiceRow(stringResource(o.label), selected = o.value == selected, detail = stringResource(o.detail), onClick = { onSelect(o.value) })

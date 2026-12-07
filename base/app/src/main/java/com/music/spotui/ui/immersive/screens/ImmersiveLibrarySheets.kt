@@ -71,7 +71,7 @@ internal fun ImmersiveLibrarySortSheet(onDismiss: () -> Unit) {
                 ) {
                     Text(
                         text = stringResource(libraryOrderLabel(sort)),
-                        style = Immersive.Body.copy(color = if (selected) Immersive.Accent else Immersive.Text),
+                        style = Immersive.Body.copy(color = if (selected) Immersive.AccentInk else Immersive.Text),
                         modifier = Modifier.weight(1f),
                     )
                     if (selected) {
@@ -128,7 +128,7 @@ internal fun ImmersiveAccountSheet(
                         Text(account.email, style = Immersive.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (account.plan.isNotBlank()) {
-                        Text(account.plan, style = Immersive.Caption.copy(color = Immersive.Accent))
+                        Text(account.plan, style = Immersive.Caption.copy(color = Immersive.AccentInk))
                     }
                 }
             }

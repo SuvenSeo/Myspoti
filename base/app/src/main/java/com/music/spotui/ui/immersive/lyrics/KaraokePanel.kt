@@ -90,7 +90,7 @@ fun KaraokePanel(
     val playing = Graph.currentSongState.playingState.value
     val head = rememberLyricsPlayhead(trackKey + saved, playing)
     val active by remember(lines) { derivedStateOf { karaokeIndexAt(lines, head.clock.longValue) } }
-    val highlight = shown.colors?.highlight?.let { Color(it) } ?: Immersive.Accent
+    val highlight = shown.colors?.highlight?.let { Color(it) } ?: Immersive.AccentInk
 
     Box(modifier.fillMaxSize().padding(contentPadding)) {
         if (lines.isEmpty()) {
@@ -103,7 +103,7 @@ fun KaraokePanel(
                 Text(
                     stringResource(R.string.karaoke_edit_timing),
                     style = Immersive.Body,
-                    color = Immersive.Accent,
+                    color = Immersive.AccentInk,
                     modifier = Modifier.clickable { editing = true },
                 )
             }
@@ -134,7 +134,7 @@ fun KaraokePanel(
                 Text(
                     text = stringResource(R.string.karaoke_edit_timing),
                     style = Immersive.Caption,
-                    color = Immersive.Accent,
+                    color = Immersive.AccentInk,
                     modifier = Modifier
                         .immersiveGlassSurface(RoundedCornerShape(20.dp), interactionSource = editSource)
                         .clickable(interactionSource = editSource, indication = null, role = Role.Button) { editing = true }
@@ -285,7 +285,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawKaraokeFrame(
     // How far through this line the singing is, so a long instrumental hold has something to show.
     val barTop = top + layout.size.height + 14f
     drawRoundRect(
-        color = Color.White.copy(alpha = 0.12f),
+        color = Immersive.OnArtwork.copy(alpha = if (Immersive.light) 0.45f else 0.12f),
         topLeft = Offset(left, barTop),
         size = Size(blockWidth, 3f),
         cornerRadius = CornerRadius(2f, 2f),
@@ -312,8 +312,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawKaraokeFrame(
     }
 }
 
-/** What has not been sung yet: bright enough to read ahead, quiet enough for the lit part to lead. */
-private val UNSUNG = Color.White.copy(alpha = 0.30f)
+/**
+ * What has not been sung yet: bright enough to read ahead, quiet enough for the lit part to lead.
+ * White at 30 % in dark; in light the ink is near-black, and 30 % of it on a pale wash is 2.2:1,
+ * under the 3:1 large text needs — so it is held back less there.
+ */
+private val UNSUNG: Color get() = Immersive.OnArtwork.copy(alpha = if (Immersive.light) 0.45f else 0.30f)
 
 /** The second singer of a duet, cool against the accent the first one takes. */
-private val SECOND_SINGER = Color(0xFF6EC7FF)
+private val SECOND_SINGER: Color get() = if (Immersive.light) Color(0xFF1F5FD8) else Color(0xFF6EC7FF)

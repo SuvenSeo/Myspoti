@@ -158,7 +158,7 @@ private fun ImmersiveFriendRow(f: FriendActivity, now: Long, navController: NavC
                 if (f.isNowPlaying(now)) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(Immersive.Accent))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.friends_now), style = Immersive.Caption.copy(color = Immersive.Accent), maxLines = 1)
+                    Text(stringResource(R.string.friends_now), style = Immersive.Caption.copy(color = Immersive.AccentInk), maxLines = 1)
                 } else if (f.timestampMs > 0) {
                     Text(
                         android.text.format.DateUtils.getRelativeTimeSpanString(f.timestampMs, now,
@@ -324,7 +324,7 @@ fun ImmersiveEpisodeScreen(navController: NavController, episodeId: String, fall
                 val showId = episode?.showId.orEmpty()
                 if (showId.isNotBlank()) {
                     Text(
-                        episode?.singer.orEmpty(), style = Immersive.BodyStrong.copy(color = Immersive.Accent), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        episode?.singer.orEmpty(), style = Immersive.BodyStrong.copy(color = Immersive.AccentInk), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 18.dp)
                             .immersiveClickable(onClick = { navController.navigate(showRoute(showId, episode?.singer.orEmpty())) }),
                     )
@@ -362,7 +362,7 @@ fun ImmersiveEpisodeScreen(navController: NavController, episodeId: String, fall
             if (ep.playedPositionMs > 0 && !finished) item(key = "remaining") {
                 Text(
                     stringResource(R.string.episode_remaining, episodeClock(ep.durationMs - ep.playedPositionMs)),
-                    style = Immersive.Caption.copy(color = Immersive.Accent),
+                    style = Immersive.Caption.copy(color = Immersive.AccentInk),
                     modifier = Modifier.padding(horizontal = Immersive.Gutter, vertical = 4.dp),
                 )
             }
@@ -371,12 +371,12 @@ fun ImmersiveEpisodeScreen(navController: NavController, episodeId: String, fall
                     Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).padding(Immersive.Gutter),
                 ) {
                     Text(
-                        com.music.spotui.ui.components.rememberLinkedText(ep.description, Immersive.Accent), style = Immersive.Body.copy(color = Immersive.Text.copy(alpha = 0.8f)),
+                        com.music.spotui.ui.components.rememberLinkedText(ep.description, Immersive.AccentInk), style = Immersive.Body.copy(color = Immersive.Text.copy(alpha = 0.8f)),
                         maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         stringResource(if (expanded) R.string.episode_show_less else R.string.episode_show_more),
-                        style = Immersive.Subhead.copy(color = Immersive.Accent),
+                        style = Immersive.Subhead.copy(color = Immersive.AccentInk),
                         modifier = Modifier.padding(top = 8.dp).immersiveClickable(onClick = { expanded = !expanded }),
                     )
                 }

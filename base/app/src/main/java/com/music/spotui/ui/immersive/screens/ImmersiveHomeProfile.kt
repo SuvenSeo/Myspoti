@@ -97,7 +97,7 @@ internal fun AvatarDisc(
                 border = false,
             )
         } else {
-            Text(text = initial, style = Immersive.BodyStrong.copy(color = Immersive.Page, fontWeight = FontWeight.Bold))
+            Text(text = initial, style = Immersive.BodyStrong.copy(color = Immersive.OnAccent, fontWeight = FontWeight.Bold))
         }
     }
 }

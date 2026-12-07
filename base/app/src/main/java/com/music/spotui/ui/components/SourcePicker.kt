@@ -115,7 +115,7 @@ private fun detailOf(c: SourceChoices, id: String): String? = when (id) {
 private fun ImmersiveSourcePicker(c: SourceChoices, pick: (String) -> Unit, reset: () -> Unit, modifier: Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = 20.dp).selectableGroup()) {
         Text(stringResource(R.string.source_pick_title), style = Immersive.Headline, modifier = Modifier.padding(top = 4.dp))
-        Text(stringResource(R.string.source_pick_detail), style = Immersive.Caption.copy(color = Color.White.copy(alpha = 0.72f)),
+        Text(stringResource(R.string.source_pick_detail), style = Immersive.Caption.copy(color = Immersive.TextSecondary),
             modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
         Column(Modifier.fillMaxWidth().clip(Immersive.Card).background(Immersive.Raised.copy(alpha = 0.92f))) {
             c.ids.forEachIndexed { i, id ->

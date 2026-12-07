@@ -96,7 +96,7 @@ fun ImmersiveSongRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val titleColor by animateColorAsState(
-        targetValue = if (current) Immersive.Accent else Immersive.Text,
+        targetValue = if (current) Immersive.AccentInk else Immersive.Text,
         label = "immersive song row title",
     )
     val subtitle = if (showAlbum && song.album.isNotBlank() && song.singer.isNotBlank()) {
@@ -182,7 +182,7 @@ fun ImmersiveListRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val titleColor by animateColorAsState(
-        targetValue = if (playing) Immersive.Accent else Immersive.Text,
+        targetValue = if (playing) Immersive.AccentInk else Immersive.Text,
         label = "immersive list row title",
     )
     RowScaffold(

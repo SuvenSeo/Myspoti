@@ -170,7 +170,7 @@ fun ImmersiveShowScreen(navController: NavController, showId: String, showName: 
                                         else -> R.string.show_sort_newest
                                     },
                                 ),
-                                style = Immersive.Subhead.copy(color = Immersive.Accent, fontWeight = FontWeight.Medium),
+                                style = Immersive.Subhead.copy(color = Immersive.AccentInk, fontWeight = FontWeight.Medium),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -178,7 +178,7 @@ fun ImmersiveShowScreen(navController: NavController, showId: String, showName: 
                         Text(
                             text = stringResource(episodeFilterLabel(filter)),
                             style = Immersive.Subhead.copy(
-                                color = if (filter == EpisodeFilter.ALL) Immersive.TextSecondary else Immersive.Accent,
+                                color = if (filter == EpisodeFilter.ALL) Immersive.TextSecondary else Immersive.AccentInk,
                                 fontWeight = FontWeight.Medium,
                             ),
                             maxLines = 1,
@@ -261,7 +261,7 @@ private fun ShowHeader(
             if (byline.isNotBlank()) {
                 Text(
                     text = byline,
-                    style = Immersive.Subhead.copy(color = Immersive.Accent),
+                    style = Immersive.Subhead.copy(color = Immersive.AccentInk),
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

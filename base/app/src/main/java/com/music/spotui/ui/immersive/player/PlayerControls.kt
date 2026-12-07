@@ -235,9 +235,12 @@ internal fun PlayerSeekBar(
             onValueChange = onDrag,
             onValueChangeFinished = onRelease,
             loading = loading,
-            // A touch thicker than it was (4/7): a bar you can catch with a thumb without aiming.
-            idleHeight = 6.dp,
-            activeHeight = 10.dp,
+            // Thicker than it was (4/7), and solid white: a bar you can catch with a thumb
+            // without aiming, and one that reads as the track rather than a tint of it.
+            idleHeight = 8.dp,
+            activeHeight = 12.dp,
+            activeColor = Color.White,
+            inactiveColor = Color.White.copy(alpha = 0.30f),
             mixZone = mixZone,
             mixColor = mixColor,
             modifier = Modifier

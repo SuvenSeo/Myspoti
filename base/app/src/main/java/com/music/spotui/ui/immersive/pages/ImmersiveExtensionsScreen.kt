@@ -284,7 +284,7 @@ private fun EmptyState() {
     Column(Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.extensions_empty_title), style = Immersive.BodyStrong)
         Text(stringResource(R.string.extensions_empty_body), style = Immersive.Subhead, modifier = Modifier.padding(top = 4.dp))
-        com.music.spotui.ui.screens.GuideLink(Modifier.padding(top = 10.dp)) { Text(it, style = Immersive.BodyStrong, color = Immersive.Accent) }
+        com.music.spotui.ui.screens.GuideLink(Modifier.padding(top = 10.dp)) { Text(it, style = Immersive.BodyStrong, color = Immersive.AccentInk) }
     }
 }
 
@@ -299,7 +299,7 @@ private fun RepoHeader(repo: ExtensionStore.Repo, onRefresh: () -> Unit, onRemov
                     Text(repo.catalog?.name ?: runCatching { java.net.URI(repo.url).host }.getOrNull() ?: repo.url, style = Immersive.BodyStrong,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(8.dp))
-                    if (official) ExtPill(stringResource(R.string.extensions_official_badge), androidx.compose.ui.graphics.Color.White, Immersive.Accent)
+                    if (official) ExtPill(stringResource(R.string.extensions_official_badge), Immersive.OnAccentLabel, Immersive.Accent)
                     else ExtPill(stringResource(R.string.extensions_repo_yours), Warning, Warning.copy(alpha = 0.15f))
                 }
                 Text(repo.url, style = Immersive.Caption.copy(fontFamily = FontFamily.Monospace, fontSize = 10.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -387,11 +387,11 @@ private fun LazyListScope.areaSection(
                             modifier = Modifier.padding(top = 2.dp)
                                 .then(if (!active && e.enabled) Modifier.immersiveClickable(onClick = { Extensions.setActive(a, e.id) }, pressedScale = 0.98f) else Modifier),
                         ) {
-                            Icon(actionIcon(a), null, tint = if (active) Immersive.Accent else Immersive.TextSecondary, modifier = Modifier.size(14.dp))
+                            Icon(actionIcon(a), null, tint = if (active) Immersive.AccentInk else Immersive.TextSecondary, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 if (active) stringResource(R.string.area_active) else stringResource(R.string.area_idle) + " · " + stringResource(R.string.area_make_active, stringResource(actionLabel(a)).lowercase()),
-                                style = Immersive.Caption.copy(color = if (active) Immersive.Accent else Immersive.TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = Immersive.Caption.copy(color = if (active) Immersive.AccentInk else Immersive.TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -486,7 +486,7 @@ private fun InstalledRow(
         },
         dismissButton = {
             TextButton(onClick = { askUninstall = false }) {
-                Text(stringResource(R.string.extensions_cancel), style = Immersive.BodyStrong.copy(color = Immersive.Accent))
+                Text(stringResource(R.string.extensions_cancel), style = Immersive.BodyStrong.copy(color = Immersive.AccentInk))
             }
         },
     )

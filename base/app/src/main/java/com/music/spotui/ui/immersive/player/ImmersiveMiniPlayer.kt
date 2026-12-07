@@ -132,7 +132,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(ART_CORNER)).background(Color.Black.copy(alpha = 0.18f))) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(ART_CORNER)).background(Immersive.Scrim.copy(alpha = 0.18f))) {
                 GlideImage(
                     model = cover.takeIf { it.isNotBlank() },
                     contentDescription = null,
