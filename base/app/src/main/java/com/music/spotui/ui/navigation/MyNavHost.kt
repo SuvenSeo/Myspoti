@@ -106,6 +106,12 @@ fun MyNavHost(
             if (isImmersive()) com.music.spotui.radio.ui.ImmersiveLiveRadioScreen(navHostController) else com.music.spotui.radio.ui.LiveRadioScreen(navHostController)
         }
 
+        // The Radio tab's own page (Apple Music's Radio): your stations, a station from an artist
+        // you played, and the directory's picks. The Immersive look only: it is that bar's tab.
+        page(Routes.Radio.route){
+            RadioPage(navHostController)
+        }
+
         page(Routes.Downloads.route){
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveDownloadsScreen(navHostController) else com.music.spotui.ui.screens.DownloadsScreen(navHostController)
         }

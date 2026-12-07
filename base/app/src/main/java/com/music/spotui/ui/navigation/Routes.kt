@@ -25,6 +25,17 @@ sealed class Routes(
     object LocalFiles : Routes(0, "LocalFiles", "localfiles")
     /** Live Radio (radio/ module): search radio-browser.info, favorites, playback. */
     object LiveRadio : Routes(0, "LiveRadio", "liveradio")
+    /**
+     * The Radio tab's page (radio/ module): your stations, a "Start radio" action and the
+     * stations the directory knows, with Live Radio behind "Browse stations" for a full search.
+     */
+    object Radio : Routes(
+        // The app's own Material "radio" glyph (drawn for Android Auto, same 24 dp grid and tint).
+        icon = R.drawable.aa_ic_radio,
+        label = "Radio",
+        route = "radio",
+        labelRes = R.string.radio_tab_title,
+    )
     object Downloads : Routes(0, "Downloads", "downloads")
     object HiddenSongs : Routes(0, "HiddenSongs", "hiddensongs")
     object Equalizer : Routes(0, "Equalizer", "equalizer")
