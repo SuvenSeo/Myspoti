@@ -25,24 +25,36 @@ internal class AppFamilies(val text: FontFamily, val display: FontFamily)
 /** Every weight the type scales ask for. A font whose axis stops earlier gets its lightest or heaviest cut. */
 private val weights = listOf(400, 500, 600, 700, 800, 900)
 
+/**
+ * Inter's weights, mapped onto SF Pro's stroke widths, measured rather than guessed: Inter 390
+ * draws the same stem as SF Regular (87 units), 570 as SF Semibold (123.5 against 124.5), 685 as
+ * SF Bold (146.5 against 146). The steps between are interpolated. Only Inter is remapped — the
+ * other choices are their own typefaces and keep the weight they are asked for.
+ */
+private val interWeight = mapOf(400 to 390, 500 to 480, 600 to 570, 700 to 685, 800 to 780, 900 to 900)
+
 @OptIn(ExperimentalTextApi::class)
-private fun variable(res: Int, weight: Int, opticalSize: Float? = null): Font = Font(
+private fun variable(res: Int, weight: Int, opticalSize: Float? = null, axisWeight: Int = weight): Font = Font(
     res,
     weight = FontWeight(weight),
     variationSettings = if (opticalSize == null) {
-        FontVariation.Settings(FontVariation.weight(weight))
+        FontVariation.Settings(FontVariation.weight(axisWeight))
     } else {
-        FontVariation.Settings(FontVariation.weight(weight), FontVariation.Setting("opsz", opticalSize))
+        FontVariation.Settings(FontVariation.weight(axisWeight), FontVariation.Setting("opsz", opticalSize))
     },
 )
 
-private fun family(res: Int, opticalSize: Float? = null) = FontFamily(weights.map { variable(res, it, opticalSize) })
+private fun family(res: Int, opticalSize: Float? = null, axisWeights: Map<Int, Int>? = null) = FontFamily(
+    weights.map { variable(res, it, opticalSize, axisWeights?.get(it) ?: it) },
+)
 
 /** Manrope, the app's own: Latin, Cyrillic and Greek, weights 200-800 (900 asks for 800). */
 private val manrope by lazy { AppFamilies(family(R.font.app_sans), family(R.font.app_sans)) }
 
-/** Inter, the Immersive look's own: Latin only. */
-private val inter by lazy { AppFamilies(family(R.font.inter, 14f), family(R.font.inter, 32f)) }
+/** Inter, the Immersive look's own (the closest open face to SF Pro: 0.887 glyph overlap): Latin only. */
+private val inter by lazy {
+    AppFamilies(family(R.font.inter, 14f, interWeight), family(R.font.inter, 32f, interWeight))
+}
 
 /** Cal Sans, the Google Fonts release: Latin only, weights 400-700 (800 and 900 ask for 700). */
 private val calSans by lazy { AppFamilies(family(R.font.cal_sans), family(R.font.cal_sans)) }
