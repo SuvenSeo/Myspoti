@@ -322,6 +322,22 @@ object LiquidGlassPref {
 }
 
 /**
+ * "Bouncy motion" (Settings > Display): presses, the tab pill and a sheet's release spring back
+ * with a small overshoot instead of settling dead. On by default; off is the dry, fully damped
+ * motion the app had before. "Remove animations" still holds everything still either way.
+ */
+object BubblyMotionPref {
+    private const val KEY = "bubbly_motion"
+    var on by androidx.compose.runtime.mutableStateOf(prefs(com.music.spotui.di.Graph.app).getBoolean(KEY, true))
+        private set
+
+    fun set(c: Context, value: Boolean) {
+        on = value
+        prefs(c).edit().putBoolean(KEY, value).apply()
+    }
+}
+
+/**
  * Radio in the Immersive tab bar (Settings > Display): off by default, so the bar stays Home,
  * Library and Search as it always was. On, Radio joins the pill between them.
  */

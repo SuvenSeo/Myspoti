@@ -1006,6 +1006,15 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
             }
         }
         immersiveGroup("display") {
+            // How the interactions spring back (see ImmersiveMotion).
+            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_bubbly_motion_title),
+                    checked = com.music.spotui.data.preferences.BubblyMotionPref.on,
+                    onChecked = { com.music.spotui.data.preferences.BubblyMotionPref.set(ctx, it) },
+                    detail = stringResource(R.string.settings_bubbly_motion_detail),
+                )
+            }
             // Radio in the bar: off, the tab bar is Home, Library and Search as it always was.
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
                 ImmersiveSwitchRow(
@@ -1439,6 +1448,7 @@ private fun PlayerStyleRow() {
             for ((step, label) in listOf(
                 com.music.spotui.data.preferences.PlayerStyle.ORIGINAL to R.string.settings_player_style_original,
                 com.music.spotui.data.preferences.PlayerStyle.FULL_BLEED to R.string.settings_player_style_full_bleed,
+                com.music.spotui.data.preferences.PlayerStyle.GLASS to R.string.settings_player_style_glass,
             )) {
                 val selected = style == step
                 val name = stringResource(label)

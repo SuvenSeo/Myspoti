@@ -297,7 +297,9 @@ fun ImmersivePlayer(
     // its volume receiver, its Canvas look-up) must not be built to be thrown away behind it.
     BoxWithConstraints(modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
-        if (com.music.spotui.data.preferences.PlayerStylePref.fullBleed) {
+        if (com.music.spotui.data.preferences.PlayerStylePref.glass) {
+            GlassImmersivePlayer(state, actions, Modifier, navController)
+        } else if (com.music.spotui.data.preferences.PlayerStylePref.fullBleed) {
             if (landscape) FullBleedImmersivePlayer(state, actions, Modifier, navController)
             else AppleMusicPlayer(state, actions, Modifier, navController)
         } else {
@@ -1874,3 +1876,190 @@ private val ORIGINAL_SIDE_PANE_MIN_WIDTH = 1100.dp
 /** The right-hand column needs about this much height to show the volume bar as well. */
 private val ORIGINAL_LANDSCAPE_VOLUME_MIN_HEIGHT = 400.dp
 
+
+/**
+ * The Liquid Glass player: the sleeve as the whole page, its foot faded, and the words and every
+ * control on one plate of the app's glass floating over it. The plate is a real glass — it
+ * samples the sleeve it lies on (the sleeve is recorded for it), so the artwork bends and blurs
+ * through the sheet as the page's glass does, and the sheet's rim and shadow keep it a thing on
+ * the picture rather than a hole in it.
+ */
+@OptIn(ExperimentalGlideComposeApi::class, ExperimentalFoundationApi::class)
+@Composable
+private fun GlassImmersivePlayer(
+    state: ImmersivePlayerState,
+    actions: ImmersivePlayerActions,
+    modifier: Modifier = Modifier,
+    navController: NavController? = null,
+) {
+    val context = LocalContext.current
+    com.music.spotui.ui.components.ClearSystemBars()
+    val sleeveUrl = com.music.spotui.ui.components.rememberSleeveUrl(
+        trackId = state.trackId, title = state.title, artist = state.artist, album = state.album, coverUrl = state.coverUrl,
+    )
+    val palette = rememberArtworkColors(state.coverUrl.takeIf { it.isNotBlank() })
+    val blend = state.blend
+    val outgoingPalette = remember(blend) { palette }
+    val tintPalette = if (blend?.outgoingWords == true) outgoingPalette else palette
+    val tint = animateColorAsState(playerTintOf(tintPalette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "glassTint")
+    val pauseScale = rememberPauseScale(state.playing)
+    val volume = rememberPlayerVolume()
+
+    var panel by rememberSaveable { mutableIntStateOf(Panel.NONE) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showDevices by remember { mutableStateOf(false) }
+    var showQuality by remember { mutableStateOf(false) }
+    var showNerd by remember { mutableStateOf(false) }
+    val lyricsOpen = panel == Panel.LYRICS
+    val queueOpen = panel == Panel.QUEUE
+
+    val canvasUrl = rememberImmersiveCanvas(state)
+    var canvasShown by remember(canvasUrl) {
+        mutableStateOf(canvasUrl != null && com.music.spotui.ui.components.CanvasPlayer.isReady(canvasUrl))
+    }
+    val canvasOn = canvasUrl != null && canvasShown && !state.adPlaying && panel == Panel.NONE
+    val canvasOpen = remember { androidx.compose.animation.core.Animatable(if (canvasOn) 1f else 0f) }
+    LaunchedEffect(canvasOn) {
+        val target = if (canvasOn) 1f else 0f
+        if (kotlin.math.abs(target - canvasOpen.value) > 0f) {
+            canvasOpen.animateTo(target, tween((CANVAS_OPEN_MS * kotlin.math.abs(target - canvasOpen.value)).toInt(), easing = FastOutSlowInEasing))
+        }
+    }
+    LaunchedEffect(Unit) { com.music.spotui.di.SongPlayer.refreshLikedIfStale() }
+    BackHandler(enabled = panel != Panel.NONE) { panel = Panel.NONE }
+
+    // The page the sheet refracts: the sleeve, recorded once per draw while the sheet is up.
+    val sleeveGlass = rememberLayerBackdrop()
+    val sheetShape = remember { RoundedCornerShape(32.dp) }
+
+    Box(modifier.fillMaxSize().background(Color.Black).dragToClose()) {
+        Box(Modifier.fillMaxSize().layerBackdrop(sleeveGlass)) {
+            PlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
+            GlideImage(
+                model = sleeveUrl.takeIf { it.isNotBlank() },
+                contentDescription = stringResource(R.string.fullbleed_artwork_description),
+                contentScale = ContentScale.Crop,
+                transition = CrossFade,
+                loading = placeholder(R.drawable.placeholder),
+                failure = placeholder(R.drawable.placeholder),
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    alpha = 1f - canvasOpen.value
+                    val scale = pauseScale.value * (1f + 0.02f * (state.mixPulse?.level() ?: 0f))
+                    scaleX = scale
+                    scaleY = scale
+                },
+                requestBuilderTransform = SleeveRequest,
+            )
+            if (canvasUrl != null) com.music.spotui.ui.screens.CanvasVideo(
+                url = canvasUrl,
+                onFirstFrame = { canvasShown = true },
+                playing = PlayerSheet.open.value && state.playing && !state.buffering && panel == Panel.NONE,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = canvasOpen.value },
+            )
+            com.music.spotui.ui.components.SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
+            // The sleeve's foot dims under the sheet, and the top a little for the bar.
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.25f),
+                        0.28f to Color.Transparent,
+                        0.52f to Color.Black.copy(alpha = 0.15f),
+                        1f to Color.Black.copy(alpha = 0.45f),
+                    ),
+                ),
+            )
+        }
+
+        CompositionLocalProvider(
+            LocalPlayerTint provides tint,
+            // The sheet is outside the recording, so it can sample the sleeve it lies on.
+            com.music.spotui.ui.immersive.shell.LocalImmersiveBackdrop provides sleeveGlass,
+            com.music.spotui.ui.immersive.shell.LocalImmersiveFrostPage provides sleeveGlass,
+        ) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 8.dp)
+                    .padding(bottom = 8.dp)
+                    .immersiveGlassSurface(sheetShape)
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PlayerCredits(
+                        state = state, actions = actions, tint = tint, scrolls = true, collapse = { 0f },
+                        onMore = if (navController != null && state.song != null) ({ showMenu = true }) else null,
+                        onSource = { showQuality = true },
+                        onSourceLong = { showNerd = true },
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                PlayerScrubber(state = state, onSeek = actions.seekTo)
+                ImmersiveTransportRow(
+                    state = state,
+                    actions = actions,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+                    skipSize = 34.dp,
+                    playSize = 40.dp,
+                )
+                if (com.music.spotui.data.preferences.PlayerVolumePref.on) com.music.spotui.ui.components.NowPlayingVolume(
+                    value = { volume.level.value },
+                    onDrag = volume::drag,
+                    onRelease = volume::release,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
+                )
+                if (com.music.spotui.data.preferences.PlayerButtonsPref.on) Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppleFootButton(
+                        icon = Icons.Rounded.Lyrics,
+                        contentDescription = stringResource(if (lyricsOpen) R.string.immersive_player_lyrics_close else R.string.immersive_player_lyrics),
+                        highlighted = lyricsOpen,
+                    ) { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS }
+                    val output = rememberOutputGlyph(muted = volume.level.value <= 0.001f)
+                    AppleFootButton(icon = output.icon, contentDescription = output.description) { showDevices = true }
+                    AppleFootButton(
+                        icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                        contentDescription = stringResource(if (queueOpen) R.string.immersive_player_queue_close else R.string.immersive_player_queue),
+                        highlighted = queueOpen,
+                    ) { panel = if (queueOpen) Panel.NONE else Panel.QUEUE }
+                }
+                com.music.spotui.extensions.MirrorIndicator()
+            }
+        }
+
+        // The lyrics or the queue, over the page, as in the Full bleed player.
+        androidx.compose.animation.Crossfade(
+            targetState = panel,
+            animationSpec = tween(250),
+            modifier = Modifier.fillMaxSize(),
+            label = "glassPanel",
+        ) { shown ->
+            if (shown == Panel.NONE) Box(Modifier.fillMaxSize())
+            else {
+                Box(Modifier.fillMaxSize().background(Immersive.Page.copy(alpha = 0.94f))) {
+                    val inset = PaddingValues(start = PLAYER_GUTTER, end = PLAYER_GUTTER, top = 56.dp, bottom = 12.dp)
+                    when (shown) {
+                        Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), inset)
+                        Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), inset)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDevices) DevicesSheet { showDevices = false }
+    if (showQuality) com.music.spotui.ui.components.QualitySheet { showQuality = false }
+    if (showNerd) com.music.spotui.ui.components.StatsForNerdsSheet { showNerd = false }
+    val song = state.song
+    if (showMenu && song != null && navController != null) {
+        ImmersiveSongOptionsSheet(
+            song = song, navController = navController, context = context,
+            onDismiss = { showMenu = false }, nowPlaying = true,
+            onOpenQueue = { panel = Panel.QUEUE }, onOpenLyrics = { panel = Panel.LYRICS }, lyricsOpen = lyricsOpen,
+        )
+    }
+}
