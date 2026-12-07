@@ -126,6 +126,9 @@ android {
         }
     }
     packaging { jniLibs { excludes += listOf("lib/x86/**", "lib/x86_64/**") } }
+    // The Play Console's SDK-insight metadata is dead weight in an APK installed by sideload or by the
+    // in-app updater (it is read from the bundle, not the APK): left out of the dex.
+    dependenciesInfo { includeInApk = false }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
