@@ -10,4 +10,12 @@
     <string name="immersive_queue_reorder">Move in queue</string>
     <string name="immersive_queue_shuffle">Shuffle</string>
     <string name="immersive_queue_repeat">Repeat</string>
+    <string name="immersive_queue_open_context">Open %1$s</string>
+    <!-- The lyrics' one sheet: translation, romanisation, the original line and the language. -->
+    <string name="immersive_lyrics_translate_title">Translate &amp; Pronounce</string>
+    <string name="immersive_lyrics_show_translation">Show translation</string>
+    <string name="immersive_lyrics_hide_original">Hide the original line</string>
+    <string name="immersive_lyrics_no_romanization">These lyrics have no romanization</string>
+    <!-- Read by TalkBack in place of the line's words: the line, then how far into the song it is. -->
+    <string name="immersive_lyrics_line_a11y">Line %2$d of %3$d: %1$s</string>
 </resources>
