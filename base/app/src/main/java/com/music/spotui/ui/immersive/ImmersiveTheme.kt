@@ -42,18 +42,40 @@ object Immersive {
     val Card: Shape = RoundedCornerShape(14.dp)
     val Button: Shape = RoundedCornerShape(14.dp)
 
-    // Type (the app font: Inter by default, or the phone's system font when chosen in the settings: AppFontPref).
+    /*
+     * Type: Apple's Dynamic Type ramp at the Large (default) size, in the app font (Inter by
+     * default, or the phone's system font when chosen in the settings: AppFontPref). The style
+     * names are the app's own and stay, so no call site moved; each is the ramp step the app had
+     * been drawing itself as, at the app's weight:
+     *
+     *   LargeTitle 34/41  (was 32/38)      Apple's Large Title
+     *   Title      22/28  (unchanged)      Title 2
+     *   Headline   20/25  (unchanged)      Title 3, the app's semibold
+     *   Body       16/21  (unchanged)      Callout
+     *   Subhead    15/20  (was 14/19)      Subhead
+     *   Caption    12/16  (unchanged)      Caption 1
+     *   Lyric      30/36  (unchanged)      the app's own display size, not a ramp step
+     *
+     * The numbers live in [AppleTypeRamp] so they can be read and checked on their own; the
+     * sizes and leading are sp, so the phone's font size scales all of them (Dynamic Type).
+     */
     private class Type(val sans: androidx.compose.ui.text.font.FontFamily, val display: androidx.compose.ui.text.font.FontFamily) {
         private val base = TextStyle(fontFamily = sans, color = Text)
         private val shown = TextStyle(fontFamily = display, color = Text)
-        val largeTitle = shown.copy(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
-        val title = shown.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
-        val headline = shown.copy(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold)
-        val body = base.copy(fontSize = 16.sp, lineHeight = 21.sp)
+        private fun TextStyle.step(step: AppleTypeRamp.Step): TextStyle = copy(
+            fontSize = step.size.sp,
+            lineHeight = step.leading.sp,
+            fontWeight = step.weight,
+            letterSpacing = step.tracking.sp,
+        )
+        val largeTitle = shown.step(AppleTypeRamp.LARGE_TITLE)
+        val title = shown.step(AppleTypeRamp.TITLE)
+        val headline = shown.step(AppleTypeRamp.HEADLINE)
+        val body = base.step(AppleTypeRamp.BODY)
         val bodyStrong = body.copy(fontWeight = FontWeight.SemiBold)
-        val subhead = base.copy(fontSize = 14.sp, lineHeight = 19.sp, color = TextSecondary)
-        val caption = base.copy(fontSize = 12.sp, lineHeight = 16.sp, color = TextSecondary)
-        val lyric = shown.copy(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
+        val subhead = base.step(AppleTypeRamp.SUBHEAD).copy(color = TextSecondary)
+        val caption = base.step(AppleTypeRamp.CAPTION).copy(color = TextSecondary)
+        val lyric = shown.step(AppleTypeRamp.LYRIC)
     }
     // The styles of the font in use, made again only when the font changes. Reading the font reads
     // its setting: a screen drawn with these styles redraws when it changes.
@@ -79,4 +101,40 @@ object Immersive {
     val RowHeight = 60.dp
     /** Room the floating tab bar and mini player take at the bottom of every page. */
     val BottomChrome = 170.dp
+}
+
+/**
+ * Apple's Dynamic Type ramp at the Large (default) content size (HIG > Typography), as data:
+ * size and leading in points, tracking from Apple's SF Pro tracking table (points), and the
+ * weight the app draws that step in. [Immersive]'s text styles are built from these, so the ramp
+ * is written once; `AppleTypeRampTest` holds it to Apple's published table.
+ *
+ * Tracking is a U across the ramp, not a line: +0.40 at 34, -0.26 at 22, tightest at -0.45 around
+ * 17-20, 0 at 12. Sizes are points and become sp, so the phone's font size scales them (Dynamic
+ * Type); nothing here is a fixed height.
+ */
+internal object AppleTypeRamp {
+    /** One step of the ramp: size and leading (points), tracking (points) and the app's weight. */
+    class Step(val size: Float, val leading: Float, val tracking: Float, val weight: FontWeight)
+
+    /** Large Title 34/41 (+0.40), drawn bold as the app's page titles always were. */
+    val LARGE_TITLE = Step(34f, 41f, 0.40f, FontWeight.Bold)
+
+    /** Title 2 22/28 (-0.26): the app's section headings. */
+    val TITLE = Step(22f, 28f, -0.26f, FontWeight.Bold)
+
+    /** Title 3 20/25 (-0.45): the app's headline, in semibold rather than the ramp's regular. */
+    val HEADLINE = Step(20f, 25f, -0.45f, FontWeight.SemiBold)
+
+    /** Callout 16/21 (-0.31): the app's body text. */
+    val BODY = Step(16f, 21f, -0.31f, FontWeight.Normal)
+
+    /** Subhead 15/20 (-0.23): the second line of a row, a caption's neighbour. */
+    val SUBHEAD = Step(15f, 20f, -0.23f, FontWeight.Normal)
+
+    /** Caption 1 12/16 (0): counts, footnotes. */
+    val CAPTION = Step(12f, 16f, 0f, FontWeight.Normal)
+
+    /** The lyrics' display line: the app's own 30/36, tracked as SF Pro is at 30 (+0.40). */
+    val LYRIC = Step(30f, 36f, 0.40f, FontWeight.Bold)
 }
