@@ -226,7 +226,7 @@ internal fun TabBarContent(
             tabBarContentModifier = glassSurface,
             colors = FloatingTabBarDefaults.colors(
                 backgroundColor = Color.Transparent,
-                indicatorColor = Color.White.copy(alpha = 0.12f),
+                indicatorColor = Immersive.PressedFill,
             ),
             sizes = FloatingTabBarDefaults.sizes(
                 tabBarContentPadding = PaddingValues(PILL_INSET),

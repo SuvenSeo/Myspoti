@@ -163,8 +163,15 @@ internal fun Modifier.immersiveGlassSurface(
     return pressed.immersiveFlatGlass(shape, tint ?: GlassTint)
 }
 
-/** The rim of a surface with nothing to sample: light from above, as the Liquid Glass highlight reads. */
-private val FlatGlassRim = Brush.verticalGradient(
+/**
+ * The rim of a surface with nothing to sample: light from above, as the Liquid Glass highlight
+ * reads. On the light palette a light rim would vanish, so it is drawn as a soft dark one.
+ */
+private val FlatGlassRim: Brush get() = if (Immersive.light) Brush.verticalGradient(
+    0f to Color.Black.copy(alpha = 0.14f),
+    0.55f to Color.Black.copy(alpha = 0.04f),
+    1f to Color.Black.copy(alpha = 0.08f),
+) else Brush.verticalGradient(
     0f to Color.White.copy(alpha = 0.26f),
     0.55f to Color.White.copy(alpha = 0.07f),
     1f to Color.White.copy(alpha = 0.14f),

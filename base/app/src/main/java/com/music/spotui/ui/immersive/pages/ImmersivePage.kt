@@ -261,10 +261,10 @@ internal fun ImmersiveSwitchRow(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = Immersive.Accent,
                 uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = Color(0xFF3A3A3F),
+                uncheckedTrackColor = Immersive.SwitchTrack,
                 uncheckedBorderColor = Color.Transparent,
                 disabledCheckedTrackColor = Immersive.Accent.copy(alpha = 0.4f),
-                disabledUncheckedTrackColor = Color(0xFF2A2A2E),
+                disabledUncheckedTrackColor = Immersive.SwitchTrackOff,
                 disabledUncheckedBorderColor = Color.Transparent,
             ),
         )

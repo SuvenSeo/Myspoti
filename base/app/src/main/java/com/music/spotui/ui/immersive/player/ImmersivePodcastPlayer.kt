@@ -218,7 +218,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                     scaleX = scale
                     scaleY = scale
                 }
-                .background(Color.Black)
+                .background(Immersive.Page)
                 .dragToClose(),
         ) {
             GlideImage(
@@ -282,7 +282,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
         Icon(
             imageVector = Icons.Rounded.MoreHoriz,
             contentDescription = stringResource(R.string.episode_options),
-            tint = Color.White,
+            tint = Immersive.OnArtwork,
             modifier = Modifier
                 .size(39.dp)
                 .clip(CircleShape)
@@ -331,7 +331,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
         Spacer(Modifier.height(18.dp))
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).dragToClose()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Immersive.Page).dragToClose()) {
         // Wider than tall (a phone on its side, a tablet): the card beside the controls.
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
         PlayerBackdrop(palette, palette, blend = null, trackKey = state.coverUrl)
@@ -391,7 +391,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                                 .padding(top = 8.dp)
                                 .size(width = 36.dp, height = 5.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.32f)),
+                                .background(Immersive.OnArtwork.copy(alpha = 0.32f)),
                         )
                         // The episode and its show at the sleeve's foot, the source line under those.
                         Box(
@@ -474,7 +474,7 @@ private fun PodcastTransportRow(
         if (isLoading) {
             // Same footprint as the play/pause target: a smaller box would shunt everything below it.
             Box(Modifier.size(playTouch), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(38.dp))
+                CircularProgressIndicator(color = Immersive.OnArtwork, strokeWidth = 3.dp, modifier = Modifier.size(38.dp))
             }
         } else {
             TransportButton(
@@ -503,7 +503,7 @@ private fun SkipButton(back: Boolean, onClick: () -> Unit) {
         Text(
             text = "15",
             style = Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold),
-            color = Color.White,
+            color = Immersive.OnArtwork,
             textAlign = TextAlign.Center,
         )
     }
@@ -522,7 +522,7 @@ private fun TransportButton(icon: ImageVector, contentDescription: String, size:
         contentAlignment = Alignment.Center,
     ) {
         // Play and pause swap as in the music player.
-        com.music.spotui.ui.components.GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(size)) }
+        com.music.spotui.ui.components.GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = Immersive.OnArtwork, modifier = Modifier.size(size)) }
     }
 }
 
@@ -750,7 +750,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
         Spacer(Modifier.height(18.dp))
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).dragToClose()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Immersive.Page).dragToClose()) {
         // Wider than tall (a phone on its side, a tablet): the cover beside the controls.
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
         MeshGradientBackground(palette = palette, trackKey = state.coverUrl)
@@ -910,7 +910,7 @@ private fun OriginalPodcastTransportRow(
         if (isLoading) {
             // Same footprint as the play/pause target: a smaller box would shunt everything below it.
             Box(Modifier.size(playTouch), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(38.dp))
+                CircularProgressIndicator(color = Immersive.OnArtwork, strokeWidth = 3.dp, modifier = Modifier.size(38.dp))
             }
         } else {
             OriginalTransportButton(
@@ -939,7 +939,7 @@ private fun OriginalSkipButton(back: Boolean, onClick: () -> Unit) {
         Text(
             text = "15",
             style = Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold),
-            color = Color.White,
+            color = Immersive.OnArtwork,
             textAlign = TextAlign.Center,
         )
     }
@@ -958,7 +958,7 @@ private fun OriginalTransportButton(icon: ImageVector, contentDescription: Strin
         contentAlignment = Alignment.Center,
     ) {
         // Play and pause swap as in the music player.
-        com.music.spotui.ui.components.GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(size)) }
+        com.music.spotui.ui.components.GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = Immersive.OnArtwork, modifier = Modifier.size(size)) }
     }
 }
 

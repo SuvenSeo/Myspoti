@@ -164,7 +164,7 @@ internal fun ArtistBackdrop(
                 // the Apple page the wash is that ground already.
                 if (washTint == null) Box(
                     Modifier.matchParentSize().background(
-                        Brush.verticalGradient(listOf(lerp(Immersive.Accent, Color.Black, 0.35f), Immersive.Raised, Immersive.Page)),
+                        Brush.verticalGradient(listOf(lerp(Immersive.Accent, Immersive.Scrim, 0.35f), Immersive.Raised, Immersive.Page)),
                     ),
                 )
                 if (model != null) {
@@ -223,10 +223,10 @@ internal fun ArtistBackdrop(
                         .matchParentSize()
                         .background(
                             if (washTint != null) Brush.verticalGradient(
-                                0.00f to Color.Black.copy(alpha = 0.35f),
+                                0.00f to Immersive.Scrim.copy(alpha = 0.35f),
                                 0.30f to Color.Transparent,
                             ) else Brush.verticalGradient(
-                                0.00f to Color.Black.copy(alpha = 0.35f),
+                                0.00f to Immersive.Scrim.copy(alpha = 0.35f),
                                 0.22f to Color.Transparent,
                                 0.45f to Color.Transparent,
                                 0.65f to Immersive.Page.copy(alpha = 0.30f),
@@ -356,8 +356,8 @@ internal fun ArtistTopReleaseCard(
             .immersiveClickable(onClick = onClick, pressedScale = 0.98f)
             // A light veil rather than a dark panel, which reads as a hole in a black page.
             .clip(shape)
-            .background(Color.White.copy(alpha = 0.07f), shape)
-            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+            .background(Immersive.FieldFill, shape)
+            .border(1.dp, Immersive.GlassEdge, shape)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
