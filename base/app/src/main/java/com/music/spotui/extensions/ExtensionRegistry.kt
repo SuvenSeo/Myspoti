@@ -114,9 +114,21 @@ data class Registry(
      * asks them: the user's order for it, else the one made active when sources were exclusive
      * first, then [area]'s order.
      */
+    /** The id of the lossless source the app ships (extensions/lossless-flac). */
+    val LOSSLESS_SOURCE = "audio.lossless.flac"
+
     fun <T> bySourceOrder(action: String, area: String, items: List<T>, id: (T) -> String): List<T> {
         val first = active[action]
-        val seeded = byPriority(area, items, id).sortedBy { if (id(it) == first) 0 else 1 }
+        val ordered = byPriority(area, items, id)
+        // The app's own lossless source leads unless the user has ordered this action themselves:
+        // FLAC first, and the others only where it cannot answer (the 7.1.0 default).
+        val userOrder = priority[action].orEmpty()
+        val seeded = if (userOrder.isEmpty()) {
+            val lossless = ordered.filter { id(it) == LOSSLESS_SOURCE }
+            lossless + ordered.filter { id(it) != LOSSLESS_SOURCE }.sortedBy { if (id(it) == first) 0 else 1 }
+        } else {
+            ordered.sortedBy { if (id(it) == first) 0 else 1 }
+        }
         return byPriority(action, seeded, id)
     }
 

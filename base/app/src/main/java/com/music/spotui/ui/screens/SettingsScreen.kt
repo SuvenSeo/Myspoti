@@ -470,6 +470,12 @@ fun SettingsScreen(navController: NavController) {
                 checked = com.music.spotui.data.preferences.PlayerButtonsPref.on,
                 onChecked = { com.music.spotui.data.preferences.PlayerButtonsPref.set(ctx, it) },
             )
+            OptionRow(
+                label = stringResource(R.string.settings_bubbly_motion_title),
+                detail = stringResource(R.string.settings_bubbly_motion_detail),
+                checked = com.music.spotui.data.preferences.BubblyMotionPref.on,
+                onChecked = { com.music.spotui.data.preferences.BubblyMotionPref.set(ctx, it) },
+            )
             PlayerStyleRow()
             // The pages it draws are the Immersive look's, so it is offered there and nowhere else.
             if (com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE) OptionRow(
@@ -960,6 +966,7 @@ private fun PlayerStyleRow() {
             for ((value, label) in listOf(
                 com.music.spotui.data.preferences.PlayerStyle.ORIGINAL to R.string.settings_player_style_original,
                 com.music.spotui.data.preferences.PlayerStyle.FULL_BLEED to R.string.settings_player_style_full_bleed,
+                com.music.spotui.data.preferences.PlayerStyle.GLASS to R.string.settings_player_style_glass,
             )) {
                 val selected = style == value
                 Text(

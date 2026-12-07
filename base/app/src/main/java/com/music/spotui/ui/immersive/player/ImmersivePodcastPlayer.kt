@@ -160,7 +160,8 @@ private fun PlayingFromCaption(tint: State<Color>) {
 fun ImmersivePodcastPlayer(navController: NavController) {
     // The player's style is a choice (Settings > Display, both looks): the sleeve as the page, or
     // the card this player was. Each is its own drawing, so switching shows the other whole.
-    if (com.music.spotui.data.preferences.PlayerStylePref.fullBleed) FullBleedPodcastPlayer(navController)
+    // The glass player is the music player's style; a podcast episode keeps the sleeve-as-page one.
+    if (com.music.spotui.data.preferences.PlayerStylePref.fullBleed || com.music.spotui.data.preferences.PlayerStylePref.glass) FullBleedPodcastPlayer(navController)
     else OriginalImmersivePodcastPlayer(navController)
 }
 

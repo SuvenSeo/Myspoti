@@ -234,8 +234,9 @@ internal fun PlayerSeekBar(
             onValueChange = onDrag,
             onValueChangeFinished = onRelease,
             loading = loading,
-            idleHeight = 4.dp,
-            activeHeight = 7.dp,
+            // A touch thicker than it was (4/7): a bar you can catch with a thumb without aiming.
+            idleHeight = 6.dp,
+            activeHeight = 10.dp,
             mixZone = mixZone,
             mixColor = mixColor,
             modifier = Modifier

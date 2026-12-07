@@ -69,18 +69,23 @@ object ImmersiveMotion {
         return spring(dampingRatio = damping, stiffness = omega * omega)
     }
 
-    /** Press feedback (scale under the finger): stiff and fully damped, it never wobbles. */
-    fun <T> pressSpring() = spring<T>(stiffness = 900f)
+    /** Whether the interactions overshoot a little ("Bouncy motion", on by default). */
+    private val bubbly: Boolean
+        get() = com.music.spotui.data.preferences.BubblyMotionPref.on
+
+    /** Press feedback (scale under the finger): stiff, with the smallest wobble on the way back. */
+    fun <T> pressSpring() =
+        if (bubbly) spring<T>(stiffness = 760f, dampingRatio = 0.62f) else spring<T>(stiffness = 900f)
 
     /**
      * Glass objects that travel (the tab selection pill, a lens). Response 0.35, damping 0.86 —
      * Apple's `interactiveSpring` damping, which is the driest value it documents, because these
      * move under a finger rather than being thrown.
      */
-    fun <T> glassSpring() = spring<T>(response = 0.35f, damping = 0.86f)
+    fun <T> glassSpring() = spring<T>(response = 0.35f, damping = if (bubbly) 0.74f else 0.86f)
 
-    /** Release of a glass surface after a press: 0.80, Apple's own value for a dismiss-by-swipe. */
-    fun <T> releaseSpring() = spring<T>(response = 0.30f, damping = 0.80f)
+    /** Release of a glass surface after a press: 0.66, a visible little bounce as it settles back. */
+    fun <T> releaseSpring() = spring<T>(response = 0.30f, damping = if (bubbly) 0.66f else 0.80f)
 
     /** Content that resizes inside a floating container (controls opening in a pill). */
     fun <T> sizeSpring() = spring<T>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
