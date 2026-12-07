@@ -41,6 +41,12 @@ object Immersive {
     /** The flat glass body with nothing to sample; black-based under the AMOLED setting. */
     val GlassFill: Color get() =
         (if (app.myspoti.power.EnergySettings.oledBlack) Color.Black else Color(0xFF2C2C34)).copy(alpha = 0.88f)
+    /**
+     * What sits on the accent: black, not white. White on the accent measures 3.15:1 on the default
+     * pink and 1.92:1 on the green a user can pick, under the 4.5:1 body text needs; black on those
+     * same accents is 6.16–10.94:1, which is why the explicit badge and the play pill already use it.
+     */
+    val OnAccent: Color = Color.Black
     val GlassEdge = Color.White.copy(alpha = 0.12f)
     /** The red of a destructive swipe, menu entry or confirmation (Leave, Remove, an error). */
     val Destructive = Color(0xFFFF453A)
