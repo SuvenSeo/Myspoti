@@ -565,6 +565,10 @@ object MusicVideoController {
 
     private data class VideoSource(val url: String, val source: androidx.media3.exoplayer.source.MediaSource, val durationMs: Long, val at: Long, val maxHeight: Int, val audio: androidx.media3.exoplayer.source.MediaSource? = null)
     private val sources = java.util.concurrent.ConcurrentHashMap<String, VideoSource>()
+    /** A resolved clip stream is used this long (a YouTube URL outlives it at most). */
+    private const val SOURCE_TTL_MS = 4 * 3_600_000L
+    /** Streams kept at once; past this the expired ones go (a played clip is at most a few). */
+    private const val KEEP_SOURCES = 24
     private val resolving = java.util.Collections.synchronizedSet(HashSet<String>())
     @Volatile private var warmedFor: String? = null
     @Volatile var videoDurationMs = 0L
@@ -572,7 +576,7 @@ object MusicVideoController {
 
     private fun freshSource(url: String): VideoSource? =
         sources[url]?.takeIf {
-            SystemClock.elapsedRealtime() - it.at < 4 * 3_600_000L && it.maxHeight == EnergySettings.state.value.policy.videoMaxHeight
+            SystemClock.elapsedRealtime() - it.at < SOURCE_TTL_MS && it.maxHeight == EnergySettings.state.value.policy.videoMaxHeight
         }
 
     /** Resolve the playable stream of [url] in the background (no-op when cached). */
@@ -592,6 +596,9 @@ object MusicVideoController {
             resolving.remove(url)
             val cbs = waiting.remove(url).orEmpty()
             if (vs != null) {
+                // One played clip's stream per URL, kept for four hours (see freshSource): the ones
+                // past that are never used again and are dropped here rather than held for the session.
+                if (sources.size >= KEEP_SOURCES) sources.entries.removeIf { SystemClock.elapsedRealtime() - it.value.at >= SOURCE_TTL_MS }
                 sources[url] = vs
                 Log.i(TAG, "stream ready in ${SystemClock.elapsedRealtime() - t0} ms")
                 cbs.forEach { it() }
