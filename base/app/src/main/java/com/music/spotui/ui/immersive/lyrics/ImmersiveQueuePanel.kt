@@ -66,7 +66,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import android.os.SystemClock
@@ -103,6 +102,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.RepeatIcons
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.components.ImmersiveToggleChip
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.ui.screens.ExplicitBadge
 import com.music.spotui.ui.screens.nowPlayingSong
@@ -597,29 +597,14 @@ private fun QueueHeader(
             style = Immersive.Title,
             modifier = Modifier.weight(1f),
         )
-        QueueToggle(Icons.Rounded.Shuffle, stringResource(R.string.immersive_queue_shuffle), shuffle, onShuffle)
+        ImmersiveToggleChip(Icons.Rounded.Shuffle, stringResource(R.string.immersive_queue_shuffle), shuffle, onShuffle)
         Spacer(Modifier.width(8.dp))
-        QueueToggle(
+        ImmersiveToggleChip(
             when (repeatMode) { 2 -> Icons.Rounded.RepeatOne; 3 -> RepeatIcons.once; else -> Icons.Rounded.Repeat },
             stringResource(R.string.immersive_queue_repeat),
             repeatMode != 0,
             onRepeat,
         )
-    }
-}
-
-/** A round toggle: lit white when on, a quiet disc when off. */
-@Composable
-private fun QueueToggle(icon: ImageVector, description: String, on: Boolean, onClick: () -> Unit) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(if (on) Color.White else Color.White.copy(alpha = 0.14f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-    ) {
-        Icon(icon, contentDescription = description, tint = if (on) Color.Black else Color.White, modifier = Modifier.size(20.dp))
     }
 }
 

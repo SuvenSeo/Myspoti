@@ -2,6 +2,27 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 7.1.0
+
+- 🪟 **A Liquid Glass player.** Settings → Display → Player style now has a third choice: the sleeve
+  as the whole page, its foot faded, and the words and every control on one plate of the app's
+  glass floating over it. The plate is a real glass — the sleeve is recorded for it, so the artwork
+  bends, blurs and catches the light through the sheet as the bars do on the pages — with its rim
+  and shadow keeping it a thing on the picture rather than a hole in it. In the Classic look, which
+  has no glass material, the choice draws the sleeve-as-page player it is built on.
+- 🫧 **Bouncier motion.** Presses spring back with a little wobble instead of settling dead, a tap
+  on a tab makes the selection pill overshoot and come back, and a sheet's release bounces once.
+  Same springs, same durations, a touch less damping — "Remove animations" still holds everything
+  still.
+- ☁️ **More of the look on the material.** The lyrics panel's karaoke, romanise and translate
+  chips and the queue's shuffle and repeat discs were flat translucent circles; they are the app's
+  glass now, the same plate as the tab bar, with the lit state as before — one component for all of
+  them instead of a copy per screen. The "Edit word timing" pill in the karaoke editor is the
+  material too, and every sheet already was.
+- 🎧 **Lossless leads, always.** When the app's own lossless source is installed it is asked first
+  for every song, ahead of any other source, and the others only answer where it cannot — unless
+  you have ordered the sources yourself in Settings → Playback → Sources, which still wins.
+
 ## 7.0.1
 
 - 🩹 **The player's layout, back where it was.** 7.0.0 shipped with a broken player: the whole

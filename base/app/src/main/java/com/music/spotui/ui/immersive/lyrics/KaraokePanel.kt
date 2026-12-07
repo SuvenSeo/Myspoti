@@ -3,6 +3,7 @@ package com.music.spotui.ui.immersive.lyrics
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -49,6 +51,7 @@ import com.music.spotui.audio.karaoke.LyricTimingEditor
 import com.music.spotui.data.entity.Lyrics
 import com.music.spotui.di.Graph
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import kotlin.math.floor
 
 /**
@@ -124,13 +127,17 @@ fun KaraokePanel(
                     color = Immersive.TextSecondary,
                     modifier = Modifier.weight(1f),
                 )
+                // The way into the timing editor sits on the material rather than a flat raised
+                // fill, as the round toggles over the lyrics do: at the foot of the stage it is
+                // clear of the line being sung.
+                val editSource = remember { MutableInteractionSource() }
                 Text(
                     text = stringResource(R.string.karaoke_edit_timing),
                     style = Immersive.Caption,
                     color = Immersive.Accent,
                     modifier = Modifier
-                        .background(Immersive.Raised, RoundedCornerShape(20.dp))
-                        .clickable { editing = true }
+                        .immersiveGlassSurface(RoundedCornerShape(20.dp), interactionSource = editSource)
+                        .clickable(interactionSource = editSource, indication = null, role = Role.Button) { editing = true }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
