@@ -991,6 +991,7 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     chevron = true, onClick = { open(SettingsPage.Look) },
                 )
             }
+            row { ThemeModeRow() }
             row { AccentRow(com.music.spotui.data.preferences.Look.IMMERSIVE) }
             // Material You is the Classic look's: this look's colours come from the playing cover.
             if (look == com.music.spotui.data.preferences.Look.CLASSIC && com.music.spotui.data.preferences.DynamicColorPref.available) row {
@@ -1193,6 +1194,65 @@ private fun GlassRow() {
         }
         Text(
             stringResource(R.string.settings_glass_detail),
+            style = Immersive.Caption.copy(color = Immersive.TextTertiary),
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+/**
+ * "Appearance": the Immersive look's ground, in the three choices iOS gives a look. Dark is the
+ * look as it was, Light a white page with near-black words, System whatever the phone asks for.
+ */
+@Composable
+private fun ThemeModeRow() {
+    val ctx = LocalContext.current
+    val pref = com.music.spotui.data.preferences.ThemeModePref
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(stringResource(R.string.settings_appearance_title), style = Immersive.Body)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Immersive.Separator),
+        ) {
+            for (mode in com.music.spotui.data.preferences.ThemeMode.entries) {
+                val selected = pref.mode == mode
+                val name = stringResource(
+                    when (mode) {
+                        com.music.spotui.data.preferences.ThemeMode.DARK -> R.string.settings_appearance_dark
+                        com.music.spotui.data.preferences.ThemeMode.LIGHT -> R.string.settings_appearance_light
+                        com.music.spotui.data.preferences.ThemeMode.SYSTEM -> R.string.settings_appearance_system
+                    },
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (selected) Immersive.Text.copy(alpha = 0.16f) else Color.Transparent)
+                        .semantics {
+                            contentDescription = name
+                            role = Role.RadioButton
+                            this.selected = selected
+                        }
+                        .clickable { pref.set(ctx, mode) }
+                        .heightIn(min = 40.dp),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    Text(
+                        name,
+                        style = Immersive.Subhead.copy(
+                            color = if (selected) Immersive.Text else Immersive.TextSecondary,
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Text(
+            stringResource(R.string.settings_appearance_detail),
             style = Immersive.Caption.copy(color = Immersive.TextTertiary),
             modifier = Modifier.padding(top = 8.dp),
         )

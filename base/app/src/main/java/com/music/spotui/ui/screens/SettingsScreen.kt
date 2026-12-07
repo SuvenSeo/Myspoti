@@ -426,6 +426,7 @@ fun SettingsScreen(navController: NavController) {
             if (tab == TAB_LOOK) {
 
             Section(R.string.settings_section_display)
+            ThemeModeRow()
             OptionRow(
                 label = stringResource(R.string.settings_amoled_theme),
                 detail = stringResource(R.string.settings_amoled_theme_subtitle),
@@ -949,6 +950,37 @@ private fun AutoMixCacheRow() {
                 }
             },
         ) { Text(stringResource(R.string.settings_automix_cache_clear), color = com.music.spotui.ui.theme.AppAccent) }
+    }
+}
+
+/**
+ * "Appearance" (Settings > Display): the Immersive look's ground, in the three choices iOS gives a
+ * look. Dark is the look as it was, Light a white page with near-black words, System the phone's.
+ */
+@Composable
+private fun ThemeModeRow() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val pref = com.music.spotui.data.preferences.ThemeModePref
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Text(stringResource(R.string.settings_appearance_title), color = AppText, fontSize = 16.sp)
+        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+            for ((value, label) in listOf(
+                com.music.spotui.data.preferences.ThemeMode.DARK to R.string.settings_appearance_dark,
+                com.music.spotui.data.preferences.ThemeMode.LIGHT to R.string.settings_appearance_light,
+                com.music.spotui.data.preferences.ThemeMode.SYSTEM to R.string.settings_appearance_system,
+            )) {
+                val selected = pref.mode == value
+                Text(
+                    stringResource(label),
+                    color = if (selected) Color.Black else AppText, fontSize = 14.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(50))
+                        .background(if (selected) com.music.spotui.ui.theme.AppAccent else tone(0xFF2A2A2A))
+                        .clickable { pref.set(ctx, value) }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        }
+        Text(stringResource(R.string.settings_appearance_detail), color = AppMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

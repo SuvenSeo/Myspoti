@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
+import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.shell.backdrop.Backdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.drawBackdrop
@@ -528,7 +529,8 @@ internal fun LiftedSelectionPill(
     modifier: Modifier,
 ) {
     val shape = remember { RoundedCornerShape(percent = 50) }
-    val liftedBody = remember(fillColor) { Color.White.copy(alpha = LIFTED_BODY_ALPHA) }
+    val light = Immersive.light
+    val liftedBody = remember(fillColor, light) { Immersive.OnArtwork.copy(alpha = LIFTED_BODY_ALPHA) }
     Box(
         modifier
             .graphicsLayer {
@@ -543,7 +545,7 @@ internal fun LiftedSelectionPill(
                 drawOutline(outline, color = body)
                 val rim = motion.material * rimOf(motion.glassPresence)
                 if (rim > 0f) {
-                    drawOutline(outline, color = Color.White.copy(alpha = LIFTED_RIM_ALPHA * rim), style = Stroke(1.dp.toPx()))
+                    drawOutline(outline, color = Immersive.OnArtwork.copy(alpha = LIFTED_RIM_ALPHA * rim), style = Stroke(1.dp.toPx()))
                 }
             },
     )
@@ -609,10 +611,10 @@ internal fun GlassSelectionPill(
 private val LENS_HEIGHT = 12.dp
 private val LENS_AMOUNT = 14.dp
 
-private val PILL_SHADOW = Shadow(
+private val PILL_SHADOW: Shadow get() = Shadow(
     radius = 12.dp,
     offset = DpOffset(0.dp, 2.dp),
-    color = Color.Black.copy(alpha = 0.3f),
+    color = Color.Black.copy(alpha = if (Immersive.light) 0.18f else 0.3f),
 )
 
 /**

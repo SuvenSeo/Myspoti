@@ -132,7 +132,8 @@ internal fun tintBackground(alpha: Float): Modifier {
     return Modifier.drawBehind { drawRect(tint.value.copy(alpha = alpha)) }
 }
 
-private const val PLAYER_TINT_LIGHTNESS = 0.88f
+/** The pale tint's lightness in dark; in light a deep one, since the words over it are near-black. */
+private val PLAYER_TINT_LIGHTNESS: Float get() = if (Immersive.light) 0.32f else 0.88f
 private const val PLAYER_TINT_MAX_SATURATION = 0.40f
 
 /** Below this a swatch is black, white or grey to the eye, whatever hue HSL assigns it. */
@@ -154,7 +155,7 @@ internal val PLAYER_MAX_WIDTH = 560.dp
  */
 internal fun playerTintOf(palette: MeshPalette): Color {
     val source = palette.colors.firstOrNull { maxOf(it.red, it.green, it.blue) - minOf(it.red, it.green, it.blue) >= TINT_MIN_CHROMA }
-        ?: return Color.White
+        ?: return Immersive.OnArtwork
     val hsl = FloatArray(3)
     ColorUtils.colorToHSL(source.toArgb(), hsl)
     hsl[1] = hsl[1].coerceIn(0.18f, PLAYER_TINT_MAX_SATURATION)
@@ -218,7 +219,7 @@ internal fun PlayerSeekBar(
     loading: Boolean,
     modifier: Modifier = Modifier,
     mixZone: () -> ClosedFloatingPointRange<Float>? = { null },
-    mixColor: Color = Color.White,
+    mixColor: Color = Immersive.OnArtwork,
 ) {
     val seekDescription = stringResource(R.string.playback_seek_description)
     // TalkBack reads a rounded value, not the frame's: one update a percent, not sixty a second.
@@ -523,7 +524,7 @@ internal fun OriginalTransportRow(
         if (loading) {
             // Same footprint as the play/pause target: a smaller box would shunt everything below it.
             Box(Modifier.size(playTouch), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(38.dp))
+                CircularProgressIndicator(color = Immersive.OnArtwork, strokeWidth = 3.dp, modifier = Modifier.size(38.dp))
             }
         } else {
             OriginalTransportGlyph(
@@ -583,7 +584,7 @@ private fun OriginalTransportGlyph(
             Icon(
                 imageVector = glyph,
                 contentDescription = contentDescription,
-                tint = Color.White,
+                tint = Immersive.OnArtwork,
                 modifier = Modifier
                     .size(size)
                     .then(if (heightScale != 1f) Modifier.graphicsLayer { scaleY = heightScale } else Modifier),

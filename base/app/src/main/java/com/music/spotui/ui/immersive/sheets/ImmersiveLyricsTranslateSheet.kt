@@ -187,10 +187,10 @@ private fun TranslateSwitchRow(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = accent.value,
                 uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = Color(0xFF3A3A3F),
+                uncheckedTrackColor = Immersive.SwitchTrack,
                 uncheckedBorderColor = Color.Transparent,
                 disabledCheckedTrackColor = accent.value.copy(alpha = 0.4f),
-                disabledUncheckedTrackColor = Color(0xFF2A2A2E),
+                disabledUncheckedTrackColor = Immersive.SwitchTrackOff,
                 disabledUncheckedBorderColor = Color.Transparent,
             ),
         )

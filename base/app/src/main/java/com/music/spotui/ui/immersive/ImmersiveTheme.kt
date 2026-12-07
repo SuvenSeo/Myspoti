@@ -11,37 +11,81 @@ import androidx.compose.ui.unit.sp
 
 /*
  * The Immersive look's tokens, shared by every Immersive screen so they read as one app:
- * a black page, Inter by default, large bold titles, rounded covers, and one glass material (see
- * shell/ImmersiveGlass) for its bars, sheets and plates.
+ * a black page (or a near-white one in the light appearance: ThemeModePref), Inter by default,
+ * large bold titles, rounded covers, and one glass material (see shell/ImmersiveGlass) for its
+ * bars, sheets and plates.
+ *
+ * The appearance comes from ThemeModePref: DARK (the default) resolves every token to the value
+ * the look has always had, byte for byte; LIGHT resolves them to the light palette below; SYSTEM
+ * follows the phone. The tokens are Compose state, so flipping the setting redraws at once.
  */
 object Immersive {
     // Colours.
-    /** Black, or an extension's look background (unless the AMOLED setting is on). */
-    val Page: Color get() = if (app.myspoti.power.EnergySettings.oledBlack) Color.Black
+    /** The light palette is in use: LIGHT, or SYSTEM on a phone in light mode. */
+    val light: Boolean get() = com.music.spotui.data.preferences.ThemeModePref.light
+
+    /** Black (or an extension's look background, unless the AMOLED setting is on); near-white in light. */
+    val Page: Color get() = if (light) Color(0xFFF7F7FA)
+        else if (app.myspoti.power.EnergySettings.oledBlack) Color.Black
         else com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.BACKGROUND) ?: Color.Black
     /**
      * A card, a row, a chip, a sheet: the plate that sits on the page. With the AMOLED setting on,
      * it is the page's own black — the look is then black, hairlines and glass edges only, which is
-     * what an OLED panel needs to keep those pixels off.
+     * what an OLED panel needs to keep those pixels off. White in light.
      */
-    val Raised: Color get() = com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.SURFACE)
-        ?: if (app.myspoti.power.EnergySettings.oledBlack) Color.Black else Color(0xFF1C1C1E)
-    val Separator = Color.White.copy(alpha = 0.10f)
-    val Text = Color.White
-    val TextSecondary = Color.White.copy(alpha = 0.60f)
+    val Raised: Color get() = if (light) Color.White
+        else com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.SURFACE)
+            // AMOLED: the page is pure black and a surface is the darkest grey that still reads as a
+            // surface. Black on black was invisible — a row, a chip or a button with no plate at all.
+            ?: if (app.myspoti.power.EnergySettings.oledBlack) Color(0xFF0E0E10) else Color(0xFF1C1C1E)
+    val Separator: Color get() = if (light) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.10f)
+    val Text: Color get() = if (light) Color(0xFF0B0B0C) else Color.White
+    val TextSecondary: Color get() = if (light) Color(0xFF0B0B0C).copy(alpha = 0.60f) else Color.White.copy(alpha = 0.60f)
     // Real captions (counts, footnotes) are drawn in this: on the page it is 5.3:1 and on
     // Raised 5.2:1, above the 4.5:1 body text needs, and still quieter than TextSecondary (7.4:1).
-    // At 0.38 it measured 3.4:1 on black.
-    val TextTertiary = Color.White.copy(alpha = 0.50f)
+    // At 0.38 it measured 3.4:1 on black. In light 0.55 of near-black on white is 4.8:1.
+    val TextTertiary: Color get() = if (light) Color(0xFF0B0B0C).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.50f)
     /** The look's own pink until an Immersive accent colour is chosen in Settings, then that colour (links, the selected tab, toggles). */
     val Accent: Color get() = com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.ACCENT)
         ?: com.music.spotui.data.api.SupportReminder.run { if (immersiveAccentChosen) immersiveAccent.color else Color(0xFFFF4F7B) }
-    /** The flat glass body with nothing to sample; black-based under the AMOLED setting. */
-    val GlassFill: Color get() =
-        (if (app.myspoti.power.EnergySettings.oledBlack) Color.Black else Color(0xFF2C2C34)).copy(alpha = 0.88f)
-    val GlassEdge = Color.White.copy(alpha = 0.12f)
+    /**
+     * What sits on the accent: black, not white. White on the accent measures 3.15:1 on the default
+     * pink and 1.92:1 on the green a user can pick, under the 4.5:1 body text needs; black on those
+     * same accents is 6.16–10.94:1, which is why the explicit badge and the play pill already use it.
+     */
+    val OnAccent: Color = Color.Black
+    /** The flat glass body with nothing to sample; black-based under the AMOLED setting, near-white in light. */
+    val GlassFill: Color get() = if (light) Color(0xFFF4F4F7).copy(alpha = 0.88f)
+        else (if (app.myspoti.power.EnergySettings.oledBlack) Color.Black else Color(0xFF2C2C34)).copy(alpha = 0.88f)
+    val GlassEdge: Color get() = if (light) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.12f)
     /** The red of a destructive swipe, menu entry or confirmation (Leave, Remove, an error). */
-    val Destructive = Color(0xFFFF453A)
+    val Destructive: Color get() = if (light) Color(0xFFD70015) else Color(0xFFFF453A)
+    /**
+     * A veil over artwork (the player's wash, a sleeve's foot, a cover's scrim): black in dark,
+     * white in light. Use with the same alpha the dark look used.
+     */
+    val Scrim: Color get() = if (light) Color.White else Color.Black
+    /**
+     * Words and glyphs drawn over artwork or a scrim rather than on the page (the player's credits
+     * and controls, a cover's title): white in dark, near-black in light.
+     */
+    val OnArtwork: Color get() = if (light) Color(0xFF0B0B0C) else Color.White
+    /**
+     * Words on the player's pale tint (the "E" badge, a lit control): black in dark, where the
+     * tint is pale; white in light, where [com.music.spotui.ui.immersive.player.playerTintOf]
+     * gives a deep one.
+     */
+    val OnPlayerTint: Color get() = if (light) Color.White else Color.Black
+    /** A fill for a pressed/selected thing on the page or on glass: white at 12% in dark, black at 10% in light. */
+    val PressedFill: Color get() = if (light) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.12f)
+    /** A field inside a card (the rename dialog): white at 8% in dark, black at 5% in light. */
+    val FieldFill: Color get() = if (light) Color.Black.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.08f)
+    /** An off switch's track: dark grey in dark, the light grey iOS uses in light. */
+    val SwitchTrack: Color get() = if (light) Color(0xFFE3E3E6) else Color(0xFF3A3A3F)
+    /** An off, disabled switch's track. */
+    val SwitchTrackOff: Color get() = if (light) Color(0xFFEFEFF1) else Color(0xFF2A2A2E)
+    /** A hairline drawn on artwork or on a cover: white at 12% in dark, black at 12% in light. */
+    val ArtworkEdge: Color get() = if (light) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.12f)
 
     // Shapes.
     val CoverSmall: Shape = RoundedCornerShape(6.dp)
@@ -67,7 +111,11 @@ object Immersive {
      * The numbers live in [AppleTypeRamp] so they can be read and checked on their own; the
      * sizes and leading are sp, so the phone's font size scales all of them (Dynamic Type).
      */
-    private class Type(val sans: androidx.compose.ui.text.font.FontFamily, val display: androidx.compose.ui.text.font.FontFamily) {
+    private class Type(
+        val sans: androidx.compose.ui.text.font.FontFamily,
+        val display: androidx.compose.ui.text.font.FontFamily,
+        val light: Boolean,
+    ) {
         private val base = TextStyle(fontFamily = sans, color = Text)
         private val shown = TextStyle(fontFamily = display, color = Text)
         private fun TextStyle.step(step: AppleTypeRamp.Step): TextStyle = copy(
@@ -92,8 +140,11 @@ object Immersive {
         val families = com.music.spotui.ui.theme.families(
             com.music.spotui.data.preferences.AppFontPref.current(com.music.spotui.data.preferences.Look.IMMERSIVE),
         )
-        return type?.takeIf { it.sans === families.text && it.display === families.display }
-            ?: Type(families.text, families.display).also { type = it }
+        // The styles carry the ink colour, so the appearance is part of what they are made for:
+        // flipping Dark/Light makes them again, or every title would keep the old page's white.
+        val isLight = light
+        return type?.takeIf { it.sans === families.text && it.display === families.display && it.light == isLight }
+            ?: Type(families.text, families.display, isLight).also { type = it }
     }
     val LargeTitle: TextStyle get() = type().largeTitle
     val Title: TextStyle get() = type().title

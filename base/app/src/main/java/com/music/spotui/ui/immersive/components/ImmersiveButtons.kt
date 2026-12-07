@@ -73,7 +73,7 @@ fun ImmersiveButton(
 ) {
     // Lighting up (Shuffle on) fades the fill and the content instead of swapping them in one frame.
     val reduce = rememberReduceMotion()
-    val content by animateColorAsState(if (filled) Color.White else Immersive.Accent, stateFade(reduce), label = "buttonContent")
+    val content by animateColorAsState(if (filled) Immersive.OnAccent else Immersive.Accent, stateFade(reduce), label = "buttonContent")
     val fill by animateColorAsState(if (filled) Immersive.Accent else Immersive.Raised, stateFade(reduce), label = "buttonFill")
     Row(
         modifier = modifier
@@ -155,6 +155,10 @@ fun ImmersiveToggleChip(
                         .immersiveClickable(onClick = onClick, enabled = !loading, pressedScale = 0.9f)
                 } else {
                     Modifier
+                        // A plate of its own under the glass: the material's body is a dark
+                        // tint, so over a black page the chip was a rim and a glyph with no
+                        // button in it. This lifts it enough to read as one on any ground.
+                        .background(Color.White.copy(alpha = 0.10f), CircleShape)
                         .immersiveGlassSurface(CircleShape, interactionSource = source)
                         .clickable(
                             interactionSource = source,

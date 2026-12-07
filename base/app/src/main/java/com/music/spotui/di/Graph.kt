@@ -14,6 +14,8 @@ object Graph {
         app = application
         // The data saver first: on a metered network with it on, nothing may go out, not even the page.
         com.music.spotui.data.DataSaver.init(application)
+        // The Immersive look's appearance (dark, light, or the phone's): read before any screen draws.
+        com.music.spotui.data.preferences.ThemeModePref.init(application)
         // The Spotify session: hidden Web Player + API (operation hashes refresh themselves).
         MyspotiRuntime.start(application, loadPage = !com.music.spotui.data.DataSaver.active)
         // The streaming quality the user chose, set on the player at every page load.

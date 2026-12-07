@@ -282,8 +282,8 @@ internal fun AlbumBackdrop(
                     if (isLiked) Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5), Color(0xFFC4EFD9)))
                     // The Apple Music page: the sleeve's colour held down the page, never black.
                     else if (com.music.spotui.data.preferences.ApplePagesPref.on)
-                        Brush.verticalGradient(listOf(lerp(tint, Color.Black, 0.05f), applePagePage(tint), applePagePage(tint)))
-                    else Brush.verticalGradient(listOf(lerp(tint, Color.Black, 0.1f), lerp(tint, Color.Black, 0.62f), Immersive.Page)),
+                        Brush.verticalGradient(listOf(lerp(tint, Immersive.Scrim, 0.05f), applePagePage(tint), applePagePage(tint)))
+                    else Brush.verticalGradient(listOf(lerp(tint, Immersive.Scrim, 0.1f), lerp(tint, Immersive.Scrim, 0.62f), Immersive.Page)),
                 ),
             )
             when {
@@ -305,7 +305,7 @@ internal fun AlbumBackdrop(
             Box(
                 Modifier.matchParentSize().background(
                     Brush.verticalGradient(
-                        0.00f to Color.Black.copy(alpha = 0.42f),
+                        0.00f to Immersive.Scrim.copy(alpha = 0.42f),
                         0.20f to Color.Transparent,
                         0.55f to ground.copy(alpha = 0.28f),
                         0.82f to ground.copy(alpha = 0.82f),
@@ -326,7 +326,7 @@ internal fun AlbumBackdrop(
  * The ground of an Apple Music style page: the cover's colour, darkened only as far as the white
  * text on it needs. Never black, which is what the page behind the list used to fall to.
  */
-internal fun applePagePage(tint: Color): Color = lerp(tint, Color.Black, 0.72f)
+internal fun applePagePage(tint: Color): Color = lerp(tint, Immersive.Scrim, 0.72f)
 
 @Composable
 internal fun rememberImmersiveArtworkCollapse(titleTop: FloatState, fade: Dp = 30.dp): () -> Float {
@@ -515,7 +515,7 @@ internal fun AppleFloatingBar(
         // Dark only as the title arrives: over the sleeve the discs float on the art itself.
         Box(
             Modifier.matchParentSize().graphicsLayer { alpha = collapse() }.background(
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)),
+                Brush.verticalGradient(listOf(Immersive.Scrim.copy(alpha = 0.55f), Color.Transparent)),
             ),
         )
         Box(

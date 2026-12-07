@@ -776,7 +776,8 @@ private fun PanelRow(
         label = "lyricGlow",
     )
     val pickedFill by animateColorAsState(
-        if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+        // The line under the finger: a lift of the page's own ink, so it reads in either appearance.
+        if (selected) Immersive.Text.copy(alpha = 0.16f) else Color.Transparent,
         tween(180), label = "lyricPicked",
     )
     val shape = Modifier
@@ -936,7 +937,7 @@ private fun secondaryStyle(base: TextStyle, lane: Boolean?): TextStyle =
 
 // ─── Genius notes on the lines ───────────────────────────────────────────────────────────
 
-private val NOTE_PILL_COLOR = Color.White.copy(alpha = 0.09f)
+private val NOTE_PILL_COLOR: Color get() = Immersive.Text.copy(alpha = 0.09f)
 private val NOTE_PILL_PAD_H = 7.dp
 private val NOTE_PILL_INSET = 3.dp
 private val NOTE_PILL_RADIUS = 12.dp
@@ -1030,12 +1031,12 @@ private fun NoteMark(onOpen: () -> Unit) {
             modifier = Modifier
                 .size(NOTE_MARK_SIZE)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.16f)),
+                .background(Immersive.Text.copy(alpha = 0.16f)),
         ) {
             Icon(
                 Icons.Rounded.FormatQuote,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.9f),
+                tint = Immersive.Text.copy(alpha = 0.9f),
                 modifier = Modifier.size(15.dp),
             )
         }
@@ -1091,9 +1092,9 @@ private fun PanelVoice(
 ) {
     // The line being sung is white; every other one takes a quieter white. Faded across the
     // handover rather than cut, so a line warms as it is reached and cools as it is left.
-    // Lyrics with no timing have no line being sung, and stay white throughout.
+    // Lyrics with no timing have no line being sung, and stay at full ink throughout.
     val color by animateColorAsState(
-        targetValue = if (isActive || !synced) Color.White else Immersive.TextSecondary.copy(alpha = 0.85f),
+        targetValue = if (isActive || !synced) Immersive.Text else Immersive.TextSecondary.copy(alpha = 0.85f),
         label = "lyricLineColor",
     )
     if (row.isWordSynced && synced) {
@@ -1151,7 +1152,7 @@ private fun PanelBackground(
     modifier: Modifier = Modifier,
 ) {
     val color by animateColorAsState(
-        targetValue = if (isActive || !synced) Color.White else Immersive.TextSecondary.copy(alpha = 0.85f),
+        targetValue = if (isActive || !synced) Immersive.Text else Immersive.TextSecondary.copy(alpha = 0.85f),
         label = "lyricBackgroundColor",
     )
     val dimmer = modifier.graphicsLayer { alpha = BACKGROUND_ALPHA }
@@ -1240,7 +1241,7 @@ private fun GapRow(
                         // Each dot owns its share of the break and fills across it.
                         val lit = (through * GAP_DOTS - dot).coerceIn(0f, 1f)
                         drawCircle(
-                            color = Color.White.copy(alpha = GAP_DOT_REST + (1f - GAP_DOT_REST) * lit),
+                            color = Immersive.Text.copy(alpha = GAP_DOT_REST + (1f - GAP_DOT_REST) * lit),
                             radius = radius,
                             center = Offset(radius + dot * stride, size.height / 2f),
                         )
@@ -1299,8 +1300,8 @@ private fun LyricsSkeleton(modifier: Modifier = Modifier) {
                                     val startX = -band + (sweep?.value ?: 0f) * (full + band * 2)
                                     val brush = Brush.horizontalGradient(
                                         colors = listOf(
-                                            Color.White.copy(alpha = 0.10f),
-                                            Color.White.copy(alpha = 0.26f),
+                                            Immersive.Text.copy(alpha = 0.10f),
+                                            Immersive.Text.copy(alpha = 0.26f),
                                             Color.White.copy(alpha = 0.10f),
                                         ),
                                         startX = startX,

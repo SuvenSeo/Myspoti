@@ -366,10 +366,10 @@ private fun AppleMusicPlayer(
 
     // The shape was decided above: this is the portrait arrangement.
     // A downward drag anywhere on it pulls the sheet, not only from the sleeve.
-    Box(modifier.fillMaxSize().background(Color.Black).dragToClose()) {
+    Box(modifier.fillMaxSize().background(Immersive.Page).dragToClose()) {
         // The wash: the cover's colours behind everything, dark enough for white words over it.
         PlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
+        Box(Modifier.fillMaxSize().background(Immersive.Scrim.copy(alpha = 0.32f)))
         CompositionLocalProvider(LocalPlayerTint provides tint) {
             Column(Modifier.fillMaxSize()) {
                 // ---- The sleeve: the page's top, edge to edge under both bars ----
@@ -410,15 +410,21 @@ private fun AppleMusicPlayer(
                             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = canvasOpen.value },
                         )
                         com.music.spotui.ui.components.SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
+                        // A pale field under the status bar in light: its icons are dark there, and
+                        // a dark sleeve's top would swallow them.
+                        if (Immersive.light) Box(
+                            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(140.dp)
+                                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.65f), Color.Transparent))),
+                        )
                         // The sleeve's foot dissolves into the page's wash, so the words below sit on
                         // one ground with it rather than on a picture that stops at a line.
                         Box(
                             Modifier.fillMaxSize().background(
                                 Brush.verticalGradient(
                                     0.52f to Color.Transparent,
-                                    0.72f to Color.Black.copy(alpha = 0.18f),
-                                    0.88f to Color.Black.copy(alpha = 0.42f),
-                                    1.00f to Color.Black.copy(alpha = 0.55f),
+                                    0.72f to Immersive.Scrim.copy(alpha = if (Immersive.light) 0.55f else 0.18f),
+                                    0.88f to Immersive.Scrim.copy(alpha = if (Immersive.light) 0.82f else 0.42f),
+                                    1.00f to Immersive.Scrim.copy(alpha = if (Immersive.light) 0.90f else 0.55f),
                                 ),
                             ),
                         )
@@ -430,7 +436,7 @@ private fun AppleMusicPlayer(
                                 .padding(top = 8.dp)
                                 .size(width = 36.dp, height = 5.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.32f)),
+                                .background(Immersive.OnArtwork.copy(alpha = 0.32f)),
                         )
                     }
                 }
@@ -549,7 +555,7 @@ private fun AppleFootButton(
         modifier = Modifier
             .size(52.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (highlighted) 0.22f else 0.10f))
+            .background(Immersive.OnArtwork.copy(alpha = if (highlighted) 0.22f else 0.10f))
             .immersiveClickable(pressedScale = 0.9f, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
@@ -557,7 +563,7 @@ private fun AppleFootButton(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = Color.White.copy(alpha = if (highlighted) 1f else 0.82f),
+            tint = Immersive.OnArtwork.copy(alpha = if (highlighted) 1f else 0.82f),
             modifier = Modifier.size(22.dp),
         )
     }
@@ -643,7 +649,7 @@ private fun FullBleedImmersivePlayer(
     // the clip stays full screen, so the controls sprang about over it and the wave crossed the
     // video (reported as the end of the mix bugging on a Canvas).
     val mixMotion = state.mixPulse.takeIf { panel == Panel.NONE && !canvasOn }
-    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black).mixWave(mixMotion, Color.White).dragToClose()) {
+    BoxWithConstraints(modifier.fillMaxSize().background(Immersive.Page).mixWave(mixMotion, Immersive.OnArtwork).dragToClose()) {
         // Wider than tall (a phone on its side, a tablet), or a large portrait tablet: the cover
         // beside the controls. Very wide windows (DeX, large tablets): the lyrics and the queue
         // open in a third pane instead of over the cover.
@@ -686,7 +692,13 @@ private fun FullBleedImmersivePlayer(
             com.music.spotui.ui.components.ArtworkFade(state.coverUrl)
         }
         // Under an open panel the sleeve steps back: the list needs a quieter field than its art.
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.45f * collapse.value }.background(Color.Black))
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.45f * collapse.value }.background(Immersive.Scrim))
+        // On the light palette the chevron over the sleeve needs a pale field: the words and
+        // glyphs there are near-black, and a dark cover would swallow them.
+        if (Immersive.light) Box(
+            Modifier.fillMaxWidth().height(190.dp)
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.80f), Color.Transparent))),
+        )
         }
         // An AutoMix mix: the content draws in with it and springs back after it, the backdrop stays.
         Box(Modifier.fillMaxSize().mixSqueeze(mixMotion)) {
@@ -848,7 +860,7 @@ private fun PlayerArtwork(
                 scaleY = scale
                 alpha = 1f - opened
             }
-            .background(Color.Black)
+            .background(Immersive.Page)
             .dragToClose()
             .swipeToChangeTrack(enabled = panel == Panel.NONE, actions = actions)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onTap() },
@@ -875,8 +887,8 @@ private const val CANVAS_OPEN_ZOOM = 0.08f
 /** How much the sleeve grows as it opens into the clip. */
 private const val CANVAS_COVER_GROW = 0.12f
 /** Over a Canvas: the handle and the credits at the top, the controls at the foot. */
-private val CanvasShade = Brush.verticalGradient(
-    listOf(Color.Black.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.05f), Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.8f)),
+private val CanvasShade: Brush get() = Brush.verticalGradient(
+    listOf(Immersive.Scrim.copy(alpha = 0.45f), Immersive.Scrim.copy(alpha = 0.05f), Immersive.Scrim.copy(alpha = 0.35f), Immersive.Scrim.copy(alpha = 0.8f)),
 )
 
 /**
@@ -981,7 +993,7 @@ private fun RowScope.PlayerCredits(
                     Text(
                         text = stringResource(R.string.explicit_badge),
                         style = Immersive.Caption.copy(fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold),
-                        color = Color.Black,
+                        color = Immersive.OnPlayerTint,
                     )
                 }
             }
@@ -1028,7 +1040,7 @@ private fun RowScope.PlayerCredits(
     if (onMore != null) Icon(
         imageVector = Icons.Rounded.MoreHoriz,
         contentDescription = stringResource(R.string.immersive_player_more),
-        tint = Color.White,
+        tint = Immersive.OnArtwork,
         modifier = Modifier
             .size(39.dp)
             .clip(CircleShape)
@@ -1314,7 +1326,7 @@ fun OriginalImmersivePlayer(
     // the clip stays full screen, so the controls sprang about over it and the wave crossed the
     // video (reported as the end of the mix bugging on a Canvas).
     val mixMotion = state.mixPulse.takeIf { panel == OriginalPanel.NONE && !canvasOn }
-    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black).mixWave(mixMotion, Color.White).dragToClose()) {
+    BoxWithConstraints(modifier.fillMaxSize().background(Immersive.Page).mixWave(mixMotion, Immersive.OnArtwork).dragToClose()) {
         // Wider than tall (a phone on its side, a tablet), or a large portrait tablet: the cover
         // beside the controls. Very wide windows (DeX, large tablets): the lyrics and the queue
         // open in a third pane instead of over the cover.
@@ -1322,6 +1334,9 @@ fun OriginalImmersivePlayer(
         val landscape = maxWidth > maxHeight || window.twoPane
         val sidePane = window.large && maxWidth >= ORIGINAL_SIDE_PANE_MIN_WIDTH
         OriginalPlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
+        // The mesh is tuned to carry white words; in the light appearance it is washed pale so the
+        // near-black credits and controls can read on it.
+        if (Immersive.light) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.72f)))
         if (canvasUrl != null) {
             com.music.spotui.ui.screens.CanvasVideo(
                 url = canvasUrl,
@@ -1540,8 +1555,8 @@ private const val ORIGINAL_CANVAS_OPEN_ZOOM = 0.08f
 /** How much the sleeve grows as it opens into the clip. */
 private const val ORIGINAL_CANVAS_COVER_GROW = 0.12f
 /** Over a Canvas: the handle and the credits at the top, the controls at the foot. */
-private val OriginalCanvasShade = Brush.verticalGradient(
-    listOf(Color.Black.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.05f), Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.8f)),
+private val OriginalCanvasShade: Brush get() = Brush.verticalGradient(
+    listOf(Immersive.Scrim.copy(alpha = 0.45f), Immersive.Scrim.copy(alpha = 0.05f), Immersive.Scrim.copy(alpha = 0.35f), Immersive.Scrim.copy(alpha = 0.8f)),
 )
 
 /**
@@ -1644,7 +1659,7 @@ private fun RowScope.OriginalPlayerCredits(
                     Text(
                         text = stringResource(R.string.explicit_badge),
                         style = Immersive.Caption.copy(fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold),
-                        color = Color.Black,
+                        color = Immersive.OnPlayerTint,
                     )
                 }
             }
@@ -1932,7 +1947,7 @@ private fun GlassImmersivePlayer(
     val sleeveGlass = rememberLayerBackdrop()
     val sheetShape = remember { RoundedCornerShape(32.dp) }
 
-    Box(modifier.fillMaxSize().background(Color.Black).dragToClose()) {
+    Box(modifier.fillMaxSize().background(Immersive.Page).dragToClose()) {
         Box(Modifier.fillMaxSize().layerBackdrop(sleeveGlass)) {
             PlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
             GlideImage(
@@ -1961,10 +1976,10 @@ private fun GlassImmersivePlayer(
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.25f),
+                        0f to Immersive.Scrim.copy(alpha = if (Immersive.light) 0.70f else 0.25f),
                         0.28f to Color.Transparent,
-                        0.52f to Color.Black.copy(alpha = 0.15f),
-                        1f to Color.Black.copy(alpha = 0.45f),
+                        0.52f to Immersive.Scrim.copy(alpha = 0.15f),
+                        1f to Immersive.Scrim.copy(alpha = 0.45f),
                     ),
                 ),
             )

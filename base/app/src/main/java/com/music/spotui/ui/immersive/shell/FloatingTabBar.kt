@@ -72,6 +72,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.runtime.LaunchedEffect
@@ -544,7 +545,7 @@ internal object FloatingTabBarDefaults {
     @Composable
     fun colors(
         backgroundColor: Color = Color.Transparent,
-        indicatorColor: Color = Color.White.copy(alpha = 0.12f),
+        indicatorColor: Color = Immersive.PressedFill,
     ): FloatingTabBarColors = FloatingTabBarColors(
         backgroundColor = backgroundColor,
         indicatorColor = indicatorColor,

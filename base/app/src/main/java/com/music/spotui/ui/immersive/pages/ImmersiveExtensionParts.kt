@@ -71,7 +71,7 @@ internal fun ImmersiveSwitch(checked: Boolean, onChecked: (Boolean) -> Unit) {
             checkedThumbColor = Color.White,
             checkedTrackColor = Immersive.Accent,
             uncheckedThumbColor = Color.White,
-            uncheckedTrackColor = Color(0xFF3A3A3F),
+            uncheckedTrackColor = Immersive.SwitchTrack,
             uncheckedBorderColor = Color.Transparent,
         ),
     )

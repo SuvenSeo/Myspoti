@@ -2,6 +2,35 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 8.0.0
+
+- ☀️ **A light appearance, dark still the default.** Settings → Display → Appearance: Dark (as it
+  always was), Light, or follow the phone. In light the page is near-white, a card is white, the
+  ink is near-black, separators are black hairlines and the glass is a white plate — the same
+  material, lit the other way. Dark resolves to exactly the values it had, so nothing about the
+  look you know changes unless you ask for light. The lyrics and queue panels' ink follows it too.
+- 📳 **Real haptics, everywhere a finger lands.** One vocabulary of seventeen events — selection
+  ticks on the tab bar and its pill, a press and release on every card and button, a longer buzz on
+  a long press, an on/off click for switches and chips, detents when a sheet snaps, a tick per
+  percent while scrubbing, a threshold click on a swipe, a thud when a dragged row lands, success
+  and error for likes and downloads, and the transport's own light and medium impacts — each with
+  the best the phone can do: a composed multi-step effect on Android 11+, a predefined effect on 10,
+  a view constant below that. Off / Light / Full in Settings → Display in both looks, silent when
+  the system's haptic feedback is off, and nothing fires twice for one gesture.
+- 🔍 **Buttons and rows are visible on the AMOLED setting again.** The full-black setting had made
+  every raised surface pure black too, so a card, a row or a chip had no plate on the black page.
+  The page stays pure black; a surface is the darkest grey that still reads as one.
+- 🖋️ **Black on the accent, not white.** The filled button drew white on the accent — 1.92:1 on the
+  green accent, under the 4.5:1 body text needs. It draws the accent's own ink now (6.16–10.94:1 on
+  every accent), as the explicit badge and the play pill already did.
+- 🧪 **A layout check suite that renders the screens.** Twenty-four tests draw the player in all
+  three styles at three window shapes, plus Home, Search, Library, Settings, the queue, the lyrics
+  panel, a playlist page and an artist page at two sizes, and fail on a control that collapses to
+  zero height, lands off the window or goes missing. 7.0.0's broken player fails five of them.
+- 📚 Three studies in the repo: this one's predecessors — `docs/research/ui-next-2026-12.md` (28
+  ranked items across the surfaces we had never compared) and
+  `docs/research/visual-system-2026-12.md` (24 places where the look stops looking like one app).
+
 ## 7.1.0
 
 - 🪟 **A Liquid Glass player.** Settings → Display → Player style now has a third choice: the sleeve

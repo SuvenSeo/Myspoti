@@ -160,20 +160,25 @@ private const val THIN_DP = 56f
 /** From this size on a surface is "large" glass: a sheet or a card, whose text must stay readable. */
 private const val LARGE_DP = 200f
 
-/** The glass's own body over the refracted page: dark, so white text holds on any artwork. */
-internal val GlassTint: Color get() =
-    (if (app.myspoti.power.EnergySettings.oledBlack) Color.Black else Color(0xFF1C1C22)).copy(alpha = 0.42f)
+/**
+ * The glass's own body over the refracted page: dark, so white text holds on any artwork; a
+ * white-based body in light, so near-black text holds instead.
+ */
+internal val GlassTint: Color get() = if (Immersive.light) Color.White.copy(alpha = 0.55f)
+    else (if (app.myspoti.power.EnergySettings.oledBlack) Color.Black else Color(0xFF1C1C22)).copy(alpha = 0.42f)
 
 /**
  * A clear glass plate: the player's control row, whose glyphs stay bare on the artwork. The body
  * is a whisper, so what the glass does to the page (the blur, the lens, the rim) carries it.
  */
-internal val GlassClearTint = Color(0xFF1C1C22).copy(alpha = 0.22f)
+internal val GlassClearTint: Color get() =
+    if (Immersive.light) Color.White.copy(alpha = 0.28f) else Color(0xFF1C1C22).copy(alpha = 0.22f)
 
 /** Alpha of the body on large glass: more opaque, there is text on it. */
 private const val LARGE_TINT_ALPHA = 0.60f
 
-private val GlassShadow = Shadow(radius = 18.dp, color = Color.Black.copy(alpha = 0.22f))
+private val GlassShadow: Shadow get() =
+    Shadow(radius = 18.dp, color = Color.Black.copy(alpha = if (Immersive.light) 0.12f else 0.22f))
 
 /** A brighter, thicker specular rim than the library's default, like iOS 26's glass edge. */
 private val GlassHighlight = Highlight(width = 0.75f.dp, alpha = 0.9f)
@@ -245,13 +250,15 @@ internal fun Modifier.immersiveLiquidGlass(
     val body = intensity.bodyScale
     val diffusion = intensity.diffusionScale
     // Stable across recompositions: a new lambda per call would rebuild the effect chain.
-    val effects = remember(bend, press, diffusion) {
+    val lightGlass = Immersive.light
+    val effects = remember(bend, press, diffusion, lightGlass) {
         val block: com.music.spotui.ui.immersive.shell.backdrop.BackdropEffectScope.() -> Unit = {
             val k = GLASS_RESOLUTION_SCALE
             val minDp = size.minDimension / k / density
             val depth = ((minDp - THIN_DP) / (LARGE_DP - THIN_DP)).coerceIn(0f, 1f)
-            // Vibrancy, and a touch darker so a bright cover behind never washes the text out.
-            colorControls(brightness = -0.03f, saturation = 1.6f)
+            // Vibrancy, and a touch darker so a bright cover behind never washes the text out;
+            // in light a touch brighter, so a dark cover behind never washes the near-black out.
+            colorControls(brightness = if (lightGlass) 0.22f else -0.03f, saturation = if (lightGlass) 0.8f else 1.6f)
             blur(mix(3.5f, 14f, depth) * density * k * diffusion)
             if (bend) {
                 val bulge = 1f + PRESS_BULGE * (press?.invoke() ?: 0f)
