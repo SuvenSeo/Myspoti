@@ -289,10 +289,18 @@ fun ImmersivePlayer(
 ) {
     // The player's style is a choice (Settings > Display, both looks): the sleeve as the page, or
     // the card it was. Each is its own drawing, so switching shows the other whole.
-    if (com.music.spotui.data.preferences.PlayerStylePref.fullBleed) {
-        AppleMusicPlayer(state, actions, modifier, navController)
-    } else {
-        OriginalImmersivePlayer(state, actions, modifier, navController)
+    //
+    // The shape is decided here, before any of them is set up: a phone on its side draws the
+    // sleeve beside the controls, and the portrait arrangement (its sleeve lookup, its own palette,
+    // its volume receiver, its Canvas look-up) must not be built to be thrown away behind it.
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
+        if (com.music.spotui.data.preferences.PlayerStylePref.fullBleed) {
+            if (landscape) FullBleedImmersivePlayer(state, actions, Modifier, navController)
+            else AppleMusicPlayer(state, actions, Modifier, navController)
+        } else {
+            OriginalImmersivePlayer(state, actions, modifier, navController)
+        }
     }
 }
 
@@ -303,7 +311,8 @@ fun ImmersivePlayer(
  * into a header, which is how the Apple Music app shows them.
  *
  * A phone on its side (and a two-pane window) keeps the layout this player had: the cover beside
- * the controls, which is the only shape that fits there.
+ * the controls, which is the only shape that fits there. [ImmersivePlayer] picks that shape before
+ * this arrangement is set up, so it is only ever given a portrait window.
  */
 @OptIn(ExperimentalGlideComposeApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -351,12 +360,8 @@ private fun AppleMusicPlayer(
     // Back leaves the panel first; the sheet closes on the next one.
     BackHandler(enabled = panel != Panel.NONE) { panel = Panel.NONE }
 
-    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black)) {
-        val window = com.music.spotui.ui.components.windowSize()
-        val landscape = maxWidth > maxHeight || window.twoPane
-        if (landscape) {
-            FullBleedImmersivePlayer(state, actions, modifier, navController)
-        } else {
+    // The shape was decided above: this is the portrait arrangement.
+    Box(modifier.fillMaxSize().background(Color.Black)) {
         // The wash: the cover's colours behind everything, dark enough for white words over it.
         PlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
@@ -503,7 +508,6 @@ private fun AppleMusicPlayer(
                     }
                 }
             }
-        }
         }
     }
 
