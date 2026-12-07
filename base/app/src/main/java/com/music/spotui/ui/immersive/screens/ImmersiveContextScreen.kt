@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1106,18 +1107,21 @@ private fun PageDownloadButton(p: ContextPageModel, onAskRemoveDownloads: () -> 
 }
 
 /**
- * The white Play pill of the Apple Music page: black glyph and word on white, a capsule of a fixed
- * 132 x 46 dp so the two discs either side of it never move as the word changes to Pause.
+ * The white Play pill of the Apple Music page: black glyph and word on white, a capsule of at least
+ * 132 x 46 dp so the two discs either side of it never move as the word changes to Pause. A least
+ * size, not a fixed one: at the phone's larger text sizes the word needs the room and the capsule
+ * grows around it instead of cutting it (Dynamic Type).
  */
 @Composable
 private fun ApplePlayPill(playing: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
-            .width(132.dp)
-            .height(46.dp)
+            .widthIn(min = 132.dp)
+            .heightIn(min = 46.dp)
             .clip(CircleShape)
             .background(Color.White)
-            .immersiveClickable(onClick = onClick),
+            .immersiveClickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

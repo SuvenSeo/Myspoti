@@ -556,7 +556,9 @@ private fun ShortcutGrid(navController: NavController, items: List<HomeItem>, pl
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .weight(1f)
-                            .height(56.dp)
+                            // A least height: 56 dp at the default text size, taller when the
+                            // phone's text size makes the two-line name need it (Dynamic Type).
+                            .heightIn(min = 56.dp)
                             .pressHint { prefetchHomeItem(item) }
                             // A plate of the app's glass, the cover sitting in it with its rim showing.
                             .immersiveGlassSurface(Immersive.CoverMedium)

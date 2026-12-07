@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -69,12 +69,14 @@ fun ImmersiveSearchField(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            // Fixed height prevents the row from growing when text is entered.
-            .height(46.dp)
+            // 46 dp at the default text size (the row does not grow as text is typed: the field
+            // is single-line); a least height, so the phone's larger text sizes make it taller
+            // instead of clipping the hint and the query (Dynamic Type).
+            .heightIn(min = 46.dp)
             .background(Immersive.Raised, Immersive.Button)
             // Asymmetric: the magnifier is a button and wants a real touch target, so it is given
             // the room by pulling the field's own start padding in.
-            .padding(start = 8.dp, end = 12.dp),
+            .padding(start = 8.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
