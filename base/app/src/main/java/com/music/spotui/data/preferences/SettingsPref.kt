@@ -322,6 +322,21 @@ object LiquidGlassPref {
 }
 
 /**
+ * Radio in the Immersive tab bar (Settings > Display): off by default, so the bar stays Home,
+ * Library and Search as it always was. On, Radio joins the pill between them.
+ */
+object RadioTabPref {
+    private const val KEY = "immersive_radio_tab"
+    var on by androidx.compose.runtime.mutableStateOf(prefs(com.music.spotui.di.Graph.app).getBoolean(KEY, false))
+        private set
+
+    fun set(c: Context, value: Boolean) {
+        on = value
+        prefs(c).edit().putBoolean(KEY, value).apply()
+    }
+}
+
+/**
  * "Lyrics preview in the player" (Settings > Display, Classic look): the lyrics card under the
  * player. On by default; off, the lyrics still open with a flick up on the cover.
  */

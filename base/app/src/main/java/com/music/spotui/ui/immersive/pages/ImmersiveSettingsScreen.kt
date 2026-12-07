@@ -1006,6 +1006,15 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
             }
         }
         immersiveGroup("display") {
+            // Radio in the bar: off, the tab bar is Home, Library and Search as it always was.
+            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_radio_tab_title),
+                    checked = com.music.spotui.data.preferences.RadioTabPref.on,
+                    onChecked = { com.music.spotui.data.preferences.RadioTabPref.set(ctx, it) },
+                    detail = stringResource(R.string.settings_radio_tab_detail),
+                )
+            }
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
                 val glass = com.music.spotui.ui.immersive.shell.liquidGlassAvailability()
                 val unsupported = glass == com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.UNSUPPORTED

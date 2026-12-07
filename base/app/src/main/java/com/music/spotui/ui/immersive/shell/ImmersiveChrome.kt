@@ -278,7 +278,7 @@ fun ImmersiveBottomChrome(
 /** The folded tab bar: the current tab's glyph on a glass disc; a tap unfolds it. */
 @Composable
 private fun MinimizedTabPill(selectedTab: String, onClick: () -> Unit) {
-    val item = TabItems.firstOrNull { it.route == selectedTab } ?: Routes.Home
+    val item = tabItems().firstOrNull { it.route == selectedTab } ?: Routes.Home
     val source = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier

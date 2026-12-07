@@ -2,6 +2,20 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 7.0.1
+
+- 🩹 **The player's layout, back where it was.** 7.0.0 shipped with a broken player: the whole
+  controls column collapsed to the bottom edge and the cover shrank to the header's thumbnail, in
+  both player styles. The two hairline ticks added at the ends of the seek bar were drawn by a
+  canvas that filled all the space offered to it instead of the bar's own height, so the bar took
+  the player's remaining height and pushed everything else out. They now take the bar's size and
+  nothing more. Found by rendering the player off-device at 411 × 891 and 891 × 411 and reading the
+  layout tree, not by eye.
+- 🌑 **The AMOLED setting is a full black now, not just a black background.** Cards, rows, chips,
+  sheets and the glass body all go to the page's own black, so the whole Immersive look is black
+  with hairlines and glass edges — every pixel an OLED panel can switch off. Settings → Display →
+  AMOLED Theme, in both looks; the detail line says what it does now.
+
 ## 7.0.0
 
 The release where the app stopped spending frames it did not need, and picked up the behaviours it was missing next to Apple Music. Nothing was restyled: every screen you know is the screen you know, drawn once instead of three times.
