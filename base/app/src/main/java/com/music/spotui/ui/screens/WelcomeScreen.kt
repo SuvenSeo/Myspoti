@@ -147,18 +147,27 @@ fun WelcomeScreen(onLogin: () -> Unit) {
     }
 }
 
+/**
+ * How far the glow has drifted, as a function read where it is drawn. Read in the draw phase, the
+ * drift redraws the light alone: read in composition, its 16 s turn recomposed this screen at the
+ * frame rate for as long as it was up.
+ */
+@Composable
+internal fun rememberGlowPhase(reduce: Boolean): () -> Float {
+    // "Remove animations": the light stays where it starts.
+    if (reduce) return { 0f }
+    val t = rememberInfiniteTransition(label = "glow")
+    val p = t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(16_000, easing = LinearEasing)), label = "phase")
+    return { p.value }
+}
+
 /** A soft green light behind the logo, drifting slowly. */
 @Composable
 internal fun Glow(modifier: Modifier = Modifier, alpha: Float = 0.30f) {
-    // "Remove animations": the light stays where it starts.
-    val reduce = com.music.spotui.ui.look.rememberReduceMotion()
-    val phase = if (reduce) 0f else {
-        val t = rememberInfiniteTransition(label = "glow")
-        val p by t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(16_000, easing = LinearEasing)), label = "phase")
-        p
-    }
+    val phase = rememberGlowPhase(com.music.spotui.ui.look.rememberReduceMotion())
     Canvas(modifier) {
-        val c = Offset(size.width * (0.5f + 0.12f * sin(phase)), size.height * (0.30f + 0.05f * cos(phase)))
+        val p = phase()
+        val c = Offset(size.width * (0.5f + 0.12f * sin(p)), size.height * (0.30f + 0.05f * cos(p)))
         val r = size.width * 1.05f
         drawCircle(Brush.radialGradient(listOf(AppAccent.copy(alpha = alpha), Color.Transparent), c, r), r, c)
     }
