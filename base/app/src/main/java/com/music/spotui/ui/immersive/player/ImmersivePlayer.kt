@@ -363,7 +363,8 @@ private fun AppleMusicPlayer(
     BackHandler(enabled = panel != Panel.NONE) { panel = Panel.NONE }
 
     // The shape was decided above: this is the portrait arrangement.
-    Box(modifier.fillMaxSize().background(Color.Black)) {
+    // A downward drag anywhere on it pulls the sheet, not only from the sleeve.
+    Box(modifier.fillMaxSize().background(Color.Black).dragToClose()) {
         // The wash: the cover's colours behind everything, dark enough for white words over it.
         PlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
@@ -640,7 +641,7 @@ private fun FullBleedImmersivePlayer(
     // the clip stays full screen, so the controls sprang about over it and the wave crossed the
     // video (reported as the end of the mix bugging on a Canvas).
     val mixMotion = state.mixPulse.takeIf { panel == Panel.NONE && !canvasOn }
-    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black).mixWave(mixMotion, Color.White)) {
+    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black).mixWave(mixMotion, Color.White).dragToClose()) {
         // Wider than tall (a phone on its side, a tablet), or a large portrait tablet: the cover
         // beside the controls. Very wide windows (DeX, large tablets): the lyrics and the queue
         // open in a third pane instead of over the cover.
@@ -1286,7 +1287,7 @@ fun OriginalImmersivePlayer(
     // the clip stays full screen, so the controls sprang about over it and the wave crossed the
     // video (reported as the end of the mix bugging on a Canvas).
     val mixMotion = state.mixPulse.takeIf { panel == OriginalPanel.NONE && !canvasOn }
-    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black).mixWave(mixMotion, Color.White)) {
+    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black).mixWave(mixMotion, Color.White).dragToClose()) {
         // Wider than tall (a phone on its side, a tablet), or a large portrait tablet: the cover
         // beside the controls. Very wide windows (DeX, large tablets): the lyrics and the queue
         // open in a third pane instead of over the cover.
@@ -1451,7 +1452,7 @@ fun OriginalImmersivePlayer(
                                     constraints.constrainHeight(placeable.height),
                                 ) { placeable.placeRelative(start, 0) }
                             }
-                            .height(ORIGINAL_HEADER_HEIGHT)
+                            .heightIn(min = ORIGINAL_HEADER_HEIGHT)
                             .dragToClose(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

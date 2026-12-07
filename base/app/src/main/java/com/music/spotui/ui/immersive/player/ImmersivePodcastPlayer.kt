@@ -330,7 +330,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
         Spacer(Modifier.height(18.dp))
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).dragToClose()) {
         // Wider than tall (a phone on its side, a tablet): the card beside the controls.
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
         PlayerBackdrop(palette, palette, blend = null, trackKey = state.coverUrl)
@@ -749,7 +749,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
         Spacer(Modifier.height(18.dp))
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).dragToClose()) {
         // Wider than tall (a phone on its side, a tablet): the cover beside the controls.
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
         MeshGradientBackground(palette = palette, trackKey = state.coverUrl)
@@ -791,7 +791,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                                     modifier = Modifier.titleMarquee(),
                                 )
                             }
-                            Row(Modifier.fillMaxWidth().height(ORIGINAL_TITLE_HEIGHT), verticalAlignment = Alignment.CenterVertically) { credits() }
+                            Row(Modifier.fillMaxWidth().heightIn(min = ORIGINAL_TITLE_HEIGHT), verticalAlignment = Alignment.CenterVertically) { credits() }
                             Spacer(Modifier.height(8.dp))
                             controls()
                         }
@@ -838,7 +838,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                         Spacer(Modifier.height(ORIGINAL_ART_TITLE_GAP))
                         // The episode and its show, the star of the saved episodes and the episode's menu.
                         Row(
-                            modifier = Modifier.width(contentWidth).height(ORIGINAL_TITLE_HEIGHT).dragToClose(),
+                            modifier = Modifier.width(contentWidth).heightIn(min = ORIGINAL_TITLE_HEIGHT).dragToClose(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             credits()

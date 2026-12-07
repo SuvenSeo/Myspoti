@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -120,7 +121,8 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .height(MINI_HEIGHT)
+                // At least the capsule's height; a larger font size makes it taller rather than clipped.
+                .heightIn(min = MINI_HEIGHT)
                 // Where the full player rises from and sinks back to; cleared with this capsule.
                 .miniPlayerAnchor()
                 .miniPlayerGestures()
