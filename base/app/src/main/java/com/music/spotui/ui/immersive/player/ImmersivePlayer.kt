@@ -180,6 +180,8 @@ private val CLOSE_STRIP_HEIGHT = 44.dp
 private const val PANEL_TRAVEL_MS = com.music.spotui.ui.immersive.motion.ImmersiveMotion.LONG_MS
 
 private val ArtCorner = RoundedCornerShape(8.dp)
+/** How far the sleeve stands off the wash: a soft shadow under its foot, as a card's. */
+private val SLEEVE_SHADOW = 12.dp
 /** How much bigger the cover is on an AutoMix beat (the player draws in around it meanwhile). */
 private const val MIX_BEAT_GROW = 0.025f
 
@@ -372,11 +374,14 @@ private fun AppleMusicPlayer(
                     Box(
                         Modifier
                             .fillMaxSize()
+                            // The sleeve is a thing lying on the wash, not a hole in it: it casts a
+                            // soft shadow under its own foot, and answers the finger like a card.
+                            .graphicsLayer { shadowElevation = SLEEVE_SHADOW.toPx() }
                             .dragToClose()
                             .swipeToChangeTrack(enabled = panel == Panel.NONE, actions = actions)
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            .immersiveClickable(pressedScale = 0.97f, onClick = {
                                 if (panel != Panel.NONE) panel = Panel.NONE
-                            },
+                            }),
                     ) {
                         GlideImage(
                             model = sleeveUrl.takeIf { it.isNotBlank() },
