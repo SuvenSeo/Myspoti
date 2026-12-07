@@ -162,11 +162,15 @@ fun SumUpSearchScreen(
     // A tap on a result puts the keyboard away; the query and the list stay as they are.
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    val dismissKeyboard = { keyboard?.hide(); focusManager.clearFocus() }
-    val recordRecent: (com.music.spotui.data.preferences.RecentItem) -> Unit = { item ->
-        dismissKeyboard()
-        com.music.spotui.data.preferences.addRecentItem(context, item)
-        recents = com.music.spotui.data.preferences.getRecentItems(context).filter { com.music.spotui.data.api.Features.PODCASTS || it.type != "show" }
+    // Both kept between recompositions: every result row captures them, so a new one per typed
+    // letter would redraw every row on screen for a list that has not changed yet.
+    val dismissKeyboard = remember(keyboard, focusManager) { { keyboard?.hide(); focusManager.clearFocus() } }
+    val recordRecent: (com.music.spotui.data.preferences.RecentItem) -> Unit = remember(context, dismissKeyboard) {
+        { item ->
+            dismissKeyboard()
+            com.music.spotui.data.preferences.addRecentItem(context, item)
+            recents = com.music.spotui.data.preferences.getRecentItems(context).filter { com.music.spotui.data.api.Features.PODCASTS || it.type != "show" }
+        }
     }
     // One relevance-mixed list (songs, artists, albums interleaved) instead of
     // separate type sections — matches how most music apps present search.

@@ -572,6 +572,8 @@ fun SumUpLibraryScreen(
         return
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // One key per followed artist, made once per load (see the rows' items).
+    val artistKeys = remember(followedArtists) { com.music.spotui.ui.components.uniqueKeys(followedArtists.map { "artist:${it.id.ifBlank { it.name }}" }) }
     // Re-tap on the Library tab (or on the "Bibliothèque" title): animated scroll back to
     // the top of the rows already loaded, exactly like the official app.
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -737,7 +739,10 @@ fun SumUpLibraryScreen(
                     modifier = Modifier.padding(20.dp, 16.dp, 20.dp, 4.dp),
                 )
             }
-            items(followedArtists) { artist ->
+            // Keyed by the artist: a refresh that adds or drops one moves the rows after it
+            // instead of redrawing every row below (and keeps their press and image state).
+            items(followedArtists.size, key = { artistKeys[it] }) { i ->
+                val artist = followedArtists[i]
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.pressable(0.96f) { navController.navigate(artistRoute(artist.name, artist.id)) }
@@ -841,6 +846,8 @@ fun LibraryGridScreen(
         return
     }
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    // One key per followed artist, made once per load (see the tiles' items).
+    val artistKeys = remember(followedArtists) { com.music.spotui.ui.components.uniqueKeys(followedArtists.map { "artist:${it.id.ifBlank { it.name }}" }) }
     // Same re-tap shortcut as the list view: the grid animates back to its first tile.
     androidx.compose.runtime.LaunchedEffect(Unit) {
         com.music.spotui.ui.navigation.TabReselect.library.collect {
@@ -997,7 +1004,8 @@ fun LibraryGridScreen(
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
-            items(followedArtists) { artist ->
+            items(followedArtists.size, key = { artistKeys[it] }) { i ->
+                val artist = followedArtists[i]
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.pressable(0.96f) { navController.navigate(artistRoute(artist.name, artist.id)) }
