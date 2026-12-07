@@ -127,10 +127,13 @@ fun ImmersiveFolderScreen(navController: NavController, uri: String, initialName
     }
 
     val listState = rememberLazyListState()
-    val arranged = entries?.let { list ->
-        LibraryOrder.version
-        LibraryOrder.arrange(list, LibraryOrder.sort, LibraryOrder.custom(uri), 0)
-    }.orEmpty()
+    // The order and the custom arrangement are read and sorted when the folder, the sort or the
+    // saved order moves, not at each recomposition of the page.
+    val orderVersion = LibraryOrder.version
+    val orderSort = LibraryOrder.sort
+    val arranged = remember(entries, orderVersion, orderSort, uri) {
+        entries?.let { list -> LibraryOrder.arrange(list, orderSort, LibraryOrder.custom(uri), 0) }.orEmpty()
+    }
     ImmersivePageFrame {
         PullToRefreshBox(
             isRefreshing = refreshing,
@@ -189,9 +192,9 @@ fun ImmersiveLocalPlaylistScreen(navController: NavController, id: String) {
         onDismiss = { renaming = false },
     ) { renaming = false; LocalPlaylists.rename(id, it) }
 
-    val np by SongPlayer.nowPlaying
-    val playingHere = LocalPlayer.active.value && LocalPlayer.contextName == playlist.name
-    val tracks = playlist.items.map { it.toTrack() }
+    // The playlist's rows as tracks, built once per change of the playlist rather than at each
+    // recomposition of the page (each row's play button reads the player itself).
+    val tracks = remember(playlist.items) { playlist.items.map { it.toTrack() } }
     ImmersivePage(
         title = playlist.name,
         subtitle = stringResource(R.string.local_playlist_subtitle) + " • " +
@@ -206,6 +209,8 @@ fun ImmersiveLocalPlaylistScreen(navController: NavController, id: String) {
             return@ImmersivePage
         }
         item(key = "buttons") {
+            // The player, read in the item that shows it: a track change redraws these buttons.
+            val playingHere = LocalPlayer.active.value && LocalPlayer.contextName == playlist.name
             ImmersivePlayShuffleButtons(
                 onPlay = {
                     when {
@@ -218,8 +223,8 @@ fun ImmersiveLocalPlaylistScreen(navController: NavController, id: String) {
                 modifier = Modifier.padding(bottom = 8.dp),
             )
         }
-        itemsIndexed(playlist.items, key = { _, item -> item.key }) { index, item ->
-            val current = LocalPlayer.active.value && np.uri == "local:${tracks[index].id}"
+        itemsIndexed(playlist.items, key = { _, item -> item.key }, contentType = { _, _ -> "track" }) { index, item ->
+            val current = LocalPlayer.active.value && SongPlayer.nowPlaying.value.uri == "local:${tracks[index].id}"
             Column(Modifier.animateItem()) {
                 ImmersiveSwipeToRemove(item.key, onRemove = { LocalPlaylists.remove(id, item.key) }) {
                     ImmersiveListRow(
