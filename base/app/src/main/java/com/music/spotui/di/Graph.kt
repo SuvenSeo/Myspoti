@@ -52,6 +52,8 @@ object Graph {
         com.music.spotui.radio.RadioFavoritesStore.init(application)
         // SponsorBlock for podcasts: idle until turned on in the settings.
         com.music.spotui.podcast.SponsorSkip.init()
+        // The DJ between songs: its voice is prepared now if the setting is on (nothing otherwise).
+        com.music.spotui.audio.dj.DjHost.start()
     }
 
     val api: Api by lazy { Api(app) }

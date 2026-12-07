@@ -344,6 +344,7 @@ private fun AppleMusicPlayer(
     var showDevices by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
     var showNerd by remember { mutableStateOf(false) }
+    var showDj by remember { mutableStateOf(false) }
     val lyricsOpen = panel == Panel.LYRICS
     val queueOpen = panel == Panel.QUEUE
 
@@ -486,6 +487,8 @@ private fun AppleMusicPlayer(
                             contentDescription = stringResource(if (lyricsOpen) R.string.immersive_player_lyrics_close else R.string.immersive_player_lyrics),
                             highlighted = lyricsOpen,
                         ) { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS }
+                        // The DJ's disc: quiet while it is off, lit while a line is being said.
+                        DjFootDisc { showDj = true }
                         // The output button says where the sound goes, and when it is muted.
                         val output = rememberOutputGlyph(muted = volume.level.value <= 0.001f)
                         AppleFootButton(
@@ -527,6 +530,7 @@ private fun AppleMusicPlayer(
     if (showDevices) DevicesSheet { showDevices = false }
     if (showQuality) com.music.spotui.ui.components.QualitySheet { showQuality = false }
     if (showNerd) com.music.spotui.ui.components.StatsForNerdsSheet { showNerd = false }
+    if (showDj) DjSettingsSheet { showDj = false }
     val song = state.song
     if (showMenu && song != null && navController != null) {
         ImmersiveSongOptionsSheet(
@@ -1925,6 +1929,7 @@ private fun GlassImmersivePlayer(
     var showDevices by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
     var showNerd by remember { mutableStateOf(false) }
+    var showDj by remember { mutableStateOf(false) }
     val lyricsOpen = panel == Panel.LYRICS
     val queueOpen = panel == Panel.QUEUE
 
@@ -2034,6 +2039,7 @@ private fun GlassImmersivePlayer(
                         contentDescription = stringResource(if (lyricsOpen) R.string.immersive_player_lyrics_close else R.string.immersive_player_lyrics),
                         highlighted = lyricsOpen,
                     ) { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS }
+                    DjFootDisc { showDj = true }
                     val output = rememberOutputGlyph(muted = volume.level.value <= 0.001f)
                     AppleFootButton(icon = output.icon, contentDescription = output.description) { showDevices = true }
                     AppleFootButton(
@@ -2069,6 +2075,7 @@ private fun GlassImmersivePlayer(
     if (showDevices) DevicesSheet { showDevices = false }
     if (showQuality) com.music.spotui.ui.components.QualitySheet { showQuality = false }
     if (showNerd) com.music.spotui.ui.components.StatsForNerdsSheet { showNerd = false }
+    if (showDj) DjSettingsSheet { showDj = false }
     val song = state.song
     if (showMenu && song != null && navController != null) {
         ImmersiveSongOptionsSheet(

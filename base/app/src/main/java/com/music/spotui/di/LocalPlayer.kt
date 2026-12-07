@@ -1706,6 +1706,13 @@ object LocalPlayer {
     }
     /** The sleep timer's fade: the player's volume (a fade or a level ramp owns it while it runs, the fade then goes on after it). */
     fun setGain(gain: Float) { if (outgoing == null && mix == null && levelOut == 0L && levelIn == 0L) exo?.volume = gain }
+
+    /**
+     * The DJ's voice under a file: the player is held at [level] while nothing else owns its volume.
+     * A crossfade or an AutoMix owns it (two decks and their own ramps), so a line over one is said
+     * over the music unchanged — the line is still clear, just not louder than the mix.
+     */
+    fun setDjDuck(level: Float) { if (outgoing == null && mix == null && levelOut == 0L && levelIn == 0L) exo?.volume = level }
     fun pause() { if (CastPlayback.active) CastPlayback.pause() else exo?.pause() }
     fun next() {
         // In the first half of a crossfade the main player is on the next song already, while the
