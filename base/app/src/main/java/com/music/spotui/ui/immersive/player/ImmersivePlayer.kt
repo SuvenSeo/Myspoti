@@ -299,7 +299,7 @@ fun ImmersivePlayer(
             if (landscape) FullBleedImmersivePlayer(state, actions, Modifier, navController)
             else AppleMusicPlayer(state, actions, Modifier, navController)
         } else {
-            OriginalImmersivePlayer(state, actions, modifier, navController)
+            OriginalImmersivePlayer(state, actions, Modifier, navController)
         }
     }
 }
