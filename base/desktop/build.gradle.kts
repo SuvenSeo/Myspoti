@@ -15,6 +15,8 @@ kotlin {
 
 dependencies {
     implementation(project(":api"))
+    // The same handoff protocol the phone publishes, and its mDNS discovery.
+    implementation(project(":handoff"))
     implementation(project(":host-cdp"))
     // The native engine and its desktop player page (the account's audio).
     implementation(project(":engine-desktop"))

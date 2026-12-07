@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phone ↔ desktop handoff: continue playback on another device on the same network. -->
+<resources>
+    <string name="handoff_title">Handoff</string>
+    <string name="handoff_allow">Allow handoff on this phone</string>
+    <string name="handoff_allow_detail">A device on your network can continue this phone\'s music.</string>
+    <string name="handoff_off_detail">The handoff listener is off. Nothing on the network can reach this phone.</string>
+    <string name="handoff_no_network">No network: nothing can reach this phone.</string>
+    <string name="handoff_devices">Devices playing nearby</string>
+    <string name="handoff_devices_detail">On the same Wi-Fi. Taking over pauses the other device and resumes here.</string>
+    <string name="handoff_looking">Looking for devices…</string>
+    <string name="handoff_take_over">Take over</string>
+    <string name="handoff_connecting">Taking over…</string>
+    <string name="handoff_enter_code">Pair with this device</string>
+    <string name="handoff_enter_code_detail">Type the six-digit code shown on %1$s.</string>
+    <string name="handoff_wrong_code">That code did not match. Try the one on the other device now.</string>
+    <string name="handoff_failed">The other device did not answer.</string>
+    <string name="handoff_connect">Continue here</string>
+    <string name="handoff_cancel">Cancel</string>
+    <string name="handoff_took_over">Playing here now. The other device is paused.</string>
+    <string name="handoff_nothing_playing">The other device is not playing anything.</string>
+    <string name="handoff_code_detail">Type this code on the device you want to continue on. It changes after every pairing.</string>
+    <string name="handoff_now">Now playing: %1$s — %2$s</string>
+    <string name="handoff_new_code">New code</string>
+    <string name="handoff_playing_on">Playing on %1$s</string>
+    <string name="handoff_playing_on_detail">The music is paused here until you take it back.</string>
+    <string name="handoff_take_back">Take back here</string>
+</resources>
