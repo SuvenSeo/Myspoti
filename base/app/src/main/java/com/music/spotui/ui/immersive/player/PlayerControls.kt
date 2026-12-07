@@ -14,9 +14,22 @@
 package com.music.spotui.ui.immersive.player
 
 import com.music.spotui.ui.components.zoneOn
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.setProgress
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -225,6 +238,7 @@ internal fun PlayerControlsBlock(
                 onPrevious = actions.previous,
                 onPlayPause = actions.playPause,
                 onNext = actions.next,
+                hold = rememberPlayerHoldSeek(state, actions.seekTo),
             )
         }
         if (showVolume) {
@@ -393,6 +407,8 @@ internal fun OriginalTransportRow(
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
+    /** The press-and-hold on the skip glyphs: a tap still skips, a hold winds the song. */
+    hold: PlayerHoldSeek? = null,
 ) {
     val playSize = 88.dp
     val playTouch = 92.dp
@@ -409,6 +425,8 @@ internal fun OriginalTransportRow(
             touchSize = ORIGINAL_SKIP_TOUCH_SIZE,
             heightScale = ORIGINAL_SKIP_HEIGHT_SCALE,
             onClick = onPrevious,
+            hold = hold,
+            direction = -1,
         )
         // The spinner and the button hand over in a short fade, not in one frame.
         com.music.spotui.ui.components.LoadedFade(isLoading) { loading ->
@@ -434,6 +452,8 @@ internal fun OriginalTransportRow(
             touchSize = ORIGINAL_SKIP_TOUCH_SIZE,
             heightScale = ORIGINAL_SKIP_HEIGHT_SCALE,
             onClick = onNext,
+            hold = hold,
+            direction = 1,
         )
     }
 }
@@ -441,6 +461,10 @@ internal fun OriginalTransportRow(
 /**
  * Transport glyph. The circular clip belongs on the touch target, never on the [Icon]: clipping
  * the icon itself shaves the corners off wide glyphs.
+ *
+ * A skip glyph given a [hold] and a [direction] takes the press itself: released before
+ * [HOLD_SEEK_DELAY_MS] it is the tap it always was, held longer it winds the song that way and
+ * lands where the finger lifts, as Apple Music's does.
  */
 @Composable
 private fun OriginalTransportGlyph(
@@ -450,13 +474,15 @@ private fun OriginalTransportGlyph(
     touchSize: Dp = size,
     onClick: () -> Unit,
     heightScale: Float = 1f,
+    hold: PlayerHoldSeek? = null,
+    direction: Int = 0,
 ) {
     Box(
         modifier = Modifier
             .size(touchSize)
             // A transport button answers the finger: it shrinks under it and springs back, as every
             // other control of this look does. No ripple.
-            .immersiveClickable(pressedScale = 0.88f, onClick = {
+            .transportPress(hold = hold, direction = direction, label = contentDescription, onClick = {
                 Haptics.click()
                 onClick()
             }),
@@ -473,6 +499,158 @@ private fun OriginalTransportGlyph(
                     .then(if (heightScale != 1f) Modifier.graphicsLayer { scaleY = heightScale } else Modifier),
             )
         }
+    }
+}
+
+/** How far a pressed glyph shrinks, as every press in this look does. */
+private const val TRANSPORT_PRESS_SCALE = 0.88f
+
+/**
+ * The press of a transport glyph: [immersiveClickable]'s snap shrink and spring back. With a
+ * [hold] the same press stretches — the glyph stays shrunk while the song winds, and letting go
+ * springs it back without the tap. Nothing is consumed until the hold is certain, so a tap, a
+ * scroll or a drag of the sheet keeps working.
+ */
+@Composable
+private fun Modifier.transportPress(
+    hold: PlayerHoldSeek?,
+    direction: Int,
+    label: String,
+    onClick: () -> Unit,
+): Modifier {
+    if (hold == null) return this.immersiveClickable(pressedScale = TRANSPORT_PRESS_SCALE, onClick = onClick)
+    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    return this
+        .graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+        }
+        .pointerInput(hold, direction) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                down.consume()
+                scope.launch { scale.snapTo(TRANSPORT_PRESS_SCALE) }
+                // Either the finger lifts inside the delay — a tap, which is the button's own — or it
+                // is still there and the hold is ours, or it slid: a drag of the sheet, not a press.
+                val pressed = withTimeoutOrNull(HOLD_SEEK_DELAY_MS) { awaitPressOrDrag(down.id, down.position) }
+                when (pressed) {
+                    true -> onClick()
+                    null -> {
+                        hold.start(direction)
+                        awaitHeldLift(down.id)
+                        hold.stop()
+                    }
+                    // Another gesture has the finger: the glyph springs back and does nothing.
+                    else -> Unit
+                }
+                scope.launch { scale.animateTo(1f, com.music.spotui.ui.immersive.motion.ImmersiveMotion.pressSpring()) }
+            }
+        }
+        .semantics {
+            role = Role.Button
+            onClick(label = label) {
+                onClick()
+                true
+            }
+        }
+}
+
+/**
+ * Waits for the finger under [id] to lift — true, a press — or to slide past the touch slop —
+ * false, a drag of the sheet or a swipe, which is no press at all.
+ */
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.awaitPressOrDrag(
+    id: androidx.compose.ui.input.pointer.PointerId,
+    from: androidx.compose.ui.geometry.Offset,
+): Boolean {
+    while (true) {
+        val event = awaitPointerEvent()
+        val change = event.changes.firstOrNull { it.id == id } ?: return true
+        if (!change.pressed) return true
+        if ((change.position - from).getDistance() > viewConfiguration.touchSlop) return false
+    }
+}
+
+/**
+ * Waits for the finger under [id] to lift once the hold has it, consuming its moves: the hold owns
+ * the gesture, so the sheet does not also start dragging and the glyph's own click does not fire.
+ */
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.awaitHeldLift(
+    id: androidx.compose.ui.input.pointer.PointerId,
+) {
+    while (true) {
+        val event = awaitPointerEvent()
+        val change = event.changes.firstOrNull { it.id == id } ?: return
+        change.consume()
+        if (!change.pressed) return
+    }
+}
+
+/** A skip glyph of the shared transport (34 dp in a 34 + 24 dp target). */
+private val SHARED_SKIP_SIZE = 34.dp
+
+/** The play target of the shared transport, bare (NowPlayingTransport's playFootprint). */
+private val SHARED_PLAY_TOUCH = 76.dp
+
+/** The gap NowPlayingTransport leaves either side of the play target. */
+private val SHARED_TRANSPORT_GAP = 28.dp
+
+/**
+ * The shared [com.music.spotui.ui.components.NowPlayingTransport] with Apple Music's hold. The row
+ * belongs to the components folder and its glyphs cannot take a gesture of their own, so the hold
+ * is read from the row's own geometry — the two skip targets sit a gap either side of the play
+ * target, all of it centred — and the skip that follows a release is dropped: the song already
+ * moved under the hold.
+ */
+@Composable
+internal fun ImmersiveTransportRow(
+    state: ImmersivePlayerState,
+    actions: ImmersivePlayerActions,
+    modifier: Modifier = Modifier,
+    skipSize: Dp = SHARED_SKIP_SIZE,
+    playSize: Dp = 40.dp,
+) {
+    val hold = rememberPlayerHoldSeek(state, actions.seekTo)
+    // A plain holder, not state: nothing here is composed from it.
+    val jumped = remember { booleanArrayOf(false) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val skipTouch = with(density) { (skipSize + 24.dp).toPx() }
+    val playTouch = with(density) { SHARED_PLAY_TOUCH.toPx() }
+    val gap = with(density) { SHARED_TRANSPORT_GAP.toPx() }
+    Box(
+        modifier.fillMaxWidth().pointerInput(hold) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                jumped[0] = false
+                val fromMiddle = down.position.x - size.width / 2f
+                val past = playTouch / 2f + 2f
+                val direction = when {
+                    fromMiddle < -past && fromMiddle > -past - gap - skipTouch -> -1
+                    fromMiddle > past && fromMiddle < past + gap + skipTouch -> 1
+                    else -> 0
+                }
+                if (direction == 0) return@awaitEachGesture
+                val pressed = withTimeoutOrNull(HOLD_SEEK_DELAY_MS) { awaitPressOrDrag(down.id, down.position) }
+                if (pressed == null) {
+                    jumped[0] = true
+                    hold.start(direction)
+                    awaitHeldLift(down.id)
+                    hold.stop()
+                }
+            }
+        },
+    ) {
+        com.music.spotui.ui.components.NowPlayingTransport(
+            isPlaying = state.playing,
+            isLoading = state.buffering,
+            onPrevious = { if (!jumped[0]) actions.previous() },
+            onPlayPause = actions.playPause,
+            onNext = { if (!jumped[0]) actions.next() },
+            modifier = Modifier.fillMaxWidth(),
+            skipSize = skipSize,
+            playSize = playSize,
+        )
     }
 }
 

@@ -22,12 +22,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.music.spotui.di.Haptics
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -103,6 +106,82 @@ internal fun rememberPlayerScrub(trackKey: Any, position: () -> Long, durationMs
     }
     LaunchedEffect(trackKey) { scrub.pendingSeek = null }
     return scrub
+}
+
+/** How long a skip glyph is pressed before the song starts moving under it. */
+internal const val HOLD_SEEK_DELAY_MS = 400L
+
+/** How far one step of the hold moves: ten seconds a second, as Apple Music's does. */
+internal const val HOLD_SEEK_STEP_MS = 2_000L
+
+/** The step's cadence: a seek every fifth of a second. */
+internal const val HOLD_SEEK_INTERVAL_MS = 200L
+
+/** A haptic a second into the hold, and every second after. */
+private const val HOLD_SEEK_TICK_EVERY = (1_000L / HOLD_SEEK_INTERVAL_MS).toInt()
+
+/**
+ * The press-and-hold on the skip glyphs. From the moment the delay is up it moves the playhead a
+ * [HOLD_SEEK_STEP_MS] step [direction] times every [HOLD_SEEK_INTERVAL_MS] — 10x the song — with a
+ * haptic tick a second; the finger lifting only ends it, so the song stays where the hold got to and
+ * plays on. Each step is a seek of its own, so a release lands there rather than waiting the 10x out.
+ */
+@Stable
+internal class PlayerHoldSeek(
+    private val scope: CoroutineScope,
+    private val position: () -> Long,
+    private val duration: () -> Long,
+    private val seekTo: (Long) -> Unit,
+) {
+    /** -1 rewinding, +1 fast-forwarding, 0 idle. */
+    var direction by mutableIntStateOf(0)
+        private set
+
+    private var job: Job? = null
+
+    fun start(dir: Int) {
+        if (job != null || dir == 0) return
+        val total = duration().coerceAtLeast(0L)
+        var target = position().coerceIn(0L, total)
+        direction = dir
+        Haptics.click()
+        job = scope.launch {
+            var step = 0
+            while (true) {
+                delay(HOLD_SEEK_INTERVAL_MS)
+                step++
+                val next = (target + dir * HOLD_SEEK_STEP_MS).coerceIn(0L, total)
+                if (next != target) {
+                    target = next
+                    seekTo(target)
+                }
+                if (step % HOLD_SEEK_TICK_EVERY == 0) Haptics.click()
+            }
+        }
+    }
+
+    fun stop() {
+        job?.cancel()
+        job = null
+        direction = 0
+    }
+}
+
+/** The hold for the skip glyphs of the player drawing [state], seeking through [seekTo]. */
+@Composable
+internal fun rememberPlayerHoldSeek(state: ImmersivePlayerState, seekTo: (Long) -> Unit): PlayerHoldSeek {
+    val scope = rememberCoroutineScope()
+    val seek by androidx.compose.runtime.rememberUpdatedState(seekTo)
+    val at by androidx.compose.runtime.rememberUpdatedState(state.positionMs)
+    val length by androidx.compose.runtime.rememberUpdatedState<(()->Long)?>(state.seekLengthMs)
+    val total by androidx.compose.runtime.rememberUpdatedState(state.durationMs)
+    val hold = remember {
+        PlayerHoldSeek(scope, { at() }, { length?.invoke() ?: total }, { seek(it) })
+    }
+    // A new song ends a hold that outlived its gesture.
+    LaunchedEffect(state.title) { hold.stop() }
+    DisposableEffect(hold) { onDispose { hold.stop() } }
+    return hold
 }
 
 /**

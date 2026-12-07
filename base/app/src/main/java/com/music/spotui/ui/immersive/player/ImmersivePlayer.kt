@@ -447,12 +447,9 @@ private fun AppleMusicPlayer(
                     PlayerScrubber(state = state, onSeek = actions.seekTo)
                     // The transport: bare glyphs, the largest thing under the words, as the Apple
                     // Music app has them. No disc behind the play button.
-                    com.music.spotui.ui.components.NowPlayingTransport(
-                        isPlaying = state.playing,
-                        isLoading = state.buffering,
-                        onPrevious = actions.previous,
-                        onPlayPause = actions.playPause,
-                        onNext = actions.next,
+                    ImmersiveTransportRow(
+                        state = state,
+                        actions = actions,
                         modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
                         skipSize = 34.dp,
                         playSize = 40.dp,
