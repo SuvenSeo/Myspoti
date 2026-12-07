@@ -62,8 +62,12 @@ internal val ImmersiveBarInsets: WindowInsets
         return WindowInsets(bottom = maxOf(system - BAR_LIFT, GESTURE_BAR_FLOOR))
     }
 
-/** How much of the system inset the bars give back, so they sit at the screen's foot. */
-private val BAR_LIFT = 8.dp
+/**
+ * How much of the system inset the bars give back, so they sit at the screen's foot. 14 dp rather
+ * than 8: at 8 the bar still read as hovering a little above the gesture line, where Apple Music's
+ * sits right down on it.
+ */
+private val BAR_LIFT = 14.dp
 
 /** A gesture bar's inset: the least the bars may stand off the edge. */
 private val GESTURE_BAR_FLOOR = 10.dp
