@@ -334,6 +334,13 @@ object Artwork {
         io.launch { runCatching { writeTextSafely(file, text, sync = false) } }
     }
 
+    /**
+     * Reads the cache on the app's IO thread at start-up. [cover] asks for it as a list is mapped,
+     * on the main thread: without this the first list after a launch read and parsed the whole file
+     * there. A read that has not landed yet is still done by [cached], so nothing is ever skipped.
+     */
+    fun warm() { io.launch { synchronized(entries) { load() } } }
+
     private fun load() {
         if (loaded) return
         loaded = true
