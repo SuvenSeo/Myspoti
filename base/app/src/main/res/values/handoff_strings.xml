@@ -25,4 +25,5 @@
     <string name="handoff_playing_on">Playing on %1$s</string>
     <string name="handoff_playing_on_detail">The music is paused here until you take it back.</string>
     <string name="handoff_take_back">Take back here</string>
+    <string name="handoff_settings_detail">Continue what plays on your other device, on this network</string>
 </resources>

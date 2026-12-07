@@ -501,6 +501,14 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
             }
             row {
                 ImmersiveGroupRow(
+                    stringResource(R.string.handoff_title),
+                    detail = stringResource(R.string.handoff_settings_detail),
+                    chevron = true,
+                    onClick = { navController.navigate(Routes.Handoff.route) },
+                )
+            }
+            row {
+                ImmersiveGroupRow(
                     stringResource(R.string.party_title),
                     detail = stringResource(R.string.party_settings_detail),
                     chevron = true,

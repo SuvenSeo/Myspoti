@@ -130,6 +130,9 @@ fun MyNavHost(
         page(Routes.Party.route) {
             com.music.spotui.ui.party.PartyHostScreen(navHostController)
         }
+        page(Routes.Handoff.route) {
+            com.music.spotui.ui.screens.HandoffScreen(navHostController)
+        }
 
         page(Routes.HiddenSongs.route) {
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveHiddenSongsScreen(navHostController) else com.music.spotui.ui.screens.HiddenSongsScreen(navHostController)

@@ -41,6 +41,8 @@ sealed class Routes(
     object SmartDownloads : Routes(0, "SmartDownloads", "smartdownloads")
     /** The party host: a LAN room with a shared queue, votes and a join code (see party/). */
     object Party : Routes(0, "Party", "party")
+    /** Continue on another device (see handoff/): scan-free pairing over the LAN. */
+    object Handoff : Routes(0, "Handoff", "handoff")
     object HiddenSongs : Routes(0, "HiddenSongs", "hiddensongs")
     object Equalizer : Routes(0, "Equalizer", "equalizer")
     object Folder : Routes(0, "Folder", "folder")
