@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.music.spotui.data.preferences.GlassIntensity
 import com.music.spotui.data.preferences.GlassIntensityPref
 import com.music.spotui.data.preferences.LiquidGlassPref
+import com.music.spotui.data.preferences.SolidSurfacesPref
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.immersive.shell.backdrop.Backdrop
@@ -91,15 +92,21 @@ internal fun glassPathOf(switchOn: Boolean, availability: LiquidGlassAvailabilit
     else -> GlassPath.LIVE_BLUR
 }
 
-/** True when the Immersive surfaces should be Liquid Glass: the switch is on and [liquidGlassAvailability] allows it. */
+/**
+ * True when the Immersive surfaces should be Liquid Glass: the switch is on and
+ * [liquidGlassAvailability] allows it. "Solid surfaces" ([SolidSurfacesPref]) rules it out: nothing
+ * is refracted or blurred then, so the page is not recorded either.
+ */
 @Composable
 fun rememberLiquidGlassActive(): Boolean {
     val availability = liquidGlassAvailability()
-    val on = LiquidGlassPref.on
+    val solid = SolidSurfacesPref.on
+    val on = LiquidGlassPref.on && !solid
     val path = glassPathOf(on, availability)
     // One line per change, so a diagnostic report says which glass runs and why.
-    LaunchedEffect(path, availability, on) {
+    LaunchedEffect(path, availability, on, solid) {
         val why = when {
+            solid -> "Solid surfaces is on: the raised material, opaque"
             !on -> "the Liquid Glass switch is off"
             availability == LiquidGlassAvailability.UNSUPPORTED -> "Android ${Build.VERSION.SDK_INT} is below 12, no RenderEffect"
             availability == LiquidGlassAvailability.REDUCED -> "Remove animations is on"
@@ -223,6 +230,8 @@ internal fun Modifier.immersiveLiquidGlass(
     rim: Boolean = true,
     press: (() -> Float)? = null,
 ): Modifier {
+    // "Solid surfaces" wins over a page: the raised material, opaque, no lens and no blur.
+    if (SolidSurfacesPref.on) return this.immersiveSolidPlate(tint)
     val export = LocalGlassExport.current
     val backdrop = remember(page) { PageBackdrop(page) }
     // Over a backdrop that does not move, the recording is kept for a few pixels of scroll (see

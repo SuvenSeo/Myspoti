@@ -111,6 +111,27 @@ object GlassIntensityPref {
 }
 
 /**
+ * "Solid surfaces" (Settings > Display, both looks): the Immersive look's glass becomes the app's
+ * own opaque raised material instead of a translucent plate — no page showing through, no blur —
+ * and text on it sits on a known colour. iOS calls the same switch Reduce Transparency, and on
+ * Android it is the answer to a lower-contrast display setting; the app's own flat-glass fallback
+ * ([com.music.spotui.ui.immersive.shell] `immersiveFlatGlass`, what Android 10 and 11 already get)
+ * is the material it turns into. Off by default, so the look is unchanged until it is asked for.
+ * Read as state where the glass decides its path, so the app redraws the moment it is flipped.
+ */
+object SolidSurfacesPref {
+    private const val KEY = "solid_surfaces"
+
+    var on by mutableStateOf(prefs(com.music.spotui.di.Graph.app).getBoolean(KEY, false))
+        private set
+
+    fun set(c: Context, value: Boolean) {
+        on = value
+        prefs(c).edit().putBoolean(KEY, value).apply()
+    }
+}
+
+/**
  * "Download lyrics with songs": a downloaded song's lyrics are looked up and kept with it, so the
  * lyrics show without a connection. On by default.
  */

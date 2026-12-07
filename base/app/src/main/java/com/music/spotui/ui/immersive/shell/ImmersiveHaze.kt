@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import com.music.spotui.data.preferences.GlassIntensityPref
+import com.music.spotui.data.preferences.SolidSurfacesPref
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
@@ -87,6 +88,7 @@ internal fun Modifier.immersiveFrost(
     tint: Color = Immersive.GlassFill.copy(alpha = 0.55f),
     blur: Float = 24f,
 ): Modifier {
+    if (SolidSurfacesPref.on) return this.immersiveSolidPlate(tint)
     val intensity = GlassIntensityPref.level
     val body = tint.copy(alpha = (tint.alpha * intensity.bodyScale).coerceIn(0f, 1f))
     val radius = blur * intensity.diffusionScale
@@ -134,6 +136,15 @@ internal fun Modifier.immersiveGlassSurface(
 ): Modifier {
     val page = LocalImmersiveBackdrop.current
     val press = rememberGlassPress(interactionSource)
+    // "Solid surfaces": no sample and no lens, the flat material opaque (see [immersiveFlatGlass]).
+    if (SolidSurfacesPref.on) {
+        val pressed = if (press == null) this else this.graphicsLayer {
+            val s = 1f - 0.04f * press()
+            scaleX = s
+            scaleY = s
+        }
+        return pressed.immersiveFlatGlass(shape, tint ?: GlassTint, solid = true)
+    }
     if (liquid && page != null && state != null && state === LocalImmersiveHaze.current) {
         // Not clipped here: the glass clips itself, and its shadow falls outside the shape.
         return this.immersiveLiquidGlass(shape, page, tint = tint ?: GlassTint, press = press)
@@ -166,22 +177,41 @@ private const val FLAT_PAGE_MIX = 0.35f
 private val FLAT_SHADOW = 18.dp
 
 /**
+ * The body under "Solid surfaces": the app's raised fill, the material's own tint laid over it at
+ * that tint's weight, and opaque whatever the tint was — the translucency is what the setting
+ * turns off. It is a known colour, so the text on it has a floor: white is about 15:1 and
+ * [Immersive.TextSecondary] about 7:1, both over the 4.5:1 body text needs. Opaque is the point;
+ * this is the contrast floor, not a look.
+ */
+private fun solidBody(tint: Color): Color =
+    lerp(Immersive.Raised, tint.copy(alpha = 1f), tint.alpha).copy(alpha = 1f)
+
+/** The body of a surface under "Solid surfaces"; the rim and shadow come from the caller, as for the frost. */
+internal fun Modifier.immersiveSolidPlate(tint: Color): Modifier = drawBehind {
+    drawRect(solidBody(tint))
+}
+
+/**
  * The material with nothing to sample (Android 10/11, and any glass the app cannot blur): the
  * body in the page's own colour at the weight this size takes, the specular rim and the soft
  * shadow the Liquid Glass casts. No CPU snapshot blur: a static capture of the page went stale
- * as it scrolled.
+ * as it scrolled. With [solid] ("Solid surfaces") the body is the raised material instead, opaque.
  */
 @Composable
-private fun Modifier.immersiveFlatGlass(shape: Shape, tint: Color): Modifier {
+private fun Modifier.immersiveFlatGlass(shape: Shape, tint: Color, solid: Boolean = false): Modifier {
     val body = GlassIntensityPref.level.bodyScale
     return this
         .shadow(FLAT_SHADOW, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
         .clip(shape)
         .drawBehind {
-            // The same weight the live glass gives this surface: the material's own tint follows
-            // its size, a clear one stays clear.
-            val alpha = glassBodyAlpha(size.minDimension / density, tint, adaptive = tint == GlassTint, body = body)
-            drawRect(lerp(tint, Immersive.Page, FLAT_PAGE_MIX).copy(alpha = alpha))
+            if (solid) {
+                drawRect(solidBody(tint))
+            } else {
+                // The same weight the live glass gives this surface: the material's own tint follows
+                // its size, a clear one stays clear.
+                val alpha = glassBodyAlpha(size.minDimension / density, tint, adaptive = tint == GlassTint, body = body)
+                drawRect(lerp(tint, Immersive.Page, FLAT_PAGE_MIX).copy(alpha = alpha))
+            }
         }
         .border(0.75.dp, FlatGlassRim, shape)
 }
