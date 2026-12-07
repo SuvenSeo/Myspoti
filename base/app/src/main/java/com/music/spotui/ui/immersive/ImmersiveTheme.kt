@@ -25,7 +25,9 @@ object Immersive {
      * what an OLED panel needs to keep those pixels off.
      */
     val Raised: Color get() = com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.SURFACE)
-        ?: if (app.myspoti.power.EnergySettings.oledBlack) Color.Black else Color(0xFF1C1C1E)
+        // AMOLED: the page is pure black and a surface is the darkest grey that still reads as a
+        // surface. Black on black was invisible — a row, a chip or a button with no plate at all.
+        ?: if (app.myspoti.power.EnergySettings.oledBlack) Color(0xFF0E0E10) else Color(0xFF1C1C1E)
     val Separator = Color.White.copy(alpha = 0.10f)
     val Text = Color.White
     val TextSecondary = Color.White.copy(alpha = 0.60f)

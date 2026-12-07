@@ -2,6 +2,22 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 7.1.1
+
+- 🔍 **Buttons and rows are visible on the AMOLED setting again.** 7.1.0 made every raised surface
+  pure black for the full-black look, and a card, a row or a chip then had no plate at all on the
+  black page — text floating with nothing behind it. The page stays pure black; a surface is the
+  darkest grey that still reads as one (`#0E0E10`).
+- ⭕ **The new glass chips read as buttons.** The off state of the lyrics/queue chips is the glass
+  with a whisper of white under it, so it is a button on a black page and on a bright cover alike,
+  instead of a rim with a glyph in it.
+- 🧪 **A layout check suite that renders the screens.** Twenty-four tests draw the player in all
+  three styles (portrait, narrow, landscape), Home, Search, Library, Settings, the queue and lyrics
+  panels, a playlist page and an artist page at two screen sizes, and fail on any control that
+  collapses to zero height, lands off the window, or goes missing. Re-introducing 7.0.0's player bug
+  fails five of them — checked by doing exactly that and reverting it.
+- 📸 The same harness now saves pictures of Home, Search, Library and the three players.
+
 ## 7.1.0
 
 - 🪟 **A Liquid Glass player.** Settings → Display → Player style now has a third choice: the sleeve
