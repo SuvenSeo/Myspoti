@@ -619,7 +619,7 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
             val numbered = p.type == "album"
             // While a song is moved: the rows in the order under the finger.
             val (listed, keys) = drag.order?.takeIf { reordering }?.let { o -> o to o.map(PlaylistReorder::key) } ?: shown
-            itemsIndexed(listed, key = { i, _ -> keys[i] }) { index, song ->
+            itemsIndexed(listed, key = { i, _ -> keys[i] }, contentType = { _, _ -> "song" }) { index, song ->
                 Column(if (reordering) movableRow(drag, song, Immersive.Raised) else Modifier) {
                     com.music.spotui.ui.components.SwipeToQueue(
                         song,
@@ -700,7 +700,7 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
                 val additions = LocalPlaylists.additions[playlistId].orEmpty()
                 if (additions.isNotEmpty()) {
                     item(key = "local-header") { SectionHeader(stringResource(R.string.local_added_section), modifier = Modifier.padding(top = 14.dp)) }
-                    itemsIndexed(additions, key = { _, item -> "local:${item.key}" }) { index, item ->
+                    itemsIndexed(additions, key = { _, item -> "local:${item.key}" }, contentType = { _, _ -> "song" }) { index, item ->
                         val track = item.toTrack()
                         ImmersiveListRow(
                             title = item.title,
@@ -1076,15 +1076,23 @@ private fun AppleDescription(text: String) {
 @Composable
 private fun PageDownloadButton(p: ContextPageModel, onAskRemoveDownloads: () -> Unit, size: Dp = 44.dp) {
     val context = LocalContext.current
-    val ids = p.tracks.map { it.spotifyTrackId }.filter { it.isNotBlank() }.distinct()
-    // Songs with no matching recording count as settled: the list can still be removed.
-    val downloadedCount = ids.count {
-        OfflineStore.isDownloaded(it) || OfflineStore.status[it] == OfflineStatus.Unavailable
+    val ids = remember(p.tracks) { p.tracks.map { it.spotifyTrackId }.filter { it.isNotBlank() }.distinct() }
+    // The list's download state, read outside composition: the button follows a song settling or
+    // starting without the header it sits in re-reading every track of the page for each write.
+    val progress = remember(ids) {
+        derivedStateOf {
+            var done = 0
+            var busy = false
+            for (id in ids) {
+                // Songs with no matching recording count as settled: the list can still be removed.
+                if (OfflineStore.isDownloaded(id) || OfflineStore.status[id] == OfflineStatus.Unavailable) done++
+                val st = OfflineStore.status[id]
+                if (st == OfflineStatus.Queued || st is OfflineStatus.Downloading) busy = true
+            }
+            done to busy
+        }
     }
-    val busy = ids.any {
-        val st = OfflineStore.status[it]
-        st == OfflineStatus.Queued || st is OfflineStatus.Downloading
-    }
+    val (downloadedCount, busy) = progress.value
     val listKept = OfflineCollections.isDownloaded(p.uri)
     LaunchedEffect(listKept, p.complete, p.tracks.size) { if (listKept && p.complete) OfflineCollections.sync(p) }
     DownloadCircle(downloadedCount, ids.size, busy, listKept, size) {
