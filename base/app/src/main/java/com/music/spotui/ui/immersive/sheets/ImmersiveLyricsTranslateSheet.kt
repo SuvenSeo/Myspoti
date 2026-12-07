@@ -86,6 +86,7 @@ fun ImmersiveLyricsTranslateSheet(
                 checked = loaded?.showTranslation == true,
                 // Nothing to ask for when the words are already in that language.
                 enabled = loaded != null && (!LyricsViewModel.sameLanguage(sourceLanguage, target) || loaded.showTranslation),
+                detail = stringResource(R.string.lyrics_meaning_translating).takeIf { loaded?.translating == true },
             ) { vm.toggleTranslation(target) }
             val romanizable = lyrics.hasRomanization
             TranslateSwitchRow(
@@ -156,6 +157,7 @@ private fun TranslateSwitchRow(
     detail: String? = null,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    // The sheet's accent is a State: read where the switch paints it, so only this row follows its fade.
     val accent = LocalImmersiveSheetAccent.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -183,11 +185,11 @@ private fun TranslateSwitchRow(
             enabled = enabled,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
-                checkedTrackColor = accent,
+                checkedTrackColor = accent.value,
                 uncheckedThumbColor = Color.White,
                 uncheckedTrackColor = Color(0xFF3A3A3F),
                 uncheckedBorderColor = Color.Transparent,
-                disabledCheckedTrackColor = accent.copy(alpha = 0.4f),
+                disabledCheckedTrackColor = accent.value.copy(alpha = 0.4f),
                 disabledUncheckedTrackColor = Color(0xFF2A2A2E),
                 disabledUncheckedBorderColor = Color.Transparent,
             ),
