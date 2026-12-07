@@ -216,6 +216,8 @@ object Extensions {
      */
     private fun refreshProvided() {
         if (!isReady) return
+        // Running extensions changed (or their grants): the `playback` watch may have a listener now.
+        listenersTick.value++
         synchronized(providedLock) {
             val now = Provided(
                 providing(Hook.AUDIO_SOURCE).map { it.first }, providing(Hook.DOWNLOAD_SOURCE).map { it.first },
@@ -1313,12 +1315,18 @@ object Extensions {
             var idle = 0
             var listening = false
             while (true) {
-                // Once a second while something plays; nothing playing (stopped for 3 s), every 3 s.
-                kotlinx.coroutines.delay(if (idle >= 3) 3_000 else 1_000)
+                // Read before the look below: an extension that starts in between then changes the
+                // clock the wait watches, and the wait returns instead of sleeping through it.
+                val clock = listenersTick.value
                 if (runtimes.values.none { it.listens(ExtensionRuntime.EVENT_PLAYBACK) }) {
                     if (listening) { playback.observe(null, System.currentTimeMillis()); listening = false }
+                    // Nobody listens: nothing to read until an extension starts (or the clocks move
+                    // for another reason). Polled before, once a second for the life of the process.
+                    withTimeoutOrNull(NO_LISTENER_WAIT_MS) { listenersTick.first { it != clock } }
                     continue
                 }
+                // Once a second while something plays; nothing playing (stopped for 3 s), every 3 s.
+                kotlinx.coroutines.delay(if (idle >= 3) 3_000 else 1_000)
                 listening = true
                 val snap = runCatching { playbackSnapshot() }.getOrNull()
                 // A blank moment between two songs is not a stop: three seconds of nothing is.
@@ -1328,6 +1336,12 @@ object Extensions {
             }
         }
     }
+
+    /** Bumped whenever the running extensions may have changed: the `playback` watch waits on it while none listens. */
+    private val listenersTick = MutableStateFlow(0L)
+
+    /** The longest the `playback` watch sleeps with no listener: a safety net under [listenersTick] alone. */
+    private const val NO_LISTENER_WAIT_MS = 60_000L
 
     /** What is playing now, in the player that plays (Myspoti's own, or the Web Player); null: nothing. */
     private fun playbackSnapshot(): PlaybackTracker.Snapshot? {
