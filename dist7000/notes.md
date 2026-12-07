@@ -49,4 +49,4 @@ the contrast.
 - `V5-Sonnet-7.0.0-universal.apk` — both ABIs in one, larger.
 - `V5-Sonnet-7.0.0-TV.apk` — Android TV and Google TV.
 
-Updates in place over 6.0.2 and 6.0.3: same id `app.myspoti.stable`, same signing key.
+Updates in place over 6.0.2: same id `app.myspoti.stable`, same signing key.
