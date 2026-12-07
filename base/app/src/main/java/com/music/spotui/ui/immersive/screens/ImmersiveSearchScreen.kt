@@ -128,6 +128,12 @@ fun ImmersiveSearchScreen(navController: NavController) {
     // field is focused.
     var searchFocused by remember { mutableStateOf(false) }
     var recents by remember { mutableStateOf(loadRecents(context)) }
+    // The queries themselves (not the items opened from them): kept in the same store, shown
+    // under "Recent searches" while the field is focused and empty.
+    var queries by remember { mutableStateOf(loadRecentQueries(context)) }
+    val recordQuery: (String) -> Unit = { typed ->
+        if (typed.isNotBlank()) queries = addRecentQuery(context, typed)
+    }
     var menuSong by remember { mutableStateOf<SongsModel?>(null) }
     menuSong?.let { sel ->
         ImmersiveSongOptionsSheet(song = sel, navController = navController, context = context, onDismiss = { menuSong = null })
@@ -138,6 +144,8 @@ fun ImmersiveSearchScreen(navController: NavController) {
     val dismissKeyboard = { keyboard?.hide(); focusManager.clearFocus() }
     val recordRecent: (RecentItem) -> Unit = { item ->
         dismissKeyboard()
+        // The query that led to it is a search worth keeping, exactly as a submitted one is.
+        recordQuery(text)
         addRecentItem(context, item)
         recents = loadRecents(context)
     }
@@ -201,7 +209,10 @@ fun ImmersiveSearchScreen(navController: NavController) {
                         ImmersiveSearchField(
                             query = text,
                             onQueryChange = { vm.search(it) },
-                            onSubmit = { vm.search(text) },
+                            onSubmit = {
+                                vm.search(text)
+                                recordQuery(text)
+                            },
                             focusRequester = fieldFocus,
                             placeholder = stringResource(R.string.search_header_field_hint),
                             modifier = Modifier
@@ -227,6 +238,14 @@ fun ImmersiveSearchScreen(navController: NavController) {
             }
 
             if (text.isBlank()) {
+                if (searchFocused && queries.isNotEmpty()) {
+                    recentQueries(
+                        queries = queries,
+                        onRun = { query -> vm.search(query) },
+                        onRemove = { query -> queries = removeRecentQuery(context, query) },
+                        onClear = { queries = clearRecentQueries(context) },
+                    )
+                }
                 if (searchFocused && recents.isNotEmpty()) {
                     recentSearches(
                         recents = recents,
@@ -243,21 +262,25 @@ fun ImmersiveSearchScreen(navController: NavController) {
                             runtime.scope.launch { runCatching { runtime.api.search.clearRecent() } }
                         },
                     )
-                } else {
-                    item(key = "search:browse-header", contentType = "section-header") { SectionHeader(stringResource(R.string.browse_all)) }
-                    items(tileRows, key = { row -> "browse:" + row.first().key }, contentType = { "browse" }) { row ->
-                        BrowseTileRow(row = row, columns = browseCols) { tile ->
-                            // A genre opens a catalogue (a page of curated playlists), not a keyword search.
-                            if (tile.key == ImmersiveNewReleasesGenre) navController.navigate(Routes.NewReleases.route)
-                            else navController.navigate(categoryRoute(tile.key, tile.title))
-                        }
+                }
+                // The tiles stay under the recents rather than being replaced by them: the page
+                // browses nothing else, and the reason a search is opened is usually to leave it.
+                item(key = "search:browse-header", contentType = "section-header") { SectionHeader(stringResource(R.string.browse_all)) }
+                items(tileRows, key = { row -> "browse:" + row.first().key }, contentType = { "browse" }) { row ->
+                    BrowseTileRow(row = row, columns = browseCols) { tile ->
+                        // A genre opens a catalogue (a page of curated playlists), not a keyword search.
+                        if (tile.key == ImmersiveNewReleasesGenre) navController.navigate(Routes.NewReleases.route)
+                        else navController.navigate(categoryRoute(tile.key, tile.title))
                     }
                 }
             } else {
                 // The completions for what is typed: one tap searches it.
                 if (suggestions.isNotEmpty()) {
                     items(suggestions, key = { "suggest:$it" }, contentType = { "suggestion" }) { term ->
-                        SuggestionRow(term) { vm.search(term) }
+                        SuggestionRow(term) {
+                            vm.search(term)
+                            recordQuery(term)
+                        }
                     }
                 }
                 searchResults(
@@ -268,6 +291,7 @@ fun ImmersiveSearchScreen(navController: NavController) {
                     loading = loading,
                     failed = failed,
                     onRetry = { vm.retry() },
+                    onClearQuery = { vm.search("") },
                     currentSongId = currentSongId,
                     playing = playingNow,
                     onSong = { song -> recordRecent(song.toRecentItem()); playSong(song) },
@@ -301,6 +325,49 @@ fun ImmersiveSearchScreen(navController: NavController) {
 
 private fun loadRecents(context: Context): List<RecentItem> =
     getRecentItems(context).filter { Features.PODCASTS || it.type != "show" }
+
+/**
+ * The queries typed, in the same shared-preferences file the opened items live in (its own key),
+ * most recent first and never more than [MAX_QUERIES]. The typing itself does not record one: a
+ * query is a search worth keeping once it is submitted or a result is opened from it.
+ */
+private const val QUERY_STORE = "RecentItems"
+private const val QUERY_KEY = "queries"
+private const val MAX_QUERIES = 10
+
+private fun queryPrefs(context: Context) = context.getSharedPreferences(QUERY_STORE, Context.MODE_PRIVATE)
+
+private fun loadRecentQueries(context: Context): List<String> {
+    val raw = queryPrefs(context).getString(QUERY_KEY, null) ?: return emptyList()
+    return runCatching { org.json.JSONArray(raw).let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) } } }
+        .getOrDefault(emptyList())
+}
+
+private fun saveQueries(context: Context, queries: List<String>) {
+    val array = org.json.JSONArray().also { a -> queries.forEach { a.put(it) } }
+    queryPrefs(context).edit().putString(QUERY_KEY, array.toString()).apply()
+}
+
+/** Adds [query] to the front (one per text, whatever its case) and drops the oldest past ten. */
+private fun addRecentQuery(context: Context, query: String): List<String> {
+    val text = query.trim()
+    if (text.isBlank()) return loadRecentQueries(context)
+    val kept = loadRecentQueries(context).filterNot { it.equals(text, ignoreCase = true) }
+    val all = (listOf(text) + kept).take(MAX_QUERIES)
+    saveQueries(context, all)
+    return all
+}
+
+private fun removeRecentQuery(context: Context, query: String): List<String> {
+    val kept = loadRecentQueries(context).filterNot { it == query }
+    saveQueries(context, kept)
+    return kept
+}
+
+private fun clearRecentQueries(context: Context): List<String> {
+    queryPrefs(context).edit().remove(QUERY_KEY).apply()
+    return emptyList()
+}
 
 /** Maps a tapped search-result song to a persisted recent item. */
 private fun SongsModel.toRecentItem() = RecentItem(
@@ -347,6 +414,64 @@ private fun openRecent(item: RecentItem, navController: NavController, vm: Searc
     }
 }
 
+/** The typed queries: a "Recent searches" heading with "Clear", a row per query, tap to run it again. */
+private fun LazyListScope.recentQueries(
+    queries: List<String>,
+    onRun: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    item(key = "queries:header") {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.immersive_search_recent_searches),
+                style = Immersive.Title,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(R.string.chat_content_picker_clear_recent_searches),
+                style = Immersive.Subhead.copy(color = Immersive.Accent, fontWeight = FontWeight.Medium),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onClear)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
+    items(queries, key = { "query:$it" }, contentType = { "query" }) { query ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = { onRun(query) })
+                .padding(start = Immersive.Gutter, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = Immersive.TextSecondary, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(16.dp))
+            Text(
+                text = query,
+                style = Immersive.Body,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.aligned_curation_first_save_default_row_remove_action_description),
+                tint = Immersive.TextSecondary,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) { onRemove(query) }
+                    .padding(7.dp),
+            )
+        }
+    }
+}
+
 /** The recent searches: a heading with "Clear", then a row per item opened. */
 private fun LazyListScope.recentSearches(
     recents: List<RecentItem>,
@@ -360,7 +485,7 @@ private fun LazyListScope.recentSearches(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = stringResource(R.string.assisted_curation_search_search_history_title),
+                text = stringResource(R.string.immersive_search_recently_opened),
                 style = Immersive.Title,
                 modifier = Modifier.weight(1f),
             )
@@ -467,6 +592,7 @@ private fun LazyListScope.searchResults(
     loading: Boolean,
     failed: Boolean,
     onRetry: () -> Unit,
+    onClearQuery: () -> Unit,
     currentSongId: () -> Int,
     playing: () -> Boolean,
     onSong: (SongsModel) -> Unit,
@@ -500,7 +626,11 @@ private fun LazyListScope.searchResults(
                 )
             }
             else -> item(key = "search:empty", contentType = "message") {
-                ImmersiveMessageState(stringResource(R.string.assisted_curation_search_empty_view_no_result_title, text.trim()))
+                ImmersiveMessageState(
+                    message = stringResource(R.string.immersive_search_nothing_matched, text.trim()),
+                    actionLabel = stringResource(R.string.immersive_shell_search_clear),
+                    onAction = onClearQuery,
+                )
             }
         }
         return
