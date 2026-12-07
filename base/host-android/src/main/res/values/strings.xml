@@ -10,8 +10,10 @@
     <string name="msp_shuffle_off">Shuffle off</string>
     <string name="msp_channel_playback">Playback</string>
     <string name="msp_channel_lyrics">Lyrics</string>
-    <!-- The live update's status chip: the system shows a short critical text, seven characters at most. -->
+    /** The live update's status chip: the system shows a short critical text, seven characters at most. */
     <string name="msp_lyrics_chip">Lyrics</string>
+    <!-- The line after the one being sung, as the session's third line (Android 13+ description). -->
+    <string name="msp_lyrics_next">Next: %1$s</string>
     <string name="msp_back_15">Back 15 seconds</string>
     <string name="msp_forward_15">Forward 15 seconds</string>
 </resources>

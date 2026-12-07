@@ -646,6 +646,13 @@ object SongPlayer {
             artist = artist,
             coverUrl = cover,
             playing = isPlaying() && !ad)
+        // The 4x2: the same song, and the two after it from the queue (see publishCarQueue for them).
+        com.music.spotui.widget.QueueWidget.show(Graph.app,
+            title = title,
+            artist = artist,
+            coverUrl = cover,
+            playing = isPlaying() && !ad,
+            upNext = upNextPeek())
         // The system's own surfaces: the Quick Settings tile and the launcher's long-press shortcuts.
         com.music.spotui.tile.MusicTile.refresh(Graph.app, isPlaying() && !ad, title.isNotBlank() && !ad, title)
         com.music.spotui.shortcuts.HomeShortcuts.refresh(Graph.app)
@@ -996,6 +1003,8 @@ object SongPlayer {
     private fun publishCarQueue(q: EngineQueue, contextName: String) {
         val rows = (q.queued + q.nextUp).take(CAR_QUEUE_MAX)
         carQueue = rows
+        // The widget's peek follows the same queue, which moves without the song changing.
+        com.music.spotui.widget.QueueWidget.showQueue(Graph.app, rows.map { peekOf(it.song) })
         fun entry(id: Long, s: SongsModel) = app.myspoti.host.android.QueueEntry(id, s.title, s.singer, ArtworkProvider.uriFor(s.coverUri)?.toString())
         val entries = listOfNotNull(q.current?.let { entry(0L, it) }) + rows.mapIndexed { i, item -> entry(i + 1L, item.song) }
         PlaybackService.updateQueue(
@@ -1004,6 +1013,12 @@ object SongPlayer {
             activeId = if (q.current != null) 0L else null,
         )
     }
+
+    /** The songs the queue widget peeks at, in play order: the queued ones, then the page's list. */
+    private fun upNextPeek(): List<com.music.spotui.widget.QueueWidgetContent.Song> =
+        _queue.value.let { q -> (q.queued + q.nextUp).map { peekOf(it.song) } }
+
+    private fun peekOf(s: SongsModel) = com.music.spotui.widget.QueueWidgetContent.Song(s.title, s.singer, s.coverUri)
 
     // ── Listen history (in-app recap, year in review) ──
     private var listenKey = ""

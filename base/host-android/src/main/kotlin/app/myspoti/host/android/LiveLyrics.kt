@@ -33,6 +33,27 @@ object LiveLyrics {
     fun lineAt(lines: List<NowPlayingInfo.LyricCue>, positionMs: Long): String? =
         lines.getOrNull(indexAt(lines, positionMs))?.text?.takeIf { it.isNotBlank() }
 
+    /**
+     * The first line that starts after the one playing at [positionMs], skipping the blank cues an
+     * untimed gap leaves; -1 past the last line (and the first line before the first one starts).
+     */
+    fun nextIndexAt(lines: List<NowPlayingInfo.LyricCue>, positionMs: Long): Int {
+        var i = indexAt(lines, positionMs) + 1
+        while (i <= lines.lastIndex) {
+            if (lines[i].text.isNotBlank()) return i
+            i++
+        }
+        return -1
+    }
+
+    /** The line that follows the one playing at [positionMs], or null past the last line. */
+    fun nextLineAt(lines: List<NowPlayingInfo.LyricCue>, positionMs: Long): String? =
+        lines.getOrNull(nextIndexAt(lines, positionMs))?.text?.takeIf { it.isNotBlank() }
+
+    /** When that line starts, or null past the last line. */
+    fun nextStartAt(lines: List<NowPlayingInfo.LyricCue>, positionMs: Long): Long? =
+        lines.getOrNull(nextIndexAt(lines, positionMs))?.startMs
+
     /** Where [positionMs] sits in the song, 0..[MAX] (0 when the length is unknown). */
     fun progress(positionMs: Long, durationMs: Long): Int =
         if (durationMs <= 0) 0 else ((positionMs.coerceIn(0, durationMs) * MAX) / durationMs).toInt()
