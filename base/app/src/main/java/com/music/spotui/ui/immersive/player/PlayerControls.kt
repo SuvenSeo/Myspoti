@@ -54,7 +54,6 @@ import androidx.core.graphics.ColorUtils
 import app.myspoti.engine.R
 import com.music.spotui.ui.components.NowPlayingActionRow
 import com.music.spotui.ui.components.NowPlayingVolume
-import com.music.spotui.ui.components.PlayerProgress
 import com.music.spotui.ui.components.playerClock
 import com.music.spotui.ui.components.rememberFrameClock
 import com.music.spotui.ui.look.MeshPalette
@@ -164,9 +163,9 @@ internal fun playerTintOf(palette: MeshPalette): Color {
 }
 
 /**
- * The seek bar, with elapsed and remaining either side of it. The playhead is read per tick, in
- * the bar's draw and in the two times, so a tick redraws the bar and recomposes only the times,
- * not the player the bar sits in.
+ * The seek bar and its two clocks: elapsed on the left, what is left on the right. The playhead is
+ * read per tick, in the bar's draw and in the two times, so a tick redraws the bar and recomposes
+ * only the times, not the player the bar sits in.
  */
 @Composable
 internal fun PlayerScrubber(
@@ -178,36 +177,152 @@ internal fun PlayerScrubber(
     val scrub = rememberPlayerScrub(state.title, state.positionMs, state.durationMs)
     // As many ticks as the bar has pixels to move, as the Classic player's: ~5 a second on a long song.
     val frame = rememberFrameClock(state.playing && !state.buffering, fps = 15)
-    PlayerProgress(
-        fraction = {
-            frame.value // redraw each frame
-            scrub.shown(state.positionMs(), state.durationMs)
-        },
-        // The drag's own value goes to the labels too: the clock follows the thumb, not the song.
-        positionMs = { (scrub.shown(state.positionMs(), state.durationMs) * state.durationMs).toLong() },
-        durationMs = state.durationMs,
-        playing = state.playing,
-        loading = state.buffering && !scrub.scrubbing,
-        onDrag = scrub::drag,
-        onRelease = { scrub.release { onSeek((it * (state.seekLengthMs?.invoke() ?: state.durationMs)).toLong()) } },
-        // A crossfade: the times go from the outgoing song to the new one half way, with the
-        // credits, dimmed through the switch rather than jumping at full strength.
-        modifier = Modifier
+    // A crossfade: the times go from the outgoing song to the new one half way, with the
+    // credits, dimmed through the switch rather than jumping at full strength.
+    Column(
+        Modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = state.blend?.let { 0.3f + 0.7f * it.wordsAlpha() } ?: 1f },
-        // AutoMix: the mix's stretch in the accent from the moment it is planned, beating while it plays.
-        mixZone = { state.mixCue?.zoneOn(state.durationMs, incomingShown = state.blend?.outgoingWords == false) },
-        mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
-        format = format,
+    ) {
+        PlayerSeekBar(
+            value = {
+                frame.value // redraw each frame
+                scrub.shown(state.positionMs(), state.durationMs)
+            },
+            onDrag = scrub::drag,
+            onRelease = { scrub.release { onSeek((it * (state.seekLengthMs?.invoke() ?: state.durationMs)).toLong()) } },
+            loading = state.buffering && !scrub.scrubbing,
+            // AutoMix: the mix's stretch in the accent from the moment it is planned, beating while it plays.
+            mixZone = { state.mixCue?.zoneOn(state.durationMs, incomingShown = state.blend?.outgoingWords == false) },
+            mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
+        )
         // The clocks at this player's own size (the look's caption), not a smaller one.
-        timeSize = 12.sp,
-        timeAlpha = 0.55f,
-    )
+        PlayerScrubTimes(scrub, state, frame, format, Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 13.sp), 0.55f)
+    }
     com.music.spotui.ui.components.PlaybackSpeedNote(
         LocalPlayerTint.current.value.copy(alpha = 0.8f),
         com.music.spotui.ui.immersive.Immersive.Accent,
         Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally),
     )
+}
+
+/**
+ * The bar on its own, for the players that set their clocks themselves. [value] is read in the
+ * draw of the bar, as ThinSlider has it; the ends of the track are marked by a tick at either end.
+ */
+@Composable
+internal fun PlayerSeekBar(
+    value: () -> Float,
+    onDrag: (Float) -> Unit,
+    onRelease: () -> Unit,
+    loading: Boolean,
+    modifier: Modifier = Modifier,
+    mixZone: () -> ClosedFloatingPointRange<Float>? = { null },
+    mixColor: Color = Color.White,
+) {
+    val seekDescription = stringResource(R.string.playback_seek_description)
+    // TalkBack reads a rounded value, not the frame's: one update a percent, not sixty a second.
+    val readValue = remember(value) {
+        androidx.compose.runtime.derivedStateOf {
+            val f = value()
+            if (f.isFinite()) (f.coerceIn(0f, 1f) * 100f).roundToInt() / 100f else 0f
+        }
+    }
+    Box(modifier.fillMaxWidth()) {
+        ThinSlider(
+            value = value,
+            onValueChange = onDrag,
+            onValueChangeFinished = onRelease,
+            loading = loading,
+            idleHeight = 4.dp,
+            activeHeight = 7.dp,
+            mixZone = mixZone,
+            mixColor = mixColor,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    contentDescription = seekDescription
+                    progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(readValue.value, 0f..1f)
+                    setProgress { requested ->
+                        if (!requested.isFinite()) return@setProgress false
+                        onDrag(requested.coerceIn(0f, 1f))
+                        onRelease()
+                        true
+                    }
+                },
+        )
+        // The two ends of the track, as Apple Music marks them: a hairline sitting on the bar's own
+        // ends, thin enough that the capsule's shape is still the capsule's. Drawn over the bar, in
+        // the bar's own white: on the unfilled end it reads, under the fill it all but disappears.
+        val tint = LocalPlayerTint.current
+        Canvas(Modifier.fillMaxSize()) {
+            // Read at the draw: the tint's own fade redraws the ticks without recomposing the bar.
+            val tick = tint.value.copy(alpha = 0.55f)
+            val tickWidth = 2.dp.toPx()
+            val tickHeight = 3.dp.toPx()
+            val inset = 3.dp.toPx()
+            val middle = size.height / 2f
+            val corner = androidx.compose.ui.geometry.CornerRadius(tickHeight / 2f)
+            drawRoundRect(
+                color = tick,
+                topLeft = androidx.compose.ui.geometry.Offset(inset, middle - tickHeight / 2f),
+                size = androidx.compose.ui.geometry.Size(tickWidth, tickHeight),
+                cornerRadius = corner,
+            )
+            drawRoundRect(
+                color = tick,
+                topLeft = androidx.compose.ui.geometry.Offset(size.width - inset - tickWidth, middle - tickHeight / 2f),
+                size = androidx.compose.ui.geometry.Size(tickWidth, tickHeight),
+                cornerRadius = corner,
+            )
+        }
+    }
+}
+
+/**
+ * The elapsed and remaining times under the bar, read per tick of [frame]. While the bar is held
+ * they follow the thumb — the left one where it is, the right one what is left from there — and the
+ * song's own pair comes back when it is let go. Both are set in tabular figures: a proportional face
+ * makes each second a little wider or narrower than the last, and the line shivers at every tick.
+ */
+@Composable
+private fun PlayerScrubTimes(
+    scrub: PlayerScrub,
+    state: ImmersivePlayerState,
+    frame: State<Long>,
+    format: (Long) -> String,
+    style: androidx.compose.ui.text.TextStyle,
+    alpha: Float,
+    lift: Dp = 8.dp,
+) {
+    // The tick runs at the bar's rate (~15 a second); the two labels only change when a second
+    // turns over (or under a held thumb). Derived from the tick, they recompose only then.
+    val labels = remember(scrub, state, format) {
+        derivedStateOf {
+            frame.value
+            val duration = state.durationMs.coerceAtLeast(0L)
+            val elapsed = (scrub.shown(state.positionMs(), duration) * duration).toLong()
+            format(elapsed) to "-" + format((duration - elapsed).coerceAtLeast(0L))
+        }
+    }
+    val (elapsedText, remainingText) = labels.value
+    val color = LocalPlayerTint.current.value.copy(alpha = alpha)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            // The slider's touch band is taller than its bar: the clocks sit back up under it.
+            .offset(y = -lift),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        ClockText(elapsedText, style, color)
+        ClockText(remainingText, style, color)
+    }
+}
+
+/** One clock, in the tabular figures that keep it from shivering as the seconds change. */
+@Composable
+private fun ClockText(text: String, style: androidx.compose.ui.text.TextStyle, color: Color) {
+    Text(text = text, style = style.copy(fontFeatureSettings = "tnum"), color = color)
 }
 
 /**
@@ -294,10 +409,10 @@ internal fun OriginalScrubber(
     // A crossfade: the times go from the outgoing song to the new one half way, with the
     // credits, dimmed through the switch rather than jumping at full strength.
     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = state.blend?.let { 0.3f + 0.7f * it.wordsAlpha() } ?: 1f }) {
-        ThinSlider(
+        PlayerSeekBar(
             value = { frame.value; scrub.shown(state.positionMs(), state.durationMs) },
-            onValueChange = scrub::drag,
-            onValueChangeFinished = { scrub.release { onSeek((it * (state.seekLengthMs?.invoke() ?: state.durationMs)).toLong()) } },
+            onDrag = scrub::drag,
+            onRelease = { scrub.release { onSeek((it * (state.seekLengthMs?.invoke() ?: state.durationMs)).toLong()) } },
             loading = state.buffering && !scrub.scrubbing,
             // AutoMix: the mix's stretch in the accent from the moment it is planned, beating while it plays.
             mixZone = { state.mixCue?.zoneOn(state.durationMs, incomingShown = state.blend?.outgoingWords == false) },
@@ -309,39 +424,10 @@ internal fun OriginalScrubber(
     }
 }
 
-/** The elapsed and remaining times under the seek bar, read per tick of [frame]. */
+/** The elapsed and remaining times under the seek bar, in the tabular figures the look sets. */
 @Composable
 private fun OriginalScrubTimes(frame: State<Long>, scrub: PlayerScrub, state: ImmersivePlayerState) {
-    // The tick runs at the bar's rate (~15 a second); the two labels only change when a second
-    // turns over (or under a held thumb). Derived from the tick, they recompose only then.
-    val labels = remember(scrub, state) {
-        derivedStateOf {
-            frame.value
-            val duration = state.durationMs.coerceAtLeast(0L)
-            val shown = scrub.shown(state.positionMs(), duration)
-            val elapsed = (shown * duration).toLong()
-            originalFormatTime(elapsed) to "-" + originalFormatTime(duration - elapsed)
-        }
-    }
-    val (elapsedText, remainingText) = labels.value
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // The slider's touch target extends well past the drawn bar: pull the labels back up under it.
-            .offset(y = (-9).dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = elapsedText,
-            style = Immersive.Caption,
-            color = LocalPlayerTint.current.value.copy(alpha = 0.55f),
-        )
-        Text(
-            text = remainingText,
-            style = Immersive.Caption,
-            color = LocalPlayerTint.current.value.copy(alpha = 0.55f),
-        )
-    }
+    PlayerScrubTimes(scrub, state, frame, ::originalFormatTime, Immersive.Caption, 0.55f, lift = 9.dp)
 }
 
 /**
