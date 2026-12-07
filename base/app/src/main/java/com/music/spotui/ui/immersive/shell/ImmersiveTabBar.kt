@@ -149,7 +149,7 @@ internal fun rememberTabNavigation(navController: NavController): TabNavigation 
     // The tab the user is in, even on one of its sub-pages (album, artist...). Kept whether or
     // not the bar shows, so it survives the bar being hidden on the player.
     var selectedTab by rememberSaveable { mutableStateOf(Routes.Home.route) }
-    if (currentRoute in TabRoutes) selectedTab = currentRoute!!
+    if (currentRoute in tabRoutes()) selectedTab = currentRoute!!
 
     val onTabClick: (Routes) -> Unit = { item ->
         // Standard bottom-tab navigation: each tab keeps its state (no reload, scroll kept).
@@ -176,10 +176,16 @@ internal fun rememberTabNavigation(navController: NavController): TabNavigation 
 }
 
 // Friend activity is not a tab any more: it opens from Home's header, as in Spotify.
-private val TabRoutes = listOf(Routes.Home.route, Routes.Search.route, Routes.Library.route, Routes.Radio.route)
+// Radio is a tab only while "Radio tab" is on (Settings > Display): off, the bar is the three it
+// always had.
+private fun tabRoutes(): List<String> =
+    if (com.music.spotui.data.preferences.RadioTabPref.on) listOf(Routes.Home.route, Routes.Search.route, Routes.Library.route, Routes.Radio.route)
+    else listOf(Routes.Home.route, Routes.Search.route, Routes.Library.route)
 
 /** The tabs the bar shows: the pill's in order, then Search in its own circle. */
-internal val TabItems = listOf(Routes.Home, Routes.Library, Routes.Radio, Routes.Search)
+internal fun tabItems(): List<Routes> =
+    if (com.music.spotui.data.preferences.RadioTabPref.on) listOf(Routes.Home, Routes.Library, Routes.Radio, Routes.Search)
+    else listOf(Routes.Home, Routes.Library, Routes.Search)
 
 /**
  * The tab bar itself (pill and Search circle), filling the width [modifier] leaves it.
@@ -200,7 +206,9 @@ internal fun TabBarContent(
     val currentOnTabClick by androidx.compose.runtime.rememberUpdatedState(onTabClick)
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val reduceMotion = rememberReduceMotion()
-    val pillTabs = remember { TabItems.filter { it != Routes.Search } }
+    // Keyed on the setting: turning Radio on or off rebuilds the bar with it.
+    val radio = com.music.spotui.data.preferences.RadioTabPref.on
+    val pillTabs = remember(radio) { tabItems().filter { it != Routes.Search } }
     val labels = pillTabs.map { barLabel(it) }
 
     // A factory, not a value: each of the surfaces gets its own glass modifier.

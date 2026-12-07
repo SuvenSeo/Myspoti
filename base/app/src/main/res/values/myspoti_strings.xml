@@ -337,6 +337,8 @@
     <string name="quality_download_small_detail">Small source file, or AAC 96 kbit/s when converted; size varies</string>
     <string name="settings_solid_nav_title">Solid bottom bar</string>
     <string name="settings_solid_nav_detail">Black behind the tabs, instead of a fade over the list</string>
+    <string name="settings_radio_tab_title">Radio tab</string>
+    <string name="settings_radio_tab_detail">Show Radio in the tab bar, beside Home and Library</string>
     <string name="settings_solid_surfaces_title">Solid surfaces</string>
     <string name="settings_solid_surfaces_detail">Opaque bars and sheets instead of glass: nothing shows through, and text on them stays readable</string>
     <string name="quality_download_ask">Ask each time</string>

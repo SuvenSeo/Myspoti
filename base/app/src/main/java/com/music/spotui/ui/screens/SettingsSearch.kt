@@ -105,6 +105,7 @@ internal object SettingsSearch {
         SettingsEntry(R.string.settings_player_source_title, R.string.settings_player_source_detail, "4"),
         SettingsEntry(R.string.settings_player_buttons_title, R.string.settings_player_buttons_detail, "4"),
         SettingsEntry(R.string.settings_solid_nav_title, R.string.settings_solid_nav_detail, "4"),
+        SettingsEntry(R.string.settings_radio_tab_title, R.string.settings_radio_tab_detail, "4"),
         SettingsEntry(R.string.settings_solid_surfaces_title, R.string.settings_solid_surfaces_detail, "4"),
         SettingsEntry(R.string.settings_song_pip_title, R.string.settings_song_pip_detail, "4"),
         SettingsEntry(R.string.settings_hide_dj_title, R.string.settings_hide_dj_detail, "4"),

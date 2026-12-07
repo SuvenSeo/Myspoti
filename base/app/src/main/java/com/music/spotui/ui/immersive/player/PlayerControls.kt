@@ -255,7 +255,10 @@ internal fun PlayerSeekBar(
         // ends, thin enough that the capsule's shape is still the capsule's. Drawn over the bar, in
         // the bar's own white: on the unfilled end it reads, under the fill it all but disappears.
         val tint = LocalPlayerTint.current
-        Canvas(Modifier.fillMaxSize()) {
+        // matchParentSize, not fillMaxSize: the box is as tall as the slider, and a child that
+        // fills the *offered* size made it as tall as the rest of the player (the whole controls
+        // column collapsed to nothing and the cover became the header's thumbnail).
+        Canvas(Modifier.matchParentSize()) {
             // Read at the draw: the tint's own fade redraws the ticks without recomposing the bar.
             val tick = tint.value.copy(alpha = 0.55f)
             val tickWidth = 2.dp.toPx()
