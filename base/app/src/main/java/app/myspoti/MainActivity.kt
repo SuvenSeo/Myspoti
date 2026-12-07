@@ -424,6 +424,11 @@ class MainActivity : AppCompatActivity() {
         com.music.spotui.video.MusicVideoController.onForeground()
         // On screen: the player's watcher has work again even with nothing playing.
         MyspotiRuntime.setAppVisible(true)
+        // What is only useful with the app in front: the app's own visibility flag, and the two
+        // device searches a picker may have left running (mDNS keeps the Wi-Fi radio busy).
+        com.music.spotui.data.AppVisible.set(true)
+        com.music.spotui.cast.CastDiscovery.setAppVisible(true)
+        com.music.spotui.connect.LanDiscovery.setAppVisible(true)
         // The song shown may have been liked or unliked in another app meanwhile.
         com.music.spotui.di.SongPlayer.refreshLikedIfStale()
         // Asked for over adb (TestControlReceiver's "screenon"): One UI ignores the huge
@@ -440,6 +445,9 @@ class MainActivity : AppCompatActivity() {
         // Away: the watcher leaves a page with nothing playing alone until it is back.
         if (!isChangingConfigurations) {
             MyspotiRuntime.setAppVisible(false)
+            com.music.spotui.data.AppVisible.set(false)
+            com.music.spotui.cast.CastDiscovery.setAppVisible(false)
+            com.music.spotui.connect.LanDiscovery.setAppVisible(false)
             com.music.spotui.video.MusicVideoController.onBackground()
         }
     }
