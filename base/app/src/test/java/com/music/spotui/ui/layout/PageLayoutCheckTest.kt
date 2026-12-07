@@ -85,17 +85,19 @@ class PageLayoutCheckTest {
         if (awaitText != null) {
             var shown = false
             var tries = 0
-            while (!shown && tries++ < 300) {
-                // waitForIdle also drains Robolectric's main looper, where the page's read lands.
+            // Generous on purpose: the copy is read on an IO thread and its result is posted to the
+            // main looper, and a CI runner with two cores took longer than a local run to get there.
+            // Every pass drains the looper by hand and moves the clock, so nothing sleeps on the
+            // animation clock.
+            while (!shown && tries++ < 1_500) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                rule.mainClock.advanceTimeBy(50)
                 rule.waitForIdle()
                 shown = rule.onAllNodes(
                     androidx.compose.ui.test.hasText(awaitText, substring = true),
                     useUnmergedTree = true,
                 ).fetchSemanticsNodes().isNotEmpty()
-                if (!shown) {
-                    Thread.sleep(10)
-                    rule.mainClock.advanceTimeBy(50)
-                }
+                if (!shown) Thread.sleep(10)
             }
             if (!shown) org.junit.Assert.fail("\"$awaitText\" never reached the page: its cached copy was not read")
         }
