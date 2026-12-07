@@ -24,7 +24,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,9 +35,6 @@ import com.music.spotui.ui.immersive.components.rememberImmersiveOverscrollFacto
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.look.rememberReduceMotion
-
-/** The accent of a sheet that brings none of its own: the look's, never animated. */
-private val NoSheetAccent = mutableStateOf(Immersive.Accent)
 
 /**
  * A bottom sheet on the look's glass: [ImmersiveSheetShape] drawn with the shared
@@ -79,7 +75,7 @@ fun ImmersiveGlassSheet(
 @Composable
 internal fun ImmersiveSheetOnGlass(
     onDismiss: () -> Unit,
-    accent: State<Color> = NoSheetAccent,
+    accent: State<Color> = LocalImmersiveSheetAccent.current,
     maxHeight: Dp? = null,
     expand: Boolean = false,
     scrollable: Boolean = true,
