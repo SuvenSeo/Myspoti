@@ -24,6 +24,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,13 +74,17 @@ fun App() {
     }
 
     // Genius's explanations of the song playing, read while it starts: ready when the lyrics open.
+    // The song is followed as a flow, not read in composition: a read here recomposed the whole app
+    // — the nav host and the page under it — on every song change, for a prefetch that shows later.
     val geniusLang = com.music.spotui.ui.components.readerLanguage()
-    val playingUri = com.music.spotui.di.SongPlayer.nowPlaying.value.uri
-    LaunchedEffect(playingUri) {
-        if (!playingUri.startsWith("spotify:track:")) return@LaunchedEffect
-        kotlinx.coroutines.delay(2_000) // the song's own loads first
-        val st = com.music.spotui.di.Graph.currentSongState
-        com.music.spotui.data.api.GeniusMeaning.prefetch(playingUri.substringAfterLast(':'), st.title.value, st.singer.value, geniusLang)
+    LaunchedEffect(Unit) {
+        snapshotFlow { com.music.spotui.di.SongPlayer.nowPlaying.value.uri }
+            .collectLatest { uri ->
+                if (!uri.startsWith("spotify:track:")) return@collectLatest
+                kotlinx.coroutines.delay(2_000) // the song's own loads first
+                val st = com.music.spotui.di.Graph.currentSongState
+                com.music.spotui.data.api.GeniusMeaning.prefetch(uri.substringAfterLast(':'), st.title.value, st.singer.value, geniusLang)
+            }
     }
     // A shared link to a list / artist / podcast: its page, over whatever was open.
     val pageLink by com.music.spotui.data.api.InviteLinks.page.collectAsState()
