@@ -67,6 +67,34 @@ object ScreenCache {
     /** When the page of [id] was last saved; null when there is none. */
     fun pageSavedAt(id: String): Long? = File(dir, "page_$id.json").takeIf { it.exists() }?.lastModified()
 
+    /** A page kept on storage: which list, when it was saved, and whether it is the offline copy. */
+    data class SavedPage(val id: String, val savedAt: Long, val offline: Boolean)
+
+    /** Every playlist page on storage (opened, prefetched or kept for offline), newest first. */
+    fun savedPages(): List<SavedPage> = savedPages(dir, "page_", "offline_page_")
+
+    /** Every album page on storage (opened before), newest first. */
+    fun savedAlbumPages(): List<SavedPage> =
+        runCatching { dir.listFiles { f -> f.name.startsWith("album_page_") && f.name.endsWith(".json") } }
+            .getOrNull().orEmpty()
+            .mapNotNull { f ->
+                f.name.removePrefix("album_page_").removeSuffix(".json").takeIf { it.isNotBlank() }
+                    ?.let { SavedPage(it, f.lastModified(), false) }
+            }
+            .sortedByDescending { it.savedAt }
+
+    private fun savedPages(root: File, plain: String, offline: String): List<SavedPage> =
+        runCatching { root.listFiles { f -> f.name.endsWith(".json") } }.getOrNull().orEmpty()
+            .mapNotNull { f ->
+                val name = f.name.removeSuffix(".json")
+                when {
+                    name.startsWith(offline) -> name.removePrefix(offline).takeIf { it.isNotBlank() }?.let { SavedPage(it, f.lastModified(), true) }
+                    name.startsWith(plain) -> name.removePrefix(plain).takeIf { it.isNotBlank() }?.let { SavedPage(it, f.lastModified(), false) }
+                    else -> null
+                }
+            }
+            .sortedByDescending { it.savedAt }
+
     /** Keeps the [keep] most recent pages on storage and deletes the others. */
     fun prunePages(keep: Int) {
         io.launch {

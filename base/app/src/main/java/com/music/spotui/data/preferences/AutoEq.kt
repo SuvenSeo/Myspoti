@@ -99,9 +99,66 @@ object AutoEq {
     /** A profile's text mapped onto the ten bands, or null when the text holds neither form. */
     fun parse(text: String): Mapping? {
         if (text.contains("Filter 1:", ignoreCase = true)) parseParametric(text)?.let { return map(it) }
+        parseCsv(text)?.let { return it }
         val points = parseFixedBands(text)
         return if (points.size >= 2) mapPoints(points) else null
     }
+
+    // ── CSV: one row per frequency ──
+
+    private val NUMBER = Regex("-?[0-9]+(?:\\.[0-9]+)?")
+    private const val DEFAULT_ROW_Q = 1f
+
+    /**
+     * A comma (or semicolon, or tab) separated table: the plain `frequency, gain, Q` list a
+     * parametric set is often written as, or the CSV AutoEq publishes
+     * (`frequency, raw, smoothed, error`, whose `smoothed` column is the correction).
+     *
+     * A row with a Q is read as a peaking filter, and the set mapped like a parametric profile (the
+     * filters summed at each band centre); rows without one are a fixed-band curve, interpolated.
+     * A header row naming the columns is read by name, so AutoEq's `smoothed` is taken as the gain
+     * and its `error` column is never mistaken for a Q. Text without such a table is null.
+     */
+    fun parseCsv(text: String): Mapping? {
+        val rows = mutableListOf<List<String>>()
+        var header: List<String>? = null
+        for (raw in text.lineSequence()) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            val cells = line.split(',', ';', '\t').map { it.trim().trim('"') }
+            if (cells.size < 2) continue
+            if (header == null && rows.isEmpty() && cells.none { NUMBER.find(it) != null }) {
+                header = cells.map { it.lowercase() }
+                continue
+            }
+            rows += cells
+        }
+        if (rows.isEmpty()) return null
+
+        fun column(vararg names: String): Int = header?.indexOfFirst { h -> names.any { h == it || h.startsWith(it) } } ?: -1
+        val hzCol = column("freq", "hz", "f").takeIf { it >= 0 } ?: 0
+        val gainCol = column("gain", "db", "smoothed", "correction").takeIf { it >= 0 } ?: 1
+        val qCol = column("q")
+
+        val peaks = mutableListOf<Filter>()
+        val points = mutableListOf<Pair<Float, Float>>()
+        var anyQ = qCol >= 0
+        for (row in rows) {
+            val hz = number(row.getOrNull(hzCol)) ?: continue
+            val gain = number(row.getOrNull(gainCol)) ?: continue
+            if (hz <= 0f) continue
+            val q = if (qCol >= 0) number(row.getOrNull(qCol)) else if (header == null && row.size == 3) number(row[2]) else null
+            if (q != null) anyQ = true
+            peaks += Filter(Filter.Type.PEAK, hz, gain, q?.takeIf { it > 0f } ?: DEFAULT_ROW_Q)
+            points += hz to gain
+        }
+        if (points.size < 2) return null
+        return if (anyQ) map(Profile(0f, peaks)) else mapPoints(points)
+    }
+
+    /** The first number in [cell], its unit ("dB", "Hz") ignored and its quotes trimmed. */
+    private fun number(cell: String?): Float? =
+        cell?.let { NUMBER.find(it)?.value?.toFloatOrNull() }
 
     // ── Mapping onto the ten bands ──
 

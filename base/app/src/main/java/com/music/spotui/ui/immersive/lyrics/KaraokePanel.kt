@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
 import com.music.spotui.audio.karaoke.KaraokeLyrics
 import com.music.spotui.audio.karaoke.LyricTimingEditor
+import com.music.spotui.audio.karaoke.ScoreLine
 import com.music.spotui.data.entity.Lyrics
 import com.music.spotui.di.Graph
 import com.music.spotui.ui.immersive.Immersive
@@ -91,6 +92,12 @@ fun KaraokePanel(
     val head = rememberLyricsPlayhead(trackKey + saved, playing)
     val active by remember(lines) { derivedStateOf { karaokeIndexAt(lines, head.clock.longValue) } }
     val highlight = shown.colors?.highlight?.let { Color(it) } ?: Immersive.AccentInk
+    // The take listens only while this stage is composed and the song is playing; the scorer sees
+    // the same lines the stage draws, so a verdict lands under the line it belongs to.
+    val scoreLines = remember(lines) {
+        lines.map { line -> ScoreLine(line.startMs, line.endMs, line.words.map { it.startMs }, line.interpolated) }
+    }
+    val take = rememberKaraokeTake(trackKey + saved, scoreLines, playing)
 
     Box(modifier.fillMaxSize().padding(contentPadding)) {
         if (lines.isEmpty()) {
@@ -108,6 +115,9 @@ fun KaraokePanel(
                 )
             }
         } else {
+            val verdict = take.active?.let { line ->
+                stringResource(R.string.karaoke_verdict_value, stringResource(line.grade.labelRes), line.total)
+            }
             KaraokeStage(
                 lines = lines,
                 clock = head,
@@ -115,33 +125,49 @@ fun KaraokePanel(
                 duet = shown.hasDuet,
                 highlight = highlight,
                 modifier = Modifier.fillMaxSize(),
+                verdict = verdict,
+                verdictColor = take.active?.grade?.ink ?: Immersive.OnArtwork,
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            // Over the stage, out of the words' way: whether the microphone is listening, the way
+            // to grant it, or the retry when it failed.
+            KaraokeMicChip(
+                take,
+                Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = Immersive.Gutter),
+            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = Immersive.Gutter, vertical = 12.dp),
             ) {
-                val note = lines.getOrNull(active)?.takeIf { it.interpolated }
-                Text(
-                    text = if (note != null) stringResource(R.string.karaoke_interpolated) else stringResource(R.string.karaoke_source_words),
-                    style = Immersive.Caption,
-                    color = Immersive.TextSecondary,
-                    modifier = Modifier.weight(1f),
-                )
-                // The way into the timing editor sits on the material rather than a flat raised
-                // fill, as the round toggles over the lyrics do: at the foot of the stage it is
-                // clear of the line being sung.
-                val editSource = remember { MutableInteractionSource() }
-                Text(
-                    text = stringResource(R.string.karaoke_edit_timing),
-                    style = Immersive.Caption,
-                    color = Immersive.AccentInk,
-                    modifier = Modifier
-                        .immersiveGlassSurface(RoundedCornerShape(20.dp), interactionSource = editSource)
-                        .clickable(interactionSource = editSource, indication = null, role = Role.Button) { editing = true }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                )
+                KaraokeScoreRow(take, onOpenCard = { take.cardOpen = true })
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    val note = lines.getOrNull(active)?.takeIf { it.interpolated }
+                    Text(
+                        text = if (note != null) stringResource(R.string.karaoke_interpolated) else stringResource(R.string.karaoke_source_words),
+                        style = Immersive.Caption,
+                        color = Immersive.TextSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    // The way into the timing editor sits on the material rather than a flat raised
+                    // fill, as the round toggles over the lyrics do: at the foot of the stage it is
+                    // clear of the line being sung.
+                    val editSource = remember { MutableInteractionSource() }
+                    Text(
+                        text = stringResource(R.string.karaoke_edit_timing),
+                        style = Immersive.Caption,
+                        color = Immersive.AccentInk,
+                        modifier = Modifier
+                            .immersiveGlassSurface(RoundedCornerShape(20.dp), interactionSource = editSource)
+                            .clickable(interactionSource = editSource, indication = null, role = Role.Button) { editing = true }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
             }
         }
+    }
+
+    val score = take.song
+    if (take.cardOpen && score != null && score.sung) {
+        KaraokeTakeSheet(score, title, artist) { take.cardOpen = false }
     }
 
     if (editing) {
@@ -164,12 +190,15 @@ internal fun KaraokeStage(
     duet: Boolean,
     highlight: Color,
     modifier: Modifier,
+    verdict: String? = null,
+    verdictColor: Color = Color.Unspecified,
     style: TextStyle = Immersive.Lyric.copy(fontSize = 42.sp, lineHeight = 50.sp, fontWeight = FontWeight.Bold),
     ghostStyle: TextStyle = Immersive.Lyric.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold),
+    verdictStyle: TextStyle? = null,
     gutterDp: Dp = Immersive.Gutter,
 ) {
     BoxWithConstraints(modifier) {
-        val measurer = rememberTextMeasurer(cacheSize = 6)
+        val measurer = rememberTextMeasurer(cacheSize = 8)
         val density = LocalDensity.current
         val gutter = with(density) { gutterDp.toPx() }
         val widthPx = with(density) { (maxWidth - gutterDp * 2).toPx() }.toInt().coerceAtLeast(1)
@@ -182,6 +211,9 @@ internal fun KaraokeStage(
         val nextLayout = remember(next?.text, widthPx, ghostStyle) {
             next?.let { measure(measurer, it.text, ghostStyle, widthPx) }
         }
+        val verdictLayout = remember(verdict, widthPx, verdictStyle) {
+            verdict?.let { measure(measurer, it, verdictStyle ?: Immersive.Caption.copy(fontWeight = FontWeight.SemiBold), widthPx) }
+        }
 
         Canvas(Modifier.fillMaxSize()) {
             drawKaraokeFrame(
@@ -193,6 +225,8 @@ internal fun KaraokeStage(
                 duet = duet,
                 highlight = highlight,
                 gutter = gutter,
+                verdictLayout = verdictLayout,
+                verdictColor = verdictColor,
             )
         }
     }
@@ -214,6 +248,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawKaraokeFrame(
     duet: Boolean,
     highlight: Color,
     gutter: Float,
+    verdictLayout: TextLayoutResult?,
+    verdictColor: Color,
 ) {
     if (layout == null) {
         // The song has not started singing yet: the first line waits, ghosted, where it will fill.
@@ -299,6 +335,15 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawKaraokeFrame(
         )
     }
 
+    // The verdict on this line, under it: the take's own answer, as it is sung. The band is only
+    // taken when there is one to show, so a stage nobody is scoring reads exactly as it did.
+    val underBar = if (verdictLayout != null) {
+        drawText(verdictLayout, color = verdictColor, topLeft = Offset(left, barTop + 12f))
+        barTop + 12f + verdictLayout.size.height + 14f
+    } else {
+        barTop + 26f
+    }
+
     // The line after this one, ghosted under it: what to look at next without leaving this one.
     if (nextLayout != null) {
         val nextRight = duet && next?.voice == 2
@@ -307,7 +352,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawKaraokeFrame(
         drawText(
             nextLayout,
             color = UNSUNG.copy(alpha = UNSUNG.alpha * 0.7f),
-            topLeft = Offset(nextLeft, barTop + 26f),
+            topLeft = Offset(nextLeft, underBar),
         )
     }
 }

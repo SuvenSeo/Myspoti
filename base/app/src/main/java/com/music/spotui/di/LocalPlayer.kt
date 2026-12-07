@@ -96,7 +96,8 @@ object LocalPlayer {
      * limiter is what keeps a widened peak under full scale. The segue stage comes first: it passes
      * the audio as it came unless a plan is armed, and it must see the buffers whole to know their place.
      * The loudness stage comes right after it, ahead of the equalizer, whose curve then acts on the
-     * leveled song (see LoudnessProcessor).
+     * leveled song (see LoudnessProcessor). The crossfeed stage comes after the equalizer's, ahead
+     * of the spatial one, whose limiter stays last (see CrossfeedProcessor).
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private open class AudioRenderers : androidx.media3.exoplayer.DefaultRenderersFactory(Graph.app) {
@@ -108,7 +109,7 @@ object LocalPlayer {
             lastSegueStage = stage
             val loudness = LoudnessProcessor()
             lastLoudnessStage = loudness
-            return com.music.spotui.automix.SegueSink(builder.setAudioProcessors(arrayOf(stage, loudness, EqualizerProcessor(), com.music.spotui.audio.karaoke.VocalFaderProcessor(), SpatialProcessor())).build(), stage)
+            return com.music.spotui.automix.SegueSink(builder.setAudioProcessors(arrayOf(stage, loudness, EqualizerProcessor(), com.music.spotui.audio.karaoke.VocalFaderProcessor(), CrossfeedProcessor(), SpatialProcessor())).build(), stage)
         }
     }
     private object Renderers : AudioRenderers()
@@ -139,6 +140,22 @@ object LocalPlayer {
 
     /** The speed the local player plays at (the settings', 1 by default). */
     fun rate(): Float = com.music.spotui.data.preferences.EqualizerPref.speed
+
+    /**
+     * The loudness the song playing measured (LUFS), null while none has been (or Spotify plays it,
+     * where the app has no sound to measure). Read by "Stats for nerds" and the equalizer's pages.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun currentLufs(): Float? = exo?.currentMediaItem?.localConfiguration?.uri?.let { uri ->
+        com.music.spotui.automix.AutoMix.analysis(uri)?.lufs?.takeUnless { it.isNaN() }?.toFloat()
+    }
+
+    /** The gain loudness normalisation applies to the song playing now, dB (0 when it is off or unmeasured). */
+    fun currentLoudnessGainDb(): Float {
+        val pref = com.music.spotui.data.preferences.EqualizerPref
+        if (!pref.loudness) return 0f
+        return com.music.spotui.di.Loudness.gainDb(currentLufs(), pref.loudnessLevel)
+    }
 
     /** The loudness setting changed in the settings: what is playing takes it now (see [followLoudness]). */
     fun applyLoudness() {
@@ -1706,6 +1723,13 @@ object LocalPlayer {
     }
     /** The sleep timer's fade: the player's volume (a fade or a level ramp owns it while it runs, the fade then goes on after it). */
     fun setGain(gain: Float) { if (outgoing == null && mix == null && levelOut == 0L && levelIn == 0L) exo?.volume = gain }
+
+    /**
+     * The DJ's voice under a file: the player is held at [level] while nothing else owns its volume.
+     * A crossfade or an AutoMix owns it (two decks and their own ramps), so a line over one is said
+     * over the music unchanged — the line is still clear, just not louder than the mix.
+     */
+    fun setDjDuck(level: Float) { if (outgoing == null && mix == null && levelOut == 0L && levelIn == 0L) exo?.volume = level }
     fun pause() { if (CastPlayback.active) CastPlayback.pause() else exo?.pause() }
     fun next() {
         // In the first half of a crossfade the main player is on the next song already, while the

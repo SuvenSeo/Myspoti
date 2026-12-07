@@ -286,6 +286,20 @@
                 android:resource="@xml/widget_vinyl_info" />
         </receiver>
 
+        <!-- Home screen widget: artwork, transport and the next two songs of the queue.
+             A third provider, so the two above keep their placements. -->
+        <receiver
+            android:name="com.music.spotui.widget.QueueWidget"
+            android:exported="false"
+            android:label="${appLabel}">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_queue_info" />
+        </receiver>
+
         <!-- Quick Settings: play / pause the song on screen, or open the app when nothing plays. -->
         <service
             android:name="com.music.spotui.tile.MusicTile"

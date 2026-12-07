@@ -40,6 +40,7 @@ import androidx.navigation.NavController
 import app.myspoti.engine.R
 import com.music.spotui.data.preferences.EqPreset
 import com.music.spotui.data.preferences.EqualizerPref
+import com.music.spotui.di.Crossfeed
 import com.music.spotui.di.EqBands
 import com.music.spotui.di.Loudness
 import com.music.spotui.di.Spatial
@@ -124,6 +125,25 @@ fun EqualizerScreen(navController: NavController) {
                     modifier = Modifier.width(64.dp).padding(start = 8.dp))
             }
 
+            Section(R.string.crossfeed_title)
+            OptionRow(
+                label = stringResource(R.string.crossfeed_enable),
+                detail = stringResource(R.string.crossfeed_detail),
+                checked = pref.crossfeed,
+                onChecked = { pref.setCrossfeed(ctx, it) },
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                Text(stringResource(R.string.crossfeed_strength), color = if (pref.crossfeed) AppText else AppMuted, fontSize = 13.sp, modifier = Modifier.width(64.dp))
+                Slider(
+                    value = pref.crossfeedStrength, onValueChange = { pref.setCrossfeedStrength(ctx, crossfeedStep(it), save = false) },
+                    onValueChangeFinished = { pref.setCrossfeedStrength(ctx, pref.crossfeedStrength) },
+                    valueRange = Crossfeed.MIN_STRENGTH..Crossfeed.MAX_STRENGTH, enabled = pref.crossfeed, modifier = Modifier.weight(1f),
+                    colors = SliderDefaults.colors(thumbColor = AppAccent, activeTrackColor = AppAccent, inactiveTrackColor = tone(0xFF3A3A3A)),
+                )
+                Text(widthText(pref.crossfeedStrength), color = AppMuted, fontSize = 12.sp,
+                    modifier = Modifier.width(64.dp).padding(start = 8.dp))
+            }
+
             Section(R.string.loudness_title)
             OptionRow(
                 label = stringResource(R.string.loudness_enable),
@@ -197,6 +217,9 @@ internal fun dbText(db: Float): String {
 
 /** The spatial width in steps of 5 %. */
 internal fun widthStep(width: Float): Float = Math.round(width * 20) / 20f
+
+/** The crossfeed strength in steps of 5 %. */
+internal fun crossfeedStep(strength: Float): Float = Math.round(strength * 20) / 20f
 
 /** "160 %", "160%": the spatial width as a percentage, in the phone's language. */
 internal fun widthText(width: Float): String =

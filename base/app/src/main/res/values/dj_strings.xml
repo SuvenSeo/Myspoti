@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The DJ between songs: one line per template (see data/dj/DjTemplate). -->
+    <string name="dj_line_never_played">%1$s has been in your library since %2$d and you have never played it.</string>
+    <string name="dj_line_straight_through">Here is %1$s, from the album you played straight through last %2$s.</string>
+    <string name="dj_line_streak">%1$d in a row from %2$s: %3$s.</string>
+    <string name="dj_line_returning">%1$s, back after %2$d months away.</string>
+    <string name="dj_line_first_artist">The first %1$s song on this phone: %2$s.</string>
+    <string name="dj_line_most_played">%1$s again — that is %2$d plays this year.</string>
+    <string name="dj_line_first_play">First time on this phone: %1$s by %2$s.</string>
+    <string name="dj_line_from_album">%1$s, from %2$s.</string>
+    <string name="dj_line_from_playlist">%1$s, from your playlist %2$s.</string>
+    <string name="dj_line_time_of_day">%1$s. %2$s, by %3$s.</string>
+    <string name="dj_line_plain">%1$s, by %2$s.</string>
+
+    <string name="dj_period_morning">Morning</string>
+    <string name="dj_period_afternoon">Afternoon</string>
+    <string name="dj_period_evening">Evening</string>
+    <string name="dj_period_night">Night</string>
+
+    <!-- Settings row and the sheet behind it. -->
+    <string name="settings_dj">DJ between songs</string>
+    <string name="settings_dj_detail">A short line between songs, from your own listening history — no cloud, no account.</string>
+    <string name="dj_sheet_title">DJ</string>
+    <string name="dj_off">Off</string>
+    <string name="dj_introductions">Introductions only</string>
+    <string name="dj_introductions_detail">The song, its artist, and the album or playlist it comes from.</string>
+    <string name="dj_history">Introductions and your history</string>
+    <string name="dj_history_detail">Adds what this phone knows: plays, years in your library, returns, three in a row.</string>
+    <string name="dj_headphones">Only with headphones</string>
+    <string name="dj_headphones_detail">Nothing is said aloud while the phone plays through its own speaker.</string>
+    <string name="dj_note">Android\'s own voice, this phone\'s own history. Nothing is sent anywhere.</string>
+    <string name="dj_no_voice">No voice is installed on this phone for this language.</string>
+    <string name="dj_disc_description">DJ</string>
+    <string name="dj_disc_description_on">DJ, on</string>
+    <string name="settings_dj_introductions">Introductions only: what the next song is and where it comes from</string>
+    <string name="settings_dj_history">Introductions, and what your history knows: plays, years, streaks, returns</string>
+</resources>

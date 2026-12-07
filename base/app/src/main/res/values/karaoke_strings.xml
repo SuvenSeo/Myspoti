@@ -24,4 +24,35 @@
     <string name="karaoke_fader_amount">Strength</string>
     <string name="karaoke_fader_remember">Remember for this track</string>
     <string name="karaoke_export_chooser">Export the LRC</string>
+    <!-- Karaoke scoring: the mic take, its verdicts, the end card. -->
+    <string name="karaoke_score_listening">Listening</string>
+    <string name="karaoke_score_enable">Score my singing</string>
+    <string name="karaoke_score_unavailable">Microphone unavailable</string>
+    <string name="karaoke_score_song">Song %1$d</string>
+    <string name="karaoke_score_rhythm">rhythm %1$d</string>
+    <string name="karaoke_score_pitch">pitch %1$d</string>
+    <string name="karaoke_score_key">key %1$s</string>
+    <string name="karaoke_score_note">No song notes here, so this scores consistency: a steady pitch in your own key, and lines landing with the words.</string>
+    <string name="karaoke_score_privacy">The microphone is analysed on this phone; nothing is saved or sent.</string>
+    <string name="karaoke_verdict_good">Good</string>
+    <string name="karaoke_verdict_close">Close</string>
+    <string name="karaoke_verdict_missed">Missed</string>
+    <string name="karaoke_verdict_value">%1$s · %2$d</string>
+    <string name="karaoke_card_kicker">KARAOKE</string>
+    <string name="karaoke_card_grade_great">Star turn</string>
+    <string name="karaoke_card_grade_good">A good take</string>
+    <string name="karaoke_card_grade_close">Getting there</string>
+    <string name="karaoke_card_grade_missed">Another go</string>
+    <string name="karaoke_card_counts">%1$d good · %2$d close · %3$d missed</string>
+    <string name="karaoke_card_rhythm">Rhythm</string>
+    <string name="karaoke_card_pitch">Pitch</string>
+    <string name="karaoke_card_key">Key</string>
+    <string name="karaoke_card_foot">Scored on this phone from consistency, not the record\'s notes. Nothing was recorded, kept or sent.</string>
+    <string name="karaoke_card_empty">Not enough singing to score yet.</string>
+    <string name="karaoke_card_chooser">Share your take</string>
+    <string name="karaoke_card_share">Share</string>
+    <string name="karaoke_card_close">Close</string>
+    <string name="karaoke_key_major">%1$s major</string>
+    <string name="karaoke_key_minor">%1$s minor</string>
+    <string name="karaoke_key_unknown">—</string>
 </resources>

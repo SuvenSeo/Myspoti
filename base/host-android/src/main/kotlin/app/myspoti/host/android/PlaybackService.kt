@@ -55,11 +55,15 @@ data class NowPlayingInfo(
     /** A podcast episode: the notification offers 15 s skips, the headset next / previous skip 15 s. */
     val episode: Boolean = false,
     /**
-     * The song's timed lyric lines, for the live update of Android 16+ (see [LiveLyrics]). A line
-     * starts at its own stamp, or at its first word's when the source times words.
+     * The song's timed lyric lines, for the live update of Android 16+ (see [LiveLyrics]) and for
+     * the second line of the media controls (see [LockLyrics]). A line starts at its own stamp, or
+     * at its first word's when the source times words.
      */
     val lyricLines: List<LyricCue> = emptyList(),
-    /** The user asked for the lyric live update (Settings > Playback, Android 16 and later). */
+    /**
+     * The user asked for lyrics on the lock screen (Settings > Playback): the line being sung is the
+     * media panel's second line on every version, and a Live Update notification from Android 16 on.
+     */
     val liveLyrics: Boolean = false,
 ) {
     /** One line of the live update, and when it starts. */
@@ -154,6 +158,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
     private var lyricPositionAt = 0L
 
     /**
+     * The line the session itself last carried (see [LockLyrics]), and when: the tick sets it again
+     * when it changes, so the lock screen, the media panel, the watch and the car follow the song.
+     */
+    private var panelLine: String? = null
+    private var panelSetAt = 0L
+
+    /**
      * Asks the line again while the song plays: the position moves between two state pushes. It wakes
      * when the next line starts (or when the progress bar is due to be posted again), not once a
      * second: the line cannot change in between, so the rest were wake-ups that did nothing.
@@ -162,6 +173,17 @@ class PlaybackService : MediaBrowserServiceCompat() {
         override fun run() {
             val info = current ?: return
             if (!info.playing) return
+            val at = lyricPositionMs + (SystemClock.elapsedRealtime() - lyricPositionAt)
+            // A new line goes to the session too, not only to the live update: the panel, the lock
+            // screen, the watch and the car read it there. At most once per LYRIC_PANEL_MIN_MS —
+            // a line that short cannot be read, and each push is a metadata update to the system.
+            if (LockLyrics.lineAt(info, at) != panelLine &&
+                SystemClock.elapsedRealtime() - panelSetAt >= LYRIC_PANEL_MIN_MS
+            ) {
+                // The position the line was read at, so the bar stays right; this re-arms the tick.
+                apply(info.copy(positionMs = at))
+                return
+            }
             val wait = showLyrics(info) ?: return
             handler.postDelayed(this, wait)
         }
@@ -355,13 +377,26 @@ class PlaybackService : MediaBrowserServiceCompat() {
         if (info.coverUrl != lastCoverUrl || (cover == null && !info.coverUrl.isNullOrBlank() && coverJob?.isActive != true)) {
             loadCover(info.coverUrl)
         }
+        // The lyric line, in the session itself: the second line of the media controls while it is
+        // sung, the line after it where a client draws a third one (see [LockLyrics]).
+        val at = info.positionMs
+        val lyric = LockLyrics.lineAt(info, at)
+        val nextLyric = LockLyrics.nextAt(info, at)
+        val second = LockLyrics.secondary(info, at)
+        panelLine = lyric
+        panelSetAt = SystemClock.elapsedRealtime()
         val metadata = fun(withArt: Boolean) = (MediaMetadataCompat.Builder()
             .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, info.id)
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, info.title)
-            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, info.artist)
+            // While a line is sung it is the second line (the panel, the lock screen, the watch, the
+            // car all read this key); the artist stays beside it and returns the moment it pauses.
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, second)
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ARTIST, info.artist)
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, info.album)
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, info.coverUrl)
             .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, info.durationMs)
+            .apply { if (lyric != null) putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, lyric) }
+            .apply { if (nextLyric != null) putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_DESCRIPTION, getString(R.string.msp_lyrics_next, nextLyric)) }
             .apply {
                 // Both keys: the lock screen, the shade, Bluetooth and the car do not read the same one.
                 val art = cover.takeIf { withArt && info.coverUrl == lastCoverUrl && it?.isRecycled == false }
@@ -371,9 +406,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
             .build())
         // The session keeps what it was given and replays it to every client that binds (the car, the
         // shade, Bluetooth): the same metadata again, with its bitmap, is a binder copy each time and
-        // shows the same thing. Only what changes it is set again.
+        // shows the same thing. Only what changes it is set again — a new lyric line included.
         val art = cover.takeIf { info.coverUrl == lastCoverUrl && it?.isRecycled == false }
-        val key = listOf(info.id, info.title, info.artist, info.album, info.coverUrl ?: "", info.durationMs.toString(), (art?.let { System.identityHashCode(it) } ?: 0).toString())
+        val key = listOf(info.id, info.title, second, info.album, info.coverUrl ?: "", info.durationMs.toString(),
+            lyric ?: "", nextLyric ?: "", (art?.let { System.identityHashCode(it) } ?: 0).toString())
             .joinToString("\u0000")
         if (key != metadataKey) {
             metadataKey = key
@@ -388,6 +424,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             else -> PlaybackStateCompat.STATE_PAUSED
         }
         session.setShuffleMode(if (info.shuffle) PlaybackStateCompat.SHUFFLE_MODE_ALL else PlaybackStateCompat.SHUFFLE_MODE_NONE)
+        val lyricExtras = LockLyrics.extras(info, at)
         session.setPlaybackState(PlaybackStateCompat.Builder()
             .setActions(if (info.episode) ACTIONS or SKIP_ACTIONS else ACTIONS)
             // Like on the left of previous / play / next, shuffle on the right: five buttons, so
@@ -398,6 +435,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 if (info.shuffle) R.drawable.msp_ic_shuffle_on else R.drawable.msp_ic_shuffle)
             .setState(state, info.positionMs, if (info.playing && !info.buffering) 1f else 0f)
             .setActiveQueueItemId(QueueSync.activeRow(queue, activeQueueId, info.title, info.artist))
+            // The line being sung and the next one, for a client that shows them itself (a watch
+            // face, a third-party lock screen): the system's own panel reads the metadata above.
+            .setExtras(if (lyricExtras.isEmpty()) null else Bundle().apply {
+                lyricExtras.forEach { (name, value) -> putString(name, value) }
+            })
             .build())
         // The live update's own clock, and the line it shows (see showLyrics). It also answers when
         // the line can next change (null: there is nothing to follow), which is when the tick wakes.
@@ -461,6 +503,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
     private fun buildLyrics(info: NowPlayingInfo, line: String, atMs: Long): Notification {
         val style = Notification.ProgressStyle()
             .setProgress(LiveLyrics.progress(atMs, info.durationMs))
+        // The line after this one, where the platform lets the bar say something: a point at the
+        // moment it starts. The live update has one line of text (the one sung now), so the next
+        // one is a tick on the bar, and the session's description carries it in full (see LockLyrics).
+        LockLyrics.nextPoint(info, atMs)?.let { style.addProgressPoint(Notification.ProgressStyle.Point(it)) }
         val builder = Notification.Builder(this, LYRICS_CHANNEL_ID)
             .setSmallIcon(R.drawable.msp_ic_notification)
             .setContentTitle(info.title)
@@ -861,6 +907,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
         private const val LYRIC_MAX_TICK_MS = 60_000L
         /** How often it is posted again with no new line: the progress bar moves on without a flood of updates. */
         private const val LYRIC_REPOST_MS = 10_000L
+        /** The soonest the session's own line is set again: a line shorter than this cannot be read. */
+        private const val LYRIC_PANEL_MIN_MS = 750L
         private const val ACTION_LIKE = "like"
         private const val ACTION_SHUFFLE = "shuffle"
         /** Everything the car, the lock screen and the notification may ask for. */

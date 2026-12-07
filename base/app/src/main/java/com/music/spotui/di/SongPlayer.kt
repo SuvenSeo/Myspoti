@@ -239,6 +239,10 @@ object SongPlayer {
     /** The rows the car's queue was last given, after the current song: the row with id n is carQueue[n - 1]. */
     private var carQueue: List<QueueItem> = emptyList()
 
+    /** The model of the song now playing, for the DJ's facts (its album and artist): set by both state paths. */
+    @Volatile var djSong: SongsModel? = null
+        private set
+
     private val main = Handler(Looper.getMainLooper())
     private var boundState: CurrentSongState? = null
 
@@ -642,6 +646,13 @@ object SongPlayer {
             artist = artist,
             coverUrl = cover,
             playing = isPlaying() && !ad)
+        // The 4x2: the same song, and the two after it from the queue (see publishCarQueue for them).
+        com.music.spotui.widget.QueueWidget.show(Graph.app,
+            title = title,
+            artist = artist,
+            coverUrl = cover,
+            playing = isPlaying() && !ad,
+            upNext = upNextPeek())
         // The system's own surfaces: the Quick Settings tile and the launcher's long-press shortcuts.
         com.music.spotui.tile.MusicTile.refresh(Graph.app, isPlaying() && !ad, title.isNotBlank() && !ad, title)
         com.music.spotui.shortcuts.HomeShortcuts.refresh(Graph.app)
@@ -732,6 +743,7 @@ object SongPlayer {
         val wasBuffering = isBuffering
         val predicted = getCurrentPosition()
         playing = resolvePlaying(s.isPaused)
+        if (playing) com.music.spotui.audio.dj.DjHost.start() else com.music.spotui.audio.dj.DjSpeaker.cancel()
         bufferingState.value = waiting(s)
         SpeakerKeepAlive.set(playing && _activeDevice.value == null)
         val lengthBefore = durationMs
@@ -830,6 +842,8 @@ object SongPlayer {
         val liked = likedFor(uri, library[uri] ?: false)
         state.likeState.value = liked
         val song = songOf(item)
+        djSong = song
+        if (trackChanged) com.music.spotui.audio.dj.DjHost.onTrackChanged(uri)
         state.updateSongState(
             coverUri = song.coverUri,
             title = song.title,
@@ -989,6 +1003,8 @@ object SongPlayer {
     private fun publishCarQueue(q: EngineQueue, contextName: String) {
         val rows = (q.queued + q.nextUp).take(CAR_QUEUE_MAX)
         carQueue = rows
+        // The widget's peek follows the same queue, which moves without the song changing.
+        com.music.spotui.widget.QueueWidget.showQueue(Graph.app, rows.map { peekOf(it.song) })
         fun entry(id: Long, s: SongsModel) = app.myspoti.host.android.QueueEntry(id, s.title, s.singer, ArtworkProvider.uriFor(s.coverUri)?.toString())
         val entries = listOfNotNull(q.current?.let { entry(0L, it) }) + rows.mapIndexed { i, item -> entry(i + 1L, item.song) }
         PlaybackService.updateQueue(
@@ -997,6 +1013,12 @@ object SongPlayer {
             activeId = if (q.current != null) 0L else null,
         )
     }
+
+    /** The songs the queue widget peeks at, in play order: the queued ones, then the page's list. */
+    private fun upNextPeek(): List<com.music.spotui.widget.QueueWidgetContent.Song> =
+        _queue.value.let { q -> (q.queued + q.nextUp).map { peekOf(it.song) } }
+
+    private fun peekOf(s: SongsModel) = com.music.spotui.widget.QueueWidgetContent.Song(s.title, s.singer, s.coverUri)
 
     // ── Listen history (in-app recap, year in review) ──
     private var listenKey = ""
@@ -1899,6 +1921,8 @@ object SongPlayer {
         Log.d(TAG, "next tapped")
         app.myspoti.host.android.Logbook.log("next asked by $by")
         userActed()
+        // A skip is the user's: a line under it is cut, and the DJ does not answer a skip with a line.
+        if (by == "user" || by == "media session") com.music.spotui.audio.dj.DjHost.userSkipped()
         Haptics.click()
         if (LocalPlayer.active.value) { LocalPlayer.next(); return }
         cancelRepeatOnce("next")
@@ -2103,6 +2127,7 @@ object SongPlayer {
     fun previous(by: String = "user") {
         app.myspoti.host.android.Logbook.log("previous asked by $by")
         userActed()
+        if (by == "user" || by == "media session") com.music.spotui.audio.dj.DjHost.userSkipped()
         Haptics.click()
         if (LocalPlayer.active.value) { LocalPlayer.previous(); return }
         cancelRepeatOnce("previous")
@@ -2819,7 +2844,7 @@ object SongPlayer {
     private val volumeSender by lazy {
         scope.launch {
             volumeToSend.collect { v ->
-                if (v != null) runCatching { api.player.setVolume(v / 100.0) }.onFailure { Log.w(TAG, "volume failed: ${it.message}") }
+                if (v != null) runCatching { api.player.setVolume(v * djDuck / 100.0) }.onFailure { Log.w(TAG, "volume failed: ${it.message}") }
             }
         }
     }
@@ -2833,12 +2858,33 @@ object SongPlayer {
         // A device muted for an ad is at 0 whatever the bar says: the same level as the last one sent
         // would not go out through [volumeToSend], so it is sent here.
         if (com.music.spotui.connect.RemoteAdMute.userSetVolume()) {
-            val v = remoteVolume
+            val v = remoteVolume * djDuck
             scope.launch { runCatching { api.player.setVolume(v / 100.0) } }
         }
         volumeToSend.value = remoteVolume
         PlaybackService.setPlaybackDevice(_activeDevice.value != null, remoteVolume)
     }
+
+    /**
+     * The DJ's voice under the music: 1 is the level the user set, less holds the Web Player down
+     * for as long as a line lasts (see [com.music.spotui.audio.dj.DjSpeaker]). [remoteVolume] and
+     * the volume bar are not touched — only what the page is told — so putting it back to 1 restores
+     * exactly the level it had. The page's report of the ducked level is held off as a user change is.
+     */
+    @Volatile private var djDuck = 1f
+
+    fun setDjDuck(level: Float) {
+        djDuck = level.coerceIn(0f, 1f)
+        if (LocalPlayer.active.value) return
+        volumeHoldUntil = SystemClock.elapsedRealtime() + 1500
+        val v = remoteVolume * djDuck
+        scope.launch { runCatching { api.player.setVolume(v / 100.0) }.onFailure { Log.w(TAG, "dj volume failed: ${it.message}") } }
+    }
+
+    /** The song the DJ introduces after this one (the queue's, whatever plays it), or null at the end. */
+    fun nextSongForDj(): SongsModel? =
+        if (LocalPlayer.active.value) LocalPlayer.upcoming().firstOrNull()?.second?.let { localSong(it) }
+        else _nowPlaying.value.next ?: _queue.value.nextUp.firstOrNull()?.song
 
     // ── Sleep timer ──
     private val _sleepEndsAt = mutableStateOf<Long?>(null)   // elapsedRealtime, or -1 = end of track
@@ -3305,6 +3351,9 @@ object SongPlayer {
             if (_nowPlaying.value.let { it.uri != uri || it.contextUri != shown.contextUri || it.contextName != shown.contextName || it.provider != shown.provider })
                 _nowPlaying.value = shown
             val song = localSong(t, dur)
+            djSong = song
+            if (songChanged) com.music.spotui.audio.dj.DjHost.onTrackChanged(uri)
+            if (isPlaying) com.music.spotui.audio.dj.DjHost.start()
             val likeUri = localSpotifyUri(t)
             val liked = likeUri?.let { likedFor(it, library[it] ?: false) } ?: false
             // Its large cover, as a song Spotify plays shows (the queue keeps the small one).

@@ -37,6 +37,12 @@ sealed class Routes(
         labelRes = R.string.radio_tab_title,
     )
     object Downloads : Routes(0, "Downloads", "downloads")
+    /** Download rules (see data/offline/SmartDownloads): what to fetch, when, and what to evict. */
+    object SmartDownloads : Routes(0, "SmartDownloads", "smartdownloads")
+    /** The party host: a LAN room with a shared queue, votes and a join code (see party/). */
+    object Party : Routes(0, "Party", "party")
+    /** Continue on another device (see handoff/): scan-free pairing over the LAN. */
+    object Handoff : Routes(0, "Handoff", "handoff")
     object HiddenSongs : Routes(0, "HiddenSongs", "hiddensongs")
     object Equalizer : Routes(0, "Equalizer", "equalizer")
     object Folder : Routes(0, "Folder", "folder")

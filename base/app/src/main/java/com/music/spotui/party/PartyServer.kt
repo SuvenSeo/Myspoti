@@ -117,6 +117,8 @@ internal class PartyServer(private val host: PartyHost, private val session: Par
             // What a guest changes is limited as a whole; reading back is not.
             head.method == "POST" && head.path == "/api/add" ->
                 if (host.allowed(guest, now)) add(guest, PartyHttp.parseForm(body), out) else slow(out, now)
+            head.method == "POST" && head.path == "/api/vote" ->
+                if (host.voteAllowed(guest, now)) upvote(guest, PartyHttp.parseForm(body), out) else slow(out, now)
             head.method == "POST" && head.path == "/api/skip" ->
                 if (host.allowed(guest, now)) outcome(out, host.voteSkip(guest)) else slow(out, now)
             head.method == "POST" && head.path == "/api/reorder" ->
@@ -146,6 +148,17 @@ internal class PartyServer(private val host: PartyHost, private val session: Par
         if (!form["uri"].isNullOrBlank() && form["uri"]!!.length > 200) return json(out, 400, JSONObject().put("error", "bad song"))
         val next = form["next"] == "1" || form["next"] == "true"
         outcome(out, host.add(guest, form["uri"].orEmpty(), next, System.currentTimeMillis()))
+    }
+
+    private fun upvote(guest: PartyGuest, form: Map<String, String>, out: OutputStream) {
+        val uri = form["uri"].orEmpty()
+        if (uri.isEmpty() || uri.length > 200) return json(out, 400, JSONObject().put("error", "bad song"))
+        val on = when (form["on"]) {
+            "1", "true" -> true
+            "0", "false" -> false
+            else -> null
+        }
+        outcome(out, host.upvote(guest, uri, on))
     }
 
     private fun reorder(guest: PartyGuest, form: Map<String, String>, out: OutputStream) {

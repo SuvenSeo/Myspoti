@@ -226,6 +226,9 @@
     <string name="widget_next">Next</string>
     <string name="widget_play_pause">Play or pause</string>
     <string name="widget_vinyl_description">The record turning with the cover as its label, with play and skip buttons</string>
+    <string name="widget_queue_description">Artwork, play and skip buttons, and the next two songs</string>
+    <string name="widget_queue_idle">Tap to start listening</string>
+    <string name="widget_queue_open_player">Open the player</string>
     <string name="settings_live_lyrics_title">Live lyrics</string>
     <string name="settings_live_lyrics_detail">The line being sung shows in a Live Update notification (Android 16 and later)</string>
     <string name="tile_label">Sonnet</string>

@@ -112,8 +112,26 @@ fun MyNavHost(
             RadioPage(navHostController)
         }
 
+        // The library's own tools: a question about your music, answered from the phone (see
+        // data/ask), and the check-up that finds what a playlist has collected (data/library).
+        page(com.music.spotui.ui.navigation.AskLibraryRoute.route) {
+            com.music.spotui.ui.immersive.pages.ImmersiveAskLibraryScreen(navHostController)
+        }
+        page(com.music.spotui.ui.navigation.PlaylistDoctorRoute.route) {
+            com.music.spotui.ui.immersive.pages.ImmersivePlaylistDoctorScreen(navHostController)
+        }
+
         page(Routes.Downloads.route){
             if (isImmersive()) com.music.spotui.ui.immersive.pages.ImmersiveDownloadsScreen(navHostController) else com.music.spotui.ui.screens.DownloadsScreen(navHostController)
+        }
+        page(Routes.SmartDownloads.route) {
+            com.music.spotui.ui.screens.SmartDownloadsScreen(navHostController)
+        }
+        page(Routes.Party.route) {
+            com.music.spotui.ui.party.PartyHostScreen(navHostController)
+        }
+        page(Routes.Handoff.route) {
+            com.music.spotui.ui.screens.HandoffScreen(navHostController)
         }
 
         page(Routes.HiddenSongs.route) {

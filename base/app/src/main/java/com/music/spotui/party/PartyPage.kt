@@ -49,6 +49,13 @@ internal object PartyPage {
   .song .acts{display:flex;gap:6px;flex:none}
   .song button{padding:7px 11px;font-size:13px}
   .who{color:#ff83ad;font-size:12px}
+  .votes{color:#8a8a8e;font-size:12px}
+  .vote{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;font-size:13px;
+    font-variant-numeric:tabular-nums;flex:none}
+  .vote.on{background:#ff2d78;border-color:#ff2d78;color:#fff;font-weight:650}
+  .notice{display:flex;gap:8px;align-items:center;margin-top:10px;padding:10px 14px;
+    border-radius:12px;background:#231820;border:1px solid #3a2430;color:#ffb3c9;font-size:13px}
+  .notice[hidden]{display:none}
   input{font:inherit;color:inherit;background:#1a1a1d;border:1px solid #2c2c31;
     border-radius:12px;padding:12px 14px;width:100%}
   input:focus{outline:none;border-color:#ff2d78}
@@ -91,6 +98,7 @@ internal object PartyPage {
     </div>
   </div>
   <div class="split"><h2>Up next</h2><span class="muted small" id="qcount"></span></div>
+  <div class="notice" id="locked" hidden>The host locked the queue: you can still vote.</div>
   <div class="list" id="queue"></div>
   <div class="split"><h2>Add a song</h2></div>
   <input id="q" placeholder="Search Spotify" autocomplete="off" aria-label="Search">
@@ -123,7 +131,7 @@ internal object PartyPage {
     var s = Math.floor(ms / 1000);
     return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
   }
-  function songNode(s, showActs) {
+  function songNode(s, showActs, locked) {
     var row = document.createElement("div"); row.className = "song";
     var img = document.createElement("img"); img.className = "cover sm"; img.alt = "";
     if (s.cover) img.src = s.cover;
@@ -131,20 +139,26 @@ internal object PartyPage {
     var t = document.createElement("div"); t.className = "title ellipsis"; t.textContent = s.title;
     var a = document.createElement("div"); a.className = "muted small ellipsis"; a.textContent = s.artist || "";
     box.appendChild(t);
-    if (s.guest) { var w = document.createElement("div"); w.className = "who ellipsis"; w.textContent = "added by " + s.guest; box.appendChild(w); }
-    else box.appendChild(a);
+    if (s.guest) {
+      var w = document.createElement("div"); w.className = "who ellipsis";
+      var votes = s.votes || 0;
+      w.textContent = "added by " + s.guest + (votes ? " \u00b7 " + votes + (votes === 1 ? " vote" : " votes") : "");
+      box.appendChild(w);
+    } else box.appendChild(a);
     row.appendChild(img); row.appendChild(box);
     if (showActs) {
       var acts = document.createElement("div"); acts.className = "acts";
-      var add = document.createElement("button"); add.textContent = "Queue";
+      var add = document.createElement("button"); add.textContent = "Queue"; add.disabled = !!locked;
       add.onclick = function () { send("/api/add", { uri: s.uri, next: "0" }, add); };
-      var next = document.createElement("button"); next.className = "accent"; next.textContent = "Next";
+      var next = document.createElement("button"); next.className = "accent"; next.textContent = "Next"; next.disabled = !!locked;
       next.onclick = function () { send("/api/add", { uri: s.uri, next: "1" }, next); };
       acts.appendChild(add); acts.appendChild(next); row.appendChild(acts);
     } else if (s.guest) {
-      var up = document.createElement("button"); up.className = "ghost"; up.textContent = "Up";
-      up.onclick = function () { send("/api/reorder", { uri: s.uri, index: "0" }, up); };
-      row.appendChild(up);
+      var vote = document.createElement("button"); vote.className = "vote" + (s.mine ? " on" : "");
+      vote.textContent = "\u25b2 " + (s.votes || "Vote");
+      vote.setAttribute("aria-pressed", s.mine ? "true" : "false");
+      vote.onclick = function () { send("/api/vote", { uri: s.uri, on: s.mine ? "0" : "1" }, vote); };
+      row.appendChild(vote);
     }
     return row;
   }
@@ -169,9 +183,10 @@ internal object PartyPage {
     var skip = el("skip"), info = state.skip || {};
     skip.textContent = info.votes ? "Skip " + info.votes + "/" + info.needed : "Vote to skip";
     skip.disabled = !!info.mine;
+    el("locked").hidden = !state.locked;
     var q = el("queue"); q.textContent = "";
     var rows = state.next || [];
-    rows.forEach(function (s) { q.appendChild(songNode(s, false)); });
+    rows.forEach(function (s) { q.appendChild(songNode(s, false, state.locked)); });
     if (!rows.length) { var e = document.createElement("div"); e.className = "empty"; e.textContent = "The queue is empty. Add the first song."; q.appendChild(e); }
     el("qcount").textContent = rows.length ? rows.length + " songs" : "";
   }
@@ -205,7 +220,7 @@ internal object PartyPage {
       get("/api/search?q=" + encodeURIComponent(text)).then(function (r) { return r.json(); }).then(function (j) {
         if (mine !== searching) return;
         out.textContent = "";
-        (j.songs || []).forEach(function (s) { out.appendChild(songNode(s, true)); });
+        (j.songs || []).forEach(function (s) { out.appendChild(songNode(s, true, state && state.locked)); });
         if (!(j.songs || []).length) { var e = document.createElement("div"); e.className = "empty"; e.textContent = "No song found."; out.appendChild(e); }
       }).catch(function () {});
     }, 320);

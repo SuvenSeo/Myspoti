@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.music.spotui.di.Crossfeed
 import com.music.spotui.di.EqBands
 import com.music.spotui.di.EqTuning
 import com.music.spotui.di.Equalizer
@@ -42,6 +43,10 @@ enum class EqPreset(val gains: FloatArray, val preamp: Float) {
  * Spatial audio: the stereo widened by mid/side processing (see SpatialProcessor), off by default,
  * on its own switch (the equalizer may be off).
  *
+ * Crossfeed: for headphones, a dulled, slightly delayed part of each channel fed to the other ear
+ * (see CrossfeedProcessor), off by default, on its own switch with one strength: off, the audio
+ * chain is exactly what it was before the stage existed.
+ *
  * Loudness: every song brought to one level (see LoudnessProcessor), Spotify's own three (about
  * -11, -14 and -18 LUFS), on by default at Normal and on its own switch: a shuffle of recordings
  * mastered at different levels no longer jumps from one to the next.
@@ -66,6 +71,11 @@ object EqualizerPref {
     var spatial by mutableStateOf(p.getBoolean("spatial", false))
         private set
     var spatialWidth by mutableStateOf(p.getFloat("spatial_width", Spatial.DEFAULT_WIDTH).coerceIn(Spatial.MIN_WIDTH, Spatial.MAX_WIDTH))
+        private set
+    var crossfeed by mutableStateOf(p.getBoolean("crossfeed", false))
+        private set
+    var crossfeedStrength by mutableStateOf(
+        p.getFloat("crossfeed_strength", Crossfeed.DEFAULT_STRENGTH).coerceIn(Crossfeed.MIN_STRENGTH, Crossfeed.MAX_STRENGTH))
         private set
     var loudness by mutableStateOf(p.getBoolean("loudness", true))
         private set
@@ -144,6 +154,19 @@ object EqualizerPref {
         push()
     }
 
+    fun setCrossfeed(c: Context, on: Boolean) {
+        crossfeed = on
+        prefs(c).edit().putBoolean("crossfeed", on).apply()
+        push()
+    }
+
+    /** Heard at once, gliding; kept when [save] (a slider saves once, at the end of its drag). */
+    fun setCrossfeedStrength(c: Context, value: Float, save: Boolean = true) {
+        crossfeedStrength = value.coerceIn(Crossfeed.MIN_STRENGTH, Crossfeed.MAX_STRENGTH)
+        push()
+        if (save) prefs(c).edit().putFloat("crossfeed_strength", crossfeedStrength).apply()
+    }
+
     fun setLoudness(c: Context, on: Boolean) {
         loudness = on
         prefs(c).edit().putBoolean("loudness", on).apply()
@@ -169,6 +192,7 @@ object EqualizerPref {
     private fun push() {
         Equalizer.current = if (enabled) EqTuning(gains, preamp) else null
         Spatial.current = if (spatial) spatialWidth else null
+        Crossfeed.current = if (crossfeed) crossfeedStrength else null
         Loudness.level = if (loudness) loudnessLevel else null
     }
 }

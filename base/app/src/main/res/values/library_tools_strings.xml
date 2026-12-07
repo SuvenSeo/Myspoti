@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English only: the other locales are hand-maintained and these fall back to English. -->
+<resources>
+    <!-- Ask your library -->
+    <string name="ask_library_title">Ask your library</string>
+    <string name="ask_library_hint">Ask about your music</string>
+    <string name="ask_library_intro">Ask about the songs on this phone — by artist, a year, a length, what you have not played lately, or a line you half remember. Answered offline, from your own library.</string>
+    <string name="ask_library_examples_header">Try asking</string>
+    <string name="ask_library_examples_footer">Questions are answered from the songs and lyrics already on this phone.</string>
+    <string name="ask_library_example_artist">Songs by Radiohead</string>
+    <string name="ask_library_example_lyric">“I\'m a creep, I\'m a weirdo”</string>
+    <string name="ask_library_example_year">From 2003 and longer than 6 minutes</string>
+    <string name="ask_library_example_forgotten">Not played in a year</string>
+    <string name="ask_library_example_most">Most played</string>
+    <string name="ask_library_understood">Understood: %1$s</string>
+    <string name="ask_library_clause_artist">by %1$s</string>
+    <string name="ask_library_clause_year">from %1$s</string>
+    <string name="ask_library_clause_longer">longer than %1$d minutes</string>
+    <string name="ask_library_clause_shorter">shorter than %1$d minutes</string>
+    <string name="ask_library_clause_not_played">not played recently</string>
+    <string name="ask_library_clause_lyric">goes “%1$s”</string>
+    <string name="ask_library_join_and">and</string>
+    <string name="ask_library_join_or">or</string>
+    <string name="ask_library_results_count">%1$d songs</string>
+    <string name="ask_library_no_results">No song in your library answers that.</string>
+    <string name="ask_library_index_reading">Reading your library…</string>
+    <string name="ask_library_index_playlists">Your playlists: %1$d of %2$d</string>
+    <string name="ask_library_index_lyrics">The lyrics kept on this phone: %1$d of %2$d</string>
+    <string name="ask_library_index_summary">%1$d songs · %2$d with lyrics</string>
+    <string name="ask_library_index_empty">Nothing is on this phone to ask about yet. Open your library and a few playlists once, then ask again.</string>
+    <string name="ask_library_index_failed">The index could not be built: %1$s</string>
+    <string name="ask_library_refresh">Rebuild the index</string>
+    <string name="ask_library_settings_title">Ask your library</string>
+    <string name="ask_library_settings_detail">Find a song by artist, year, length or a line you remember</string>
+
+    <!-- Playlist doctor -->
+    <string name="playlist_doctor_title">Playlist doctor</string>
+    <string name="doctor_intro">A check-up of your playlists: songs saved twice, the same playlist twice, lists that are the same in another order, songs Spotify no longer plays, empty playlists, files gone from the phone — with one action for each.</string>
+    <string name="doctor_checking_start">Reading your playlists…</string>
+    <string name="doctor_checking">Your playlists: %1$d of %2$d</string>
+    <string name="doctor_failed">That did not work.</string>
+    <string name="doctor_failed_detail">Your playlists could not be read: %1$s</string>
+    <string name="doctor_all_clean">Nothing to fix.</string>
+    <string name="doctor_summary">%1$d playlists checked · %2$d findings</string>
+
+    <string name="doctor_group_duplicates">Songs saved twice</string>
+    <string name="doctor_group_duplicates_footer">Keeps the first copy of each.</string>
+    <string name="doctor_group_same">The same playlist twice</string>
+    <string name="doctor_group_same_footer">Merging keeps every song and deletes the second playlist.</string>
+    <string name="doctor_group_near">Nearly the same</string>
+    <string name="doctor_group_near_footer">The same songs in another order, or almost the same ones.</string>
+    <string name="doctor_group_unplayable">No longer playable</string>
+    <string name="doctor_group_unplayable_footer">Spotify cannot play these rows any more (removed, or not available here).</string>
+    <string name="doctor_group_empty">Empty</string>
+    <string name="doctor_group_empty_footer">Playlists with no songs.</string>
+    <string name="doctor_group_stale">Untouched for a year</string>
+    <string name="doctor_group_stale_footer">Nothing played from them and not opened for over a year.</string>
+    <string name="doctor_group_local">Files gone from the phone</string>
+    <string name="doctor_group_local_footer">Phone playlists that point at files this device no longer has.</string>
+
+    <string name="doctor_duplicates_title">Duplicates in %1$s</string>
+    <string name="doctor_duplicates_detail">“%1$s” more than once (%2$d extra copies)</string>
+    <string name="doctor_same_twice_title">The same playlist twice</string>
+    <string name="doctor_same_twice_detail">%1$s and %2$s hold the same %3$d songs</string>
+    <string name="doctor_near_title">Nearly the same playlist</string>
+    <string name="doctor_near_detail">%1$s and %2$s share %3$d songs (%4$d only in the first, %5$d only in the second)</string>
+    <string name="doctor_unplayable_title">Unplayable in %1$s</string>
+    <string name="doctor_empty_title">Empty playlist</string>
+    <string name="doctor_empty_detail">Holds no songs.</string>
+    <string name="doctor_stale_title">Untouched for a year: %1$s</string>
+    <string name="doctor_stale_detail">%1$d songs, last used %2$s</string>
+    <string name="doctor_local_title">Files gone from %1$s</string>
+
+    <string name="doctor_action_clean">Clean</string>
+    <string name="doctor_action_remove">Remove</string>
+    <string name="doctor_action_merge">Merge</string>
+    <string name="doctor_action_delete">Delete</string>
+    <string name="doctor_action_clean_files">Remove</string>
+    <string name="doctor_cancel">Cancel</string>
+    <string name="doctor_confirm_delete">Delete “%1$s”? It can be restored from Spotify for 90 days.</string>
+    <string name="doctor_done_removed">%1$d rows removed</string>
+    <string name="doctor_done_merged">Merged</string>
+    <string name="doctor_done_deleted">Playlist deleted</string>
+
+    <string name="doctor_playlists_header">Playlists</string>
+    <string name="doctor_playlists_footer">An M3U file lists a playlist\'s songs for another player or a DJ app.</string>
+    <string name="doctor_playlist_detail">%1$d songs</string>
+    <string name="doctor_action_m3u">M3U</string>
+
+    <string name="doctor_tools_header">Backup</string>
+    <string name="doctor_backup_title">Back up every playlist</string>
+    <string name="doctor_backup_detail">One JSON file with every playlist and its songs, to share or keep.</string>
+    <string name="doctor_restore_title">Restore from a backup</string>
+    <string name="doctor_restore_detail">Creates the playlists a backup holds; names already in the library are skipped.</string>
+    <string name="doctor_restore_done">%1$d playlists restored, %2$d songs added</string>
+    <string name="playlist_doctor_settings_title">Playlist doctor</string>
+    <string name="playlist_doctor_settings_detail">Find duplicates, unplayable songs and playlists left untouched, and back them up</string>
+</resources>

@@ -2,6 +2,22 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 9.0.0
+
+Nine new things, all built on what the app already had on the phone — no account, no cloud, nothing sent anywhere.
+
+- 🔎 **Ask your library.** A page where you ask a question about your own music and it answers offline: "songs by Radiohead", "the one that goes *I'm a creep, I'm a weirdo*", "from 2003 and longer than 6 minutes", "not played in a year", "most played" — and/or combined. It builds an index from your library, play counts, last-played, durations and the lyrics already cached on the phone, matches lyric lines fuzzily (a half-remembered line finds the song, and numbers in it must match exactly), and answers a 5,000-song lyric query in about 150 ms.
+- 🩺 **Playlist doctor.** A check-up of your playlists: songs saved twice, the same playlist twice, lists that are the same in another order, songs Spotify no longer plays, empty playlists, playlists untouched for a year, and phone files that are gone — each with one action. Plus **back up every playlist to one JSON file** (or M3U each) and restore from a backup.
+- 🎙️ **A DJ between songs.** As a song enters its last seconds it says one line over the music, ducked and picked back up where it was: "here is X, from the album you played straight through last March", "this one has been in your library since 2019 and you have never played it", "three in a row from the same record". Every line comes from data on the phone; Android's own offline voice speaks it. Off / Introductions / Introductions and history.
+- 🎉 **Party, properly.** The LAN room now has **votes** (one per guest per song, the queue ordered by votes, ties by who added first), **author chips** on every row, a **six-digit join code and a QR**, a lock, "votes decide" and skip. Nothing is added to your Spotify account.
+- ⬇️ **Smart downloads.** Rules instead of a tap: auto-download Liked Songs, your top N of the last 30 days, anything added this week; download only on Wi-Fi, only while charging, only inside a nightly window; and a storage ceiling that evicts least-recently-played first. A status card says what is queued, what failed and why, and what the ceiling dropped.
+- 🔒 **The current lyric line on the lock screen** and in the media controls (with the artist kept in the metadata for every client that shows both), and a **4×2 home-screen widget**: artwork, title, transport and the next two songs.
+- 🎤 **Karaoke scoring.** With a karaoke track, the mic opens only while the stage is up and the song is playing, and each line is scored for **rhythm** and **pitch** — consistency with the take's own key, said plainly, because the app has no record notes — with a live verdict under the line, a running score, and a shareable end card. Nothing is recorded to disk.
+- 🎧 **Sound you can tune to your ears.** **Crossfeed** for headphones (700 Hz head shadow, 270 µs interaural delay, a strength slider), **AutoEq CSV import** (frequency/gain, frequency/gain/Q, and AutoEq's published CSV) alongside the profiles already there, and the **measured loudness** with the gain applied now visible in Stats for nerds.
+- 🔁 **Handoff.** Continue what plays on your other phone or the desktop: the phone publishes a resume point over the LAN (track, position, queue, context), the other device pairs with a six-digit code and takes over at the same position, one owner at a time, exactly as Spotify Connect behaves. The desktop client speaks the same protocol.
+
+Everything in 8.1.0 is here too.
+
 ## 8.1.0
 
 - 🔤 **The real Inter, weighted like SF Pro.** The Inter bundled in the APK was a 424-glyph subset

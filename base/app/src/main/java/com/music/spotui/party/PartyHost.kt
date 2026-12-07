@@ -64,6 +64,12 @@ internal object PartyHost {
         private set
     var trustGuests by mutableStateOf(PartyPref.trust)
         private set
+    /** The host closed the queue: guests can vote but not add or move songs. */
+    var locked by mutableStateOf(false)
+        private set
+    /** The queue plays in the room's order: the most voted song next. */
+    var autoOrder by mutableStateOf(PartyPref.autoOrder)
+        private set
     /** Bumped on every join, request or skip: the stage reads it to leave its idle state. */
     var activity by mutableLongStateOf(0L)
         private set
@@ -71,8 +77,11 @@ internal object PartyHost {
     private var session: PartySession? = null
     private var server: PartyServer? = null
     private val queue = PartyQueue()
+    private val ballot = PartyBallot()
     private val votes = PartySkipVotes()
     private val limiter = PartyRateLimiter(limit = 5, windowMs = 10_000L)
+    // Votes are a tap each: generous, but a script still cannot draw the room's whole count.
+    private val voteLimiter = PartyRateLimiter(limit = 20, windowMs = 10_000L)
     private val searchLimiter = PartyRateLimiter(limit = 20, windowMs = 10_000L)
     // The page reads the state every two seconds: generous, but still a ceiling.
     private val stateLimiter = PartyRateLimiter(limit = 60, windowMs = 10_000L)
@@ -97,10 +106,13 @@ internal object PartyHost {
         server = bound
         port = bound.port
         code = s.code
-        joinUrl = "http://${PartyNet.host(address)}:${bound.port}/?c=${s.code}"
+        joinUrl = PartyJoin.url(PartyNet.host(address), bound.port, s.code)
         skipWaiting = false
         votes.clear()
+        ballot.clear()
         queue.clear()
+        locked = false
+        autoOrder = PartyPref.autoOrder
         guests = emptyList()
         error = null
         running = true
@@ -119,8 +131,11 @@ internal object PartyHost {
         skipVotes = 0
         skipWaiting = false
         votes.clear()
+        ballot.clear()
         queue.clear()
+        locked = false
         limiter.clear()
+        voteLimiter.clear()
         searchLimiter.clear()
         stateLimiter.clear()
         joinLimiter.clear()
@@ -149,6 +164,8 @@ internal object PartyHost {
 
     fun allowed(guest: PartyGuest, now: Long): Boolean = limiter.allow(guest.id, now)
 
+    fun voteAllowed(guest: PartyGuest, now: Long): Boolean = voteLimiter.allow(guest.id, now)
+
     fun searchAllowed(guest: PartyGuest, now: Long): Boolean = searchLimiter.allow(guest.id, now)
 
     fun stateAllowed(guest: PartyGuest, now: Long): Boolean = stateLimiter.allow(guest.id, now)
@@ -169,6 +186,7 @@ internal object PartyHost {
     }
 
     fun add(guest: PartyGuest, uri: String, next: Boolean, now: Long): PartyOutcome {
+        if (locked) return PartyOutcome.Refused("The host locked the queue.")
         val song = synchronized(known) { known[uri] } ?: return PartyOutcome.Refused("That song is not in a search any more.")
         if (!song.playable || song.spotifyTrackId.isBlank()) return PartyOutcome.Refused("Spotify cannot play that song.")
         when (queue.add(song.toPartyTrack(guest.name))) {
@@ -180,6 +198,15 @@ internal object PartyHost {
         publish()
         bump()
         return PartyOutcome.Done(if (next) "Up next: ${song.title}" else "Queued: ${song.title}")
+    }
+
+    /** A guest upvotes [uri] (or takes the vote back); null [on] is a tap on the same button. */
+    fun upvote(guest: PartyGuest, uri: String, on: Boolean?): PartyOutcome {
+        if (!queue.contains(uri)) return PartyOutcome.Refused("Only songs in the party queue can be voted for.")
+        val count = if (on == null) ballot.toggle(guest.id, uri) else ballot.set(guest.id, uri, on)
+        if (autoOrder) applyOrder()
+        bump()
+        return PartyOutcome.Done(if (count == 1) "1 vote" else "$count votes")
     }
 
     fun voteSkip(guest: PartyGuest): PartyOutcome {
@@ -197,6 +224,8 @@ internal object PartyHost {
 
     /** A guest moves [uri] to [index] among the queue's rows the player already has. */
     fun reorder(guest: PartyGuest, uri: String, index: Int): PartyOutcome {
+        if (locked) return PartyOutcome.Refused("The host locked the queue.")
+        if (autoOrder) return PartyOutcome.Refused("The order follows the votes: vote a song up instead.")
         if (!queue.contains(uri)) return PartyOutcome.Refused("Only songs the party asked for can be moved.")
         val rows = SongPlayer.engineQueue.value.queued
         val item = rows.firstOrNull { it.uri == uri } ?: return PartyOutcome.Refused("Spotify has not queued that song yet.")
@@ -211,17 +240,40 @@ internal object PartyHost {
 
     fun kick(id: String) {
         session?.kick(id)
+        ballot.forget(id)
         limiter.forget(id)
         publish()
     }
 
     fun clearQueue() {
         queue.clear()
+        ballot.clear()
         SongPlayer.clearQueue()
         bump()
     }
 
     fun approveSkip() = acceptSkip()
+
+    fun lockQueue(on: Boolean) {
+        locked = on
+        bump()
+    }
+
+    fun orderByVotes(on: Boolean) {
+        autoOrder = on
+        PartyPref.setAutoOrder(Graph.app, on)
+        if (on) applyOrder()
+        bump()
+    }
+
+    /** Every vote off every song: a fresh start that leaves the songs where they are. */
+    fun clearVotes() {
+        ballot.clear()
+        bump()
+    }
+
+    /** The host's own skip, whatever the room asked. */
+    fun skipNow() = acceptSkip()
 
     fun denySkip() {
         votes.clear()
@@ -245,7 +297,8 @@ internal object PartyHost {
         val engine = SongPlayer.engineQueue.value.queued.map {
             PartyQueueRow(it.uri, it.song.title, it.song.singer, it.song.coverUri, null)
         }
-        return queue.merge(engine).take(limit)
+        val counts = ballot.counts()
+        return queue.merge(engine).take(limit).map { it.copy(votes = counts[it.uri] ?: 0) }
     }
 
     fun stateJson(viewer: String?): String {
@@ -254,12 +307,14 @@ internal object PartyHost {
         val now = System.currentTimeMillis()
         resetWhenTrackChanges()
         val next = JSONArray()
+        val me = viewer?.let { id -> s?.guest(id) }
         rows(20).forEach { r ->
             next.put(JSONObject()
                 .put("uri", r.uri).put("title", r.title).put("artist", r.artist).put("cover", r.cover)
-                .put("guest", r.guestName ?: ""))
+                .put("guest", r.guestName ?: "")
+                .put("votes", r.votes)
+                .put("mine", me != null && ballot.voted(me.id, r.uri)))
         }
-        val me = viewer?.let { id -> s?.guest(id) }
         return JSONObject()
             .put("code", s?.code ?: "")
             .put("joined", me != null)
@@ -271,6 +326,8 @@ internal object PartyHost {
                 .put("durationMs", SongPlayer.getDuration().coerceAtLeast(0L)))
             .put("next", next)
             .put("guests", s?.size() ?: 0)
+            .put("locked", locked)
+            .put("auto", autoOrder)
             .put("skip", JSONObject()
                 .put("votes", votes.count())
                 .put("needed", votes.needed(s?.size() ?: 1))
@@ -287,13 +344,35 @@ internal object PartyHost {
             lastTrack = uri
             if (votes.count() > 0) { votes.clear(); skipVotes = 0; skipWaiting = false }
             skipNeeded = votes.needed(session?.size() ?: 1)
+            applyOrder()
         }
     }
 
     private fun publish() {
         val s = session ?: return
-        guests = s.all().map { PartyGuestView(it.id, it.name) }
+        val room = s.all()
+        ballot.retain(room.mapTo(HashSet()) { it.id })
+        guests = room.map { PartyGuestView(it.id, it.name) }
         skipNeeded = votes.needed(s.size())
+    }
+
+    /**
+     * Puts the party's songs in the room's order, when the host lets the votes decide: the
+     * player's queue is asked to move each song that is out of place, one after the other.
+     */
+    private fun applyOrder() {
+        if (!autoOrder) return
+        val engine = SongPlayer.engineQueue.value.queued.filter { queue.contains(it.uri) }
+        if (engine.size < 2) return
+        val want = PartyRanking.rank(queue.snapshot().map { it.uri }, ballot.counts())
+        val plan = PartyRanking.plan(engine.map { it.uri }, want)
+        if (plan.isEmpty()) return
+        val byUri = engine.associateBy { it.uri }
+        for (move in plan) {
+            val item = byUri[move.uri] ?: continue
+            val target = byUri[move.after] ?: continue
+            SongPlayer.reorder(item, target, after = true)
+        }
     }
 
     private fun bump() {

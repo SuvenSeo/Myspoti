@@ -10,13 +10,18 @@ internal data class PartyTrack(
     val guestName: String,
 )
 
-/** A row of the up-next strip: [guestName] is set when a guest asked for it. */
+/**
+ * A row of the up-next strip: [guestName] is set when a guest asked for it, [votes] is the room's
+ * upvotes for it and [mine] tells one viewer their own vote.
+ */
 internal data class PartyQueueRow(
     val uri: String,
     val title: String,
     val artist: String,
     val cover: String,
     val guestName: String?,
+    val votes: Int = 0,
+    val mine: Boolean = false,
 )
 
 internal enum class PartyAddResult { ADDED, DUPLICATE, FULL, UNKNOWN }
