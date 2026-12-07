@@ -1023,6 +1023,15 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     ),
                 )
             }
+            // The look's glass as the app's own opaque raised material (iOS's Reduce Transparency).
+            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_solid_surfaces_title),
+                    checked = com.music.spotui.data.preferences.SolidSurfacesPref.on,
+                    onChecked = { com.music.spotui.data.preferences.SolidSurfacesPref.set(ctx, it) },
+                    detail = stringResource(R.string.settings_solid_surfaces_detail),
+                )
+            }
             // How strong that material is, in the three steps iOS gave its glass (see GlassIntensity).
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row { GlassRow() }
             row {
