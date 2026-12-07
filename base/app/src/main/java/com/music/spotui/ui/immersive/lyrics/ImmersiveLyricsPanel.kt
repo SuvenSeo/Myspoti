@@ -12,7 +12,6 @@
  */
 package com.music.spotui.ui.immersive.lyrics
 
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.rounded.Abc
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Mic
@@ -90,7 +89,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -140,6 +138,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import com.music.spotui.ui.immersive.components.ImmersiveButton
+import com.music.spotui.ui.immersive.components.ImmersiveToggleChip
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.sheets.LyricsTranslateDisplay
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
@@ -251,21 +250,21 @@ fun ImmersiveLyricsPanel(modifier: Modifier = Modifier, contentPadding: PaddingV
                                     end = Immersive.Gutter + contentPadding.calculateEndPadding(layoutDirection),
                                 ),
                         ) {
-                            if (canKaraoke || KaraokePref.on) LyricsToggle(
+                            if (canKaraoke || KaraokePref.on) ImmersiveToggleChip(
                                 icon = Icons.Rounded.Mic,
-                                description = stringResource(R.string.karaoke_mode_description),
+                                contentDescription = stringResource(R.string.karaoke_mode_description),
                                 on = KaraokePref.on,
                                 onClick = { KaraokePref.set(context, !KaraokePref.on) },
                             )
-                            if (canRomanize) LyricsToggle(
+                            if (canRomanize) ImmersiveToggleChip(
                                 icon = Icons.Rounded.Abc,
-                                description = stringResource(R.string.lyrics_romanize),
+                                contentDescription = stringResource(R.string.lyrics_romanize),
                                 on = LyricsRomanizationPref.on,
                                 onClick = { LyricsRomanizationPref.set(context, !LyricsRomanizationPref.on) },
                             )
-                            if (canTranslate) LyricsToggle(
+                            if (canTranslate) ImmersiveToggleChip(
                                 icon = Icons.Rounded.Translate,
-                                description = stringResource(R.string.lyrics_fullscreen_chip_label_translate),
+                                contentDescription = stringResource(R.string.lyrics_fullscreen_chip_label_translate),
                                 on = current.showTranslation,
                                 loading = current.translating && current.translationRequested,
                                 onClick = { vm.toggleTranslation(target) },
@@ -280,37 +279,6 @@ fun ImmersiveLyricsPanel(modifier: Modifier = Modifier, contentPadding: PaddingV
                     )
                 }
             }
-        }
-    }
-}
-
-/** A round toggle over the lyrics, lit white while what it shows is on; a spinner while that is fetched. */
-@Composable
-private fun LyricsToggle(
-    icon: ImageVector,
-    description: String,
-    on: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    loading: Boolean = false,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(if (on) Color.White else Color.White.copy(alpha = 0.14f))
-            .immersiveClickable(onClick = onClick, enabled = !loading, pressedScale = 0.9f),
-    ) {
-        if (loading) {
-            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-        } else {
-            Icon(
-                icon,
-                contentDescription = description,
-                tint = if (on) Color.Black else Color.White,
-                modifier = Modifier.size(20.dp),
-            )
         }
     }
 }

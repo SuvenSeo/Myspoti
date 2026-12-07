@@ -14,6 +14,11 @@ Each release on GitHub shows its section below. The app shows it too when it off
   on a tab makes the selection pill overshoot and come back, and a sheet's release bounces once.
   Same springs, same durations, a touch less damping — "Remove animations" still holds everything
   still.
+- ☁️ **More of the look on the material.** The lyrics panel's karaoke, romanise and translate
+  chips and the queue's shuffle and repeat discs were flat translucent circles; they are the app's
+  glass now, the same plate as the tab bar, with the lit state as before — one component for all of
+  them instead of a copy per screen. The "Edit word timing" pill in the karaoke editor is the
+  material too, and every sheet already was.
 - 🎧 **Lossless leads, always.** When the app's own lossless source is installed it is asked first
   for every song, ahead of any other source, and the others only answer where it cannot — unless
   you have ordered the sources yourself in Settings → Playback → Sources, which still wins.

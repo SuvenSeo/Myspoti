@@ -9,6 +9,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +25,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -41,6 +46,7 @@ import app.myspoti.engine.R
 import com.music.spotui.ui.components.GlyphSwap
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
+import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.look.rememberReduceMotion
 
 /**
@@ -117,6 +123,58 @@ fun ImmersiveCircleButton(
         contentAlignment = Alignment.Center,
     ) {
         GlyphSwap(icon) { Icon(it, contentDescription = contentDescription, tint = shownTint, modifier = Modifier.size(22.dp)) }
+    }
+}
+
+/**
+ * A round 36 dp state chip over the lyrics or the queue: lit white while [on], the look's own
+ * glass while it is not. The glass is the bars' material — same circle, same rim, same shadow,
+ * same press — so an off chip is a small piece of the bars rather than a flat translucent disc;
+ * where nothing can be sampled it is that material's flat plate. [loading] keeps the chip and
+ * shows a spinner in the glyph's place (the glyph's own contrast on the lit disc).
+ */
+@Composable
+fun ImmersiveToggleChip(
+    icon: ImageVector,
+    contentDescription: String,
+    on: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    loading: Boolean = false,
+) {
+    val source = remember { MutableInteractionSource() }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(36.dp)
+            .then(
+                if (on) {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .immersiveClickable(onClick = onClick, enabled = !loading, pressedScale = 0.9f)
+                } else {
+                    Modifier
+                        .immersiveGlassSurface(CircleShape, interactionSource = source)
+                        .clickable(
+                            interactionSource = source,
+                            indication = null,
+                            enabled = !loading,
+                            role = Role.Button,
+                            onClick = onClick,
+                        )
+                },
+            ),
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                color = if (on) Color.Black else Color.White,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(18.dp),
+            )
+        } else {
+            Icon(icon, contentDescription = contentDescription, tint = if (on) Color.Black else Color.White, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
