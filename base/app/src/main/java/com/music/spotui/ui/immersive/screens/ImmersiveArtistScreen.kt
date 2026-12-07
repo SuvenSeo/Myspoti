@@ -5,6 +5,8 @@
 package com.music.spotui.ui.immersive.screens
 
 import android.annotation.SuppressLint
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +64,9 @@ import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.AlbumsModel
 import com.music.spotui.data.entity.ArtistOverviewModel
 import com.music.spotui.data.entity.SongsModel
+import com.music.spotui.data.preferences.ApplePagesPref
 import com.music.spotui.di.Graph
+import com.music.spotui.di.Palette
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.ClearSystemBars
 import com.music.spotui.ui.immersive.Immersive
@@ -77,6 +81,7 @@ import com.music.spotui.ui.immersive.shell.ImmersiveBarAction
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
+import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.immersive.shell.immersiveTopBarHeight
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.navigation.albumRoute
@@ -293,14 +298,25 @@ private fun ArtistOverviewContent(
     // its layout, so a two-line name times the moment instead of a guessed header height.
     val titleTop = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
 
+    val artistImage = overview.headerImage.ifBlank { overview.avatarImage }
+    val apple = ApplePagesPref.on
+    // The Apple page's wash comes from the photo, so its ground is the photo's second colour: the
+    // same extraction an album page tints its wash with, cached for the page to open in colour.
+    var tintTarget by remember(artistImage) { mutableStateOf(Palette.cachedSecond(artistImage) ?: Color(0xFF3A3A3A)) }
+    LaunchedEffect(artistImage) {
+        if (artistImage.isNotBlank()) Palette().extractSecondColorFromCoverUrl(context, artistImage) { tintTarget = it }
+    }
+    val washTint by animateColorAsState(tintTarget, tween(ImmersiveMotion.TINT_MS), label = "artist wash tint")
+
     Box(Modifier.fillMaxSize()) {
         // The photo is drawn behind the list rather than in it, so both agree on its height
         // (artHeight) without being able to ask each other.
         ArtistBackdrop(
-            imageUrl = overview.headerImage.ifBlank { overview.avatarImage },
+            imageUrl = artistImage,
             artHeight = artHeight,
             listState = listState,
             modifier = Modifier.matchParentSize(),
+            washTint = washTint.takeIf { apple },
         )
         LazyColumn(
             state = listState,
