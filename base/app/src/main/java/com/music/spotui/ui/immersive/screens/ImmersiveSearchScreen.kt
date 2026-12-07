@@ -170,6 +170,10 @@ fun ImmersiveSearchScreen(navController: NavController) {
     val tiles = rememberBrowseTiles()
 
     val title = stringResource(R.string.navigationbar_musicappitems_search_title)
+    // The player's own state, read by each result row where it draws: a track change then redraws
+    // that row, not the whole page and every section's keys with it.
+    val currentSongId = remember { { vm.currentSongId.value } }
+    val playingNow = remember { { Graph.currentSongState.playingState.value } }
     val playSong: (SongsModel) -> Unit = { song ->
         // A radio from the tapped track (queue = this song + recommendations), not the list.
         vm.startRadioFromSong(song)
@@ -179,6 +183,8 @@ fun ImmersiveSearchScreen(navController: NavController) {
 
     // Large windows: more browse tiles per row (two on phones).
     val browseCols = com.music.spotui.ui.components.windowSize().columns(2, 220.dp)
+    // The tiles in rows, laid out once per window width rather than at each recomposition of the list.
+    val tileRows = remember(tiles, browseCols) { tiles.chunked(browseCols) }
     Box(Modifier.fillMaxSize().background(Immersive.Page)) {
         LazyColumn(
             state = listState,
@@ -239,7 +245,7 @@ fun ImmersiveSearchScreen(navController: NavController) {
                     )
                 } else {
                     item(key = "search:browse-header", contentType = "section-header") { SectionHeader(stringResource(R.string.browse_all)) }
-                    items(tiles.chunked(browseCols), key = { row -> "browse:" + row.first().key }, contentType = { "browse" }) { row ->
+                    items(tileRows, key = { row -> "browse:" + row.first().key }, contentType = { "browse" }) { row ->
                         BrowseTileRow(row = row, columns = browseCols) { tile ->
                             // A genre opens a catalogue (a page of curated playlists), not a keyword search.
                             if (tile.key == ImmersiveNewReleasesGenre) navController.navigate(Routes.NewReleases.route)
@@ -262,8 +268,8 @@ fun ImmersiveSearchScreen(navController: NavController) {
                     loading = loading,
                     failed = failed,
                     onRetry = { vm.retry() },
-                    currentSongId = vm.currentSongId.value,
-                    playing = Graph.currentSongState.playingState.value,
+                    currentSongId = currentSongId,
+                    playing = playingNow,
                     onSong = { song -> recordRecent(song.toRecentItem()); playSong(song) },
                     onSongMore = { menuSong = it },
                     onArtist = { artist ->
@@ -461,8 +467,8 @@ private fun LazyListScope.searchResults(
     loading: Boolean,
     failed: Boolean,
     onRetry: () -> Unit,
-    currentSongId: Int,
-    playing: Boolean,
+    currentSongId: () -> Int,
+    playing: () -> Boolean,
     onSong: (SongsModel) -> Unit,
     onSongMore: (SongsModel) -> Unit,
     onArtist: (ArtistsModel) -> Unit,
@@ -626,16 +632,16 @@ private fun LazyListScope.section(
 @Composable
 private fun SongResultRow(
     song: SongsModel,
-    currentSongId: Int,
-    playing: Boolean,
+    currentSongId: () -> Int,
+    playing: () -> Boolean,
     onClick: () -> Unit,
     onMore: () -> Unit,
 ) {
-    val current = song.id == currentSongId
+    val current = song.id == currentSongId()
     SwipeToQueue(song) {
         ImmersiveSongRow(
             song = song,
-            playing = current && playing,
+            playing = current && playing(),
             current = current,
             onClick = onClick,
             onMore = onMore,
