@@ -388,6 +388,29 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
             }
         }
         immersiveGroup("playback") {
+            // The DJ between songs: a line from your own history, spoken under the music. The
+            // switch is Introductions; the history lines are the same row pressed again, which
+            // the player's own disc also cycles.
+            row {
+                val dj = com.music.spotui.data.preferences.DjPref.strength
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_dj),
+                    checked = dj != com.music.spotui.data.dj.DjStrength.OFF,
+                    onChecked = {
+                        com.music.spotui.data.preferences.DjPref.setStrength(
+                            ctx,
+                            if (it) com.music.spotui.data.dj.DjStrength.INTRODUCTIONS else com.music.spotui.data.dj.DjStrength.OFF,
+                        )
+                    },
+                    detail = stringResource(
+                        when (dj) {
+                            com.music.spotui.data.dj.DjStrength.OFF -> R.string.settings_dj_detail
+                            com.music.spotui.data.dj.DjStrength.INTRODUCTIONS -> R.string.settings_dj_introductions
+                            com.music.spotui.data.dj.DjStrength.HISTORY -> R.string.settings_dj_history
+                        },
+                    ),
+                )
+            }
             row {
                 ImmersiveSwitchRow(
                     stringResource(R.string.settings_autoplay_title),
@@ -467,6 +490,40 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
             }
         }
         immersiveGroup("library", headerRes = R.string.settings_section_library) {
+            // Download rules, and the party room: both live outside Settings and are reached here.
+            row {
+                ImmersiveGroupRow(
+                    stringResource(R.string.settings_smart_downloads_title),
+                    detail = stringResource(R.string.settings_smart_downloads_summary),
+                    chevron = true,
+                    onClick = { navController.navigate(Routes.SmartDownloads.route) },
+                )
+            }
+            row {
+                ImmersiveGroupRow(
+                    stringResource(R.string.party_title),
+                    detail = stringResource(R.string.party_settings_detail),
+                    chevron = true,
+                    onClick = { navController.navigate(Routes.Party.route) },
+                )
+            }
+            // The library's own tools: what you can ask of it, and what it has collected.
+            row {
+                ImmersiveGroupRow(
+                    stringResource(R.string.ask_library_settings_title),
+                    detail = stringResource(R.string.ask_library_settings_detail),
+                    chevron = true,
+                    onClick = { navController.navigate(com.music.spotui.ui.navigation.AskLibraryRoute.route) },
+                )
+            }
+            row {
+                ImmersiveGroupRow(
+                    stringResource(R.string.playlist_doctor_settings_title),
+                    detail = stringResource(R.string.playlist_doctor_settings_detail),
+                    chevron = true,
+                    onClick = { navController.navigate(com.music.spotui.ui.navigation.PlaylistDoctorRoute.route) },
+                )
+            }
             // Live Radio: adds the pinned Library row under Local Files (see com.music.spotui.radio).
             row {
                 ImmersiveSwitchRow(

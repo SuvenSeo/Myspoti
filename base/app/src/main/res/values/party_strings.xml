@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<resources>
+    <!-- The party screen on a phone or tablet: the room it hosts and the codes that join it. -->
+    <string name="party_screen_hint">Guests on this Wi\u2011Fi scan the code, queue songs and vote from their phone. Nothing is added to your Spotify account.</string>
+    <string name="party_screen_off">The party is off.</string>
+    <string name="party_screen_start">Start the party</string>
+    <string name="party_screen_end">End party</string>
+    <string name="party_code_label">JOIN CODE</string>
+    <string name="party_scan_hint">Scan the code, or type the six digits on the party page.</string>
+    <string name="party_scan_join">Join a party with the camera</string>
+    <string name="party_scan_failed">That was not a party code.</string>
+    <string name="party_scan_unavailable">No code scanner on this phone: open the address in a browser and type the code.</string>
+    <string name="party_no_network">No network: guests cannot join. Join a Wi\u2011Fi network and try again.</string>
+    <string name="party_room_count">%1$d in the room</string>
+    <string name="party_room_empty">Nobody has joined yet. The code is on this screen.</string>
+    <string name="party_locked">Queue locked</string>
+    <string name="party_lock">Lock queue</string>
+    <string name="party_lock_detail">Locked, guests can still vote; adding and moving songs is off.</string>
+    <string name="party_clear_votes">Clear votes</string>
+    <string name="party_skip_song">Skip song</string>
+    <string name="party_order_on">Votes decide</string>
+    <string name="party_order_off">Added order</string>
+    <string name="party_order_detail">On, the most voted song plays next. People can still add songs.</string>
+    <string name="party_room_title">In the room</string>
+    <string name="party_added_by">Added by %1$s</string>
+    <string name="party_empty_queue">The queue is empty. Guests add the first song.</string>
+    <string name="party_now_playing_short">NOW PLAYING</string>
+    <plurals name="party_votes_n">
+        <item quantity="one">%1$d vote</item>
+        <item quantity="other">%1$d votes</item>
+    </plurals>
+</resources>

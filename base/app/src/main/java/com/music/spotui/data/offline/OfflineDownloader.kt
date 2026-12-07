@@ -113,6 +113,8 @@ object OfflineDownloader {
             }.getOrDefault(emptyList())
             if (saved.isNotEmpty()) enqueueAll(saved)
         }
+        // The smart download rules read the library index, which fills in behind the launch.
+        SmartDownloads.start()
     }
 
     /**
@@ -160,6 +162,17 @@ object OfflineDownloader {
         // Episodes go to PodcastDownloader: their id is no track id, so the download-source lookup
         // would 404 (or worse, match an unrelated recording by title).
         enqueueAll(songs.filter { it.spotifyTrackId.isNotBlank() && !isEpisodeKey(it.spotifyTrackId) }.map { Request.of(it).copy(quality = q) })
+    }
+
+    /**
+     * The songs a smart download rule picked ([SmartDownloads]): the same queue as [enqueue], with
+     * the network and window rules already checked by the caller. Nothing else differs: the same
+     * room check, the same sources, the same encryption, length check and notice.
+     */
+    internal fun enqueueRules(songs: List<SongsModel>): Boolean {
+        if (!ready(auto = true)) return false
+        enqueueAll(songs.filter { it.spotifyTrackId.isNotBlank() && !isEpisodeKey(it.spotifyTrackId) }.map { Request.of(it) })
+        return true
     }
 
     private fun enqueueAll(list: List<Request>) {

@@ -22,8 +22,12 @@ object PartyPref {
         private set
     var trust by mutableStateOf(prefs(Graph.app).getBoolean("trust", false))
         private set
+    /** Whether the queue follows the room's votes: the most voted party song plays next. */
+    var autoOrder by mutableStateOf(prefs(Graph.app).getBoolean("auto_order", true))
+        private set
 
     fun set(c: Context, value: Boolean) { on = value; prefs(c).edit().putBoolean("on", value).apply() }
     fun setPort(c: Context, value: Int) { port = value.coerceIn(1024, 65535); prefs(c).edit().putInt("port", port).apply() }
     fun setTrust(c: Context, value: Boolean) { trust = value; prefs(c).edit().putBoolean("trust", value).apply() }
+    fun setAutoOrder(c: Context, value: Boolean) { autoOrder = value; prefs(c).edit().putBoolean("auto_order", value).apply() }
 }

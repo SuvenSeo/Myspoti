@@ -29,4 +29,55 @@
         <item quantity="other">%1$d downloads failed</item>
     </plurals>
 
+    <!-- Settings > Smart downloads: rules that keep songs on the phone without a tap. -->
+    <string name="settings_smart_downloads_title">Smart downloads</string>
+    <string name="settings_smart_downloads_summary">Songs kept on this phone by a rule, not a tap</string>
+
+    <string name="smart_downloads_section_rules">What to keep</string>
+    <string name="smart_downloads_liked">Liked Songs</string>
+    <string name="smart_downloads_liked_detail">Every liked song is downloaded.</string>
+    <string name="smart_downloads_top">My top %1$d</string>
+    <string name="smart_downloads_top_detail">The most played songs of the last 30 days.</string>
+    <string name="smart_downloads_new">New in my library</string>
+    <string name="smart_downloads_new_detail">Anything added to the library in the last seven days.</string>
+
+    <string name="smart_downloads_section_when">When</string>
+    <string name="smart_downloads_wifi">Wi-Fi only</string>
+    <string name="smart_downloads_wifi_detail">The rules wait for an unmetered network.</string>
+    <string name="smart_downloads_charging">Only while charging</string>
+    <string name="smart_downloads_charging_detail">The rules wait for the charger.</string>
+    <string name="smart_downloads_window">Download window</string>
+    <string name="smart_downloads_window_detail_any">Any time of day. Move both ends to the same hour to keep it that way.</string>
+    <string name="smart_downloads_window_detail">From %1$s to %2$s. The window may run past midnight.</string>
+    <string name="smart_downloads_window_start">start</string>
+    <string name="smart_downloads_window_end">end</string>
+    <string name="smart_downloads_half_hour_earlier">Half an hour earlier (%1$s)</string>
+    <string name="smart_downloads_half_hour_later">Half an hour later (%1$s)</string>
+
+    <string name="smart_downloads_section_ceiling">Storage ceiling</string>
+    <string name="smart_downloads_ceiling">Ceiling</string>
+    <string name="smart_downloads_ceiling_detail">Downloads take %1$s. Past the ceiling, the least recently played go first.</string>
+    <string name="smart_downloads_ceiling_none">No ceiling</string>
+
+    <string name="smart_downloads_run">Run the rules now</string>
+    <string name="smart_downloads_run_detail">Ignores the window and the charger; the Wi-Fi rule still holds.</string>
+    <string name="smart_downloads_run_queued">Queued %1$d songs</string>
+    <string name="smart_downloads_run_nothing">Nothing new to download</string>
+
+    <string name="smart_downloads_status_title">Downloads</string>
+    <string name="smart_downloads_status_running">%1$d downloading</string>
+    <string name="smart_downloads_status_queued">%1$d queued</string>
+    <string name="smart_downloads_status_idle">Nothing downloading</string>
+    <string name="smart_downloads_status_empty">Nothing failed, and the ceiling has dropped nothing.</string>
+    <string name="smart_downloads_reading">Reading your library…</string>
+    <string name="smart_downloads_block_wifi">Waiting for Wi-Fi</string>
+    <string name="smart_downloads_block_charging">Waiting for the charger</string>
+    <string name="smart_downloads_block_window">Outside the download window</string>
+    <string name="smart_downloads_failure_unavailable">No download source has this recording</string>
+    <string name="smart_downloads_failure_source">The source did not answer: %1$s</string>
+    <string name="smart_downloads_failure_error">The download failed</string>
+    <string name="smart_downloads_failed_more">%1$d more failed</string>
+    <string name="smart_downloads_retry">Try again</string>
+    <string name="smart_downloads_evicted_title">Ceiling: %1$d dropped, %2$s freed</string>
+
 </resources>

@@ -33,4 +33,6 @@
     <string name="dj_no_voice">No voice is installed on this phone for this language.</string>
     <string name="dj_disc_description">DJ</string>
     <string name="dj_disc_description_on">DJ, on</string>
+    <string name="settings_dj_introductions">Introductions only: what the next song is and where it comes from</string>
+    <string name="settings_dj_history">Introductions, and what your history knows: plays, years, streaks, returns</string>
 </resources>

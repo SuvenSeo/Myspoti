@@ -25,7 +25,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Settings
@@ -48,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -277,6 +281,8 @@ private fun PartyQueueCard(row: PartyQueueRow) {
             Text(row.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(row.guestName ?: row.artist, color = if (row.guestName != null) TvAccent else TvSubtle, fontSize = 11.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (row.votes > 0) Text(pluralStringResource(R.plurals.party_votes_n, row.votes, row.votes),
+                color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1)
         }
     }
 }
@@ -346,13 +352,24 @@ private fun PartyHostPanel(modifier: Modifier, onClose: () -> Unit) {
                 Spacer(Modifier.width(10.dp))
                 TvPillButton(Icons.Default.Close, stringResource(R.string.party_deny), filled = false, onClick = { PartyHost.denySkip() })
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TvPillButton(Icons.Default.Delete, stringResource(R.string.party_clear_queue), filled = false, onClick = { PartyHost.clearQueue() })
+                TvPillButton(Icons.Default.Refresh, stringResource(R.string.party_clear_votes), filled = false, onClick = { PartyHost.clearVotes() })
+                TvPillButton(Icons.Default.SkipNext, stringResource(R.string.party_skip_song), filled = false, onClick = { PartyHost.skipNow() })
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val locked = PartyHost.locked
+                TvPillButton(Icons.Default.Lock, stringResource(if (locked) R.string.party_locked else R.string.party_lock),
+                    filled = locked, onClick = { PartyHost.lockQueue(!locked) })
                 val trust = PartyHost.trustGuests
                 TvPillButton(Icons.Default.Check, stringResource(if (trust) R.string.party_trust_on else R.string.party_trust_off),
                     filled = trust, onClick = { PartyHost.setTrust(!trust) })
+                val order = PartyHost.autoOrder
+                TvPillButton(Icons.Default.ThumbUp, stringResource(if (order) R.string.party_order_on else R.string.party_order_off),
+                    filled = order, onClick = { PartyHost.orderByVotes(!order) })
             }
-            Text(stringResource(R.string.party_trust_detail), color = TvSubtle, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp))
+            Text(stringResource(R.string.party_trust_detail), color = TvSubtle, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            Text(stringResource(R.string.party_lock_detail), color = TvSubtle, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             Spacer(Modifier.height(10.dp))
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(PartyHost.guests, key = { _, g -> g.id }) { _, guest ->
