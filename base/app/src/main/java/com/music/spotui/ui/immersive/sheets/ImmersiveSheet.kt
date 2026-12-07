@@ -39,7 +39,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -71,8 +72,14 @@ val ImmersiveSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
  * The accent the sheet being drawn gives its values, ticks and highlights. The ground is never a
  * colour of its own any more: it is the look's glass, and the accent is what still comes from the
  * song (see [rememberImmersiveSheetAccent]).
+ *
+ * A [State], not a colour: the accent warms in over [ImmersiveMotion.SHEET_TINT_MS] when a sheet
+ * opens, and as a colour it recomposed every row of the sheet — and the glass it is drawn on — on
+ * every frame of that fade. Read where it is painted, only what paints it follows.
  */
-val LocalImmersiveSheetAccent = compositionLocalOf { Immersive.Accent }
+val LocalImmersiveSheetAccent = staticCompositionLocalOf<State<Color>> { NoSheetAccent }
+
+private val NoSheetAccent = mutableStateOf(Immersive.Accent)
 
 /** How a row is drawn: the sheet's full-width list, or the compact rows of a held item's popup. */
 enum class ImmersiveRowStyle { Sheet, Menu }
@@ -86,7 +93,7 @@ val LocalImmersiveRowStyle = staticCompositionLocalOf { ImmersiveRowStyle.Sheet 
  * "reduce motion" turns the fade into a cut.
  */
 @Composable
-fun rememberImmersiveSheetAccent(imageUrl: String?): Color {
+fun rememberImmersiveSheetAccent(imageUrl: String?): State<Color> {
     val hasCover = !imageUrl.isNullOrBlank()
     val colors = rememberArtworkColors(if (hasCover) spotifyImageUrl(imageUrl) ?: imageUrl else null).colors
     val seed = colors.firstOrNull() ?: Immersive.Accent
@@ -97,7 +104,7 @@ fun rememberImmersiveSheetAccent(imageUrl: String?): Color {
         Color(ColorUtils.HSLToColor(floatArrayOf(hsl[0], hsl[1].coerceIn(0.55f, 1f), 0.68f)))
     }
     val spec = if (rememberReduceMotion()) snap<Color>() else tween(ImmersiveMotion.SHEET_TINT_MS)
-    return animateColorAsState(target, spec, label = "sheetAccent").value
+    return animateColorAsState(target, spec, label = "sheetAccent")
 }
 
 /**
@@ -204,20 +211,24 @@ fun ImmersiveSheetRow(
     modifier: Modifier = Modifier,
     value: String? = null,
     tint: Color? = null,
-    accent: Color = LocalImmersiveSheetAccent.current,
+    /** Paints the glyph in the sheet's accent, read where it is drawn (a lyrics translation, a timer). */
+    tinted: Boolean = false,
+    accent: State<Color> = LocalImmersiveSheetAccent.current,
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val menu = LocalImmersiveRowStyle.current == ImmersiveRowStyle.Menu
     val alpha = if (enabled) 1f else 0.4f
+    // Read only by a row that paints in the accent, so the others never follow its fade.
+    val glyphTint = tint ?: if (tinted) accent.value.copy(alpha = alpha) else null
     val glyph: @Composable () -> Unit = {
         Box(Modifier.size(if (menu) 20.dp else 24.dp), contentAlignment = Alignment.Center) {
             when {
                 leading != null -> leading()
                 icon != null -> Icon(
                     icon, contentDescription = null,
-                    tint = (tint ?: Immersive.Text).copy(alpha = alpha),
+                    tint = glyphTint ?: Immersive.Text.copy(alpha = alpha),
                     modifier = Modifier.size(if (menu) 20.dp else 22.dp),
                 )
             }
@@ -246,7 +257,7 @@ fun ImmersiveSheetRow(
         )
         if (value != null) {
             Spacer(Modifier.width(12.dp))
-            Text(value, style = Immersive.Body.copy(color = accent.copy(alpha = alpha)), maxLines = 1)
+            Text(value, style = Immersive.Body.copy(color = accent.value.copy(alpha = alpha)), maxLines = 1)
         }
         if (menu) {
             Spacer(Modifier.width(14.dp))
@@ -291,7 +302,7 @@ fun ImmersiveSheetOption(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(12.dp))
-                Icon(Icons.Rounded.Check, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = accent.value, modifier = Modifier.size(22.dp))
             }
         }
     }

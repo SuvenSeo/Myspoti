@@ -264,7 +264,7 @@ fun ImmersiveSongOptionsSheet(
                 val on = com.music.spotui.data.preferences.LyricsRomanizationPref.on
                 ImmersiveSheetRow(
                     Icons.Rounded.SortByAlpha, stringResource(R.string.lyrics_romanization),
-                    tint = if (on) LocalImmersiveSheetAccent.current else null,
+                    tinted = on,
                 ) {
                     com.music.spotui.data.preferences.LyricsRomanizationPref.set(context, !on)
                     onDismiss()
@@ -348,7 +348,7 @@ fun ImmersiveSongOptionsSheet(
             ImmersiveSheetRow(
                 Icons.Rounded.Bedtime,
                 stringResource(R.string.context_menu_sleep_timer),
-                tint = if (SongPlayer.sleepEndsAt.value != null) LocalImmersiveSheetAccent.current else null,
+                tinted = SongPlayer.sleepEndsAt.value != null,
             ) { showSleep = true }
             // The player's source line and capsule are turned off: their sheets are here instead.
             if (!com.music.spotui.data.preferences.PlayerSourceLinePref.shown) {
@@ -372,7 +372,7 @@ fun ImmersiveSongOptionsSheet(
 private fun LikedTick() {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(24.dp).background(LocalImmersiveSheetAccent.current, CircleShape),
+        modifier = Modifier.size(24.dp).background(LocalImmersiveSheetAccent.current.value, CircleShape),
     ) {
         androidx.compose.material3.Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
     }
