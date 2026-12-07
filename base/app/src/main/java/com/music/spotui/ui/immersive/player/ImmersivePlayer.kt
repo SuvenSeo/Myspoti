@@ -322,7 +322,7 @@ private fun AppleMusicPlayer(
     val blend = state.blend
     val outgoingPalette = remember(blend) { palette }
     val tintPalette = if (blend?.outgoingWords == true) outgoingPalette else palette
-    val tint by animateColorAsState(playerTintOf(tintPalette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "appleTint")
+    val tint = animateColorAsState(playerTintOf(tintPalette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "appleTint")
     val pauseScale = rememberPauseScale(state.playing)
     val volume = rememberPlayerVolume()
 
@@ -582,7 +582,7 @@ private fun FullBleedImmersivePlayer(
     val outgoingPalette = remember(blend) { palette }
     // The tint is the words' colour: it changes with them, half way.
     val tintPalette = if (blend?.outgoingWords == true) outgoingPalette else palette
-    val tint by animateColorAsState(playerTintOf(tintPalette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "playerTint")
+    val tint = animateColorAsState(playerTintOf(tintPalette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "playerTint")
 
     var panel by rememberSaveable { mutableIntStateOf(Panel.NONE) }
     var showMenu by remember { mutableStateOf(false) }
@@ -913,7 +913,7 @@ internal fun PlayerBackdrop(palette: MeshPalette, outgoing: MeshPalette, blend: 
 private fun RowScope.PlayerCredits(
     state: ImmersivePlayerState,
     actions: ImmersivePlayerActions,
-    tint: Color,
+    tint: State<Color>,
     scrolls: Boolean,
     collapse: () -> Float,
     onMore: (() -> Unit)?,
@@ -963,7 +963,7 @@ private fun RowScope.PlayerCredits(
             if (state.explicit && !state.adPlaying) {
                 Spacer(Modifier.width(6.dp))
                 Box(
-                    Modifier.size(16.dp).clip(RoundedCornerShape(3.dp)).background(tint.copy(alpha = 0.5f)),
+                    Modifier.size(16.dp).clip(RoundedCornerShape(3.dp)).then(tintBackground(0.5f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -976,7 +976,7 @@ private fun RowScope.PlayerCredits(
         }
         if (!state.adPlaying) {
             // One tap per artist when the song's artists are known; the whole line otherwise.
-            val credit = com.music.spotui.ui.components.rememberArtistCredit(state.trackId, state.artist, tint.copy(alpha = 0.75f)) { a -> actions.openArtistRef(a) }
+            val credit = com.music.spotui.ui.components.rememberArtistCredit(state.trackId, state.artist, tint.value.copy(alpha = 0.75f)) { a -> actions.openArtistRef(a) }
             Text(
                 text = credit ?: androidx.compose.ui.text.AnnotatedString(state.artist),
                 // The Original player's artist line, size and weight included (one look, one
@@ -985,7 +985,7 @@ private fun RowScope.PlayerCredits(
                 style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = lineH, fontWeight = FontWeight.W500),
                 // Over the sleeve itself the artist can no longer be a whisper: it is
                 // lifted well above the fade's dark.
-                color = tint.copy(alpha = 0.72f),
+                color = tint.value.copy(alpha = 0.72f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -999,7 +999,7 @@ private fun RowScope.PlayerCredits(
             text = sourceLabel.ifEmpty { " " },
             style = Immersive.Caption.copy(lineHeight = 14.sp),
             // Lossless says so in the accent, lossy and Spotify stay quiet: one glance, no reading.
-            color = if (lossless) com.music.spotui.ui.immersive.Immersive.Accent else tint.copy(alpha = 0.6f),
+            color = if (lossless) com.music.spotui.ui.immersive.Immersive.Accent else tint.value.copy(alpha = 0.6f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
@@ -1035,7 +1035,7 @@ private fun RowScope.PlayerCredits(
 private fun LandscapePlayer(
     state: ImmersivePlayerState,
     actions: ImmersivePlayerActions,
-    tint: Color,
+    tint: State<Color>,
     panel: Int,
     pauseScale: State<Float>,
     volume: PlayerVolume,
@@ -1054,7 +1054,7 @@ private fun LandscapePlayer(
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.close() },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).background(tint.copy(alpha = 0.35f)))
+            Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).then(tintBackground(0.35f)))
         }
         Row(
             Modifier.weight(1f).fillMaxWidth().padding(start = PLAYER_GUTTER, end = PLAYER_GUTTER, bottom = 8.dp),
@@ -1228,7 +1228,7 @@ fun OriginalImmersivePlayer(
     val outgoingPalette = remember(blend) { palette }
     // The tint is the words' colour: it changes with them, half way.
     val tintPalette = if (blend?.outgoingWords == true) outgoingPalette else palette
-    val tint by animateColorAsState(playerTintOf(tintPalette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "playerTint")
+    val tint = animateColorAsState(playerTintOf(tintPalette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "playerTint")
 
     var panel by rememberSaveable { mutableIntStateOf(OriginalPanel.NONE) }
     var showMenu by remember { mutableStateOf(false) }
@@ -1331,7 +1331,7 @@ fun OriginalImmersivePlayer(
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.close() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).background(tint.copy(alpha = 0.35f)))
+                    Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).then(tintBackground(0.35f)))
                 }
 
                 // Everything that changes between the full player and the panels lives in this
@@ -1553,7 +1553,7 @@ private fun OriginalPlayerBackdrop(palette: MeshPalette, outgoing: MeshPalette, 
 private fun RowScope.OriginalPlayerCredits(
     state: ImmersivePlayerState,
     actions: ImmersivePlayerActions,
-    tint: Color,
+    tint: State<Color>,
     scrolls: Boolean,
     collapse: () -> Float,
     onMore: (() -> Unit)?,
@@ -1601,7 +1601,7 @@ private fun RowScope.OriginalPlayerCredits(
             if (state.explicit && !state.adPlaying) {
                 Spacer(Modifier.width(6.dp))
                 Box(
-                    Modifier.size(16.dp).clip(RoundedCornerShape(3.dp)).background(tint.copy(alpha = 0.5f)),
+                    Modifier.size(16.dp).clip(RoundedCornerShape(3.dp)).then(tintBackground(0.5f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -1614,11 +1614,11 @@ private fun RowScope.OriginalPlayerCredits(
         }
         if (!state.adPlaying) {
             // One tap per artist when the song's artists are known; the whole line otherwise.
-            val credit = com.music.spotui.ui.components.rememberArtistCredit(state.trackId, state.artist, tint.copy(alpha = 0.55f)) { a -> actions.openArtistRef(a) }
+            val credit = com.music.spotui.ui.components.rememberArtistCredit(state.trackId, state.artist, tint.value.copy(alpha = 0.55f)) { a -> actions.openArtistRef(a) }
             Text(
                 text = credit ?: androidx.compose.ui.text.AnnotatedString(state.artist),
                 style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = lineH, fontWeight = FontWeight.W500),
-                color = tint.copy(alpha = 0.55f),
+                color = tint.value.copy(alpha = 0.55f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -1631,7 +1631,7 @@ private fun RowScope.OriginalPlayerCredits(
         if (!state.adPlaying && sourceShown) Text(
             text = sourceLabel.ifEmpty { " " },
             style = Immersive.Caption.copy(lineHeight = 14.sp),
-            color = tint.copy(alpha = 0.45f),
+            color = tint.value.copy(alpha = 0.45f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
@@ -1718,7 +1718,7 @@ private fun OriginalControlsBlock(
 private fun OriginalLandscapePlayer(
     state: ImmersivePlayerState,
     actions: ImmersivePlayerActions,
-    tint: Color,
+    tint: State<Color>,
     panel: Int,
     pauseScale: State<Float>,
     volume: PlayerVolume,
@@ -1737,7 +1737,7 @@ private fun OriginalLandscapePlayer(
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.close() },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).background(tint.copy(alpha = 0.35f)))
+            Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).then(tintBackground(0.35f)))
         }
         Row(
             Modifier.weight(1f).fillMaxWidth().padding(start = ORIGINAL_PLAYER_GUTTER, end = ORIGINAL_PLAYER_GUTTER, bottom = 8.dp),

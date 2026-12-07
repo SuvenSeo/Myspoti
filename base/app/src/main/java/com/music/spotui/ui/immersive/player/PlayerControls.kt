@@ -25,11 +25,14 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
@@ -96,8 +99,26 @@ import kotlin.math.roundToInt
  * The colour every secondary line and glyph in the player is set in: the cover's own colour
  * lifted pale rather than a translucent white. White wherever nothing provides it. The title and
  * the controls stay white on purpose.
+ *
+ * A [State], not a colour: the players animate it (the cover's own tint comes in over
+ * [com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS]), and a colour here would
+ * recompose everything under the provider on every frame of that fade. Provided once, the
+ * provider never changes; only what reads [State.value] follows, and a [Modifier.drawBehind]
+ * reader follows without recomposing at all.
  */
-internal val LocalPlayerTint = compositionLocalOf { Color.White }
+internal val LocalPlayerTint = staticCompositionLocalOf<State<Color>> { NoTint }
+
+private val NoTint = mutableStateOf(Color.White)
+
+/**
+ * The player's tint as a fill, painted from [LocalPlayerTint] while drawing: a tint fade redraws
+ * the plate without recomposing the row of controls it lies under.
+ */
+@Composable
+internal fun tintBackground(alpha: Float): Modifier {
+    val tint = LocalPlayerTint.current
+    return Modifier.drawBehind { drawRect(tint.value.copy(alpha = alpha)) }
+}
 
 private const val PLAYER_TINT_LIGHTNESS = 0.88f
 private const val PLAYER_TINT_MAX_SATURATION = 0.40f
@@ -170,7 +191,7 @@ internal fun PlayerScrubber(
         timeAlpha = 0.55f,
     )
     com.music.spotui.ui.components.PlaybackSpeedNote(
-        LocalPlayerTint.current.copy(alpha = 0.8f),
+        LocalPlayerTint.current.value.copy(alpha = 0.8f),
         com.music.spotui.ui.immersive.Immersive.Accent,
         Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally),
     )
@@ -269,7 +290,7 @@ internal fun OriginalScrubber(
             mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
         )
         OriginalScrubTimes(frame, scrub, state)
-        com.music.spotui.ui.components.PlaybackSpeedNote(LocalPlayerTint.current.copy(alpha = 0.8f), com.music.spotui.ui.immersive.Immersive.Accent,
+        com.music.spotui.ui.components.PlaybackSpeedNote(LocalPlayerTint.current.value.copy(alpha = 0.8f), com.music.spotui.ui.immersive.Immersive.Accent,
             Modifier.align(Alignment.CenterHorizontally).offset(y = (-4).dp))
     }
 }
@@ -277,8 +298,18 @@ internal fun OriginalScrubber(
 /** The elapsed and remaining times under the seek bar, read per tick of [frame]. */
 @Composable
 private fun OriginalScrubTimes(frame: State<Long>, scrub: PlayerScrub, state: ImmersivePlayerState) {
-    frame.value
-    val shown = scrub.shown(state.positionMs(), state.durationMs)
+    // The tick runs at the bar's rate (~15 a second); the two labels only change when a second
+    // turns over (or under a held thumb). Derived from the tick, they recompose only then.
+    val labels = remember(scrub, state) {
+        derivedStateOf {
+            frame.value
+            val duration = state.durationMs.coerceAtLeast(0L)
+            val shown = scrub.shown(state.positionMs(), duration)
+            val elapsed = (shown * duration).toLong()
+            originalFormatTime(elapsed) to "-" + originalFormatTime(duration - elapsed)
+        }
+    }
+    val (elapsedText, remainingText) = labels.value
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -286,17 +317,15 @@ private fun OriginalScrubTimes(frame: State<Long>, scrub: PlayerScrub, state: Im
             .offset(y = (-9).dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        val duration = state.durationMs.coerceAtLeast(0L)
-        val elapsed = (shown * duration).toLong()
         Text(
-            text = originalFormatTime(elapsed),
+            text = elapsedText,
             style = Immersive.Caption,
-            color = LocalPlayerTint.current.copy(alpha = 0.55f),
+            color = LocalPlayerTint.current.value.copy(alpha = 0.55f),
         )
         Text(
-            text = "-" + originalFormatTime(duration - elapsed),
+            text = remainingText,
             style = Immersive.Caption,
-            color = LocalPlayerTint.current.copy(alpha = 0.55f),
+            color = LocalPlayerTint.current.value.copy(alpha = 0.55f),
         )
     }
 }
@@ -321,7 +350,7 @@ internal fun CircleGlyph(
         modifier = Modifier
             .size(34.dp)
             .clip(CircleShape)
-            .background(LocalPlayerTint.current.copy(alpha = discAlpha))
+            .background(LocalPlayerTint.current.value.copy(alpha = discAlpha))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -339,7 +368,7 @@ internal fun CircleGlyph(
             Icon(
                 imageVector = glyph,
                 contentDescription = contentDescription,
-                tint = LocalPlayerTint.current,
+                tint = LocalPlayerTint.current.value,
                 modifier = Modifier.size(19.dp),
             )
         }
@@ -457,12 +486,13 @@ internal fun OriginalVolumeRow(volume: PlayerVolume) {
         Icon(
             Icons.AutoMirrored.Rounded.VolumeDown,
             contentDescription = stringResource(R.string.immersive_player_volume_down),
-            tint = LocalPlayerTint.current.copy(alpha = 0.5f),
+            tint = LocalPlayerTint.current.value.copy(alpha = 0.5f),
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(10.dp))
         ThinSlider(
-            value = volume.level.value,
+            // Read while drawing: the 220 ms glide to a hardware step redraws the bar, and only it.
+            value = { volume.level.value },
             onValueChange = volume::drag,
             onValueChangeFinished = volume::release,
             idleHeight = 6.dp,
@@ -473,7 +503,7 @@ internal fun OriginalVolumeRow(volume: PlayerVolume) {
         Icon(
             Icons.AutoMirrored.Rounded.VolumeUp,
             contentDescription = stringResource(R.string.immersive_player_volume_up),
-            tint = LocalPlayerTint.current.copy(alpha = 0.5f),
+            tint = LocalPlayerTint.current.value.copy(alpha = 0.5f),
             modifier = Modifier.size(20.dp),
         )
     }
@@ -500,7 +530,7 @@ private fun OriginalPill(content: @Composable androidx.compose.foundation.layout
         modifier = Modifier
             .height(ORIGINAL_BOTTOM_ACTION_SIZE)
             .clip(CircleShape)
-            .background(LocalPlayerTint.current.copy(alpha = 0.12f))
+            .then(tintBackground(alpha = 0.12f))
             .animateContentSize(
                 animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.chromeSpring(),
             ),
@@ -515,7 +545,7 @@ private fun OriginalPillDivider() {
         Modifier
             .width(1.dp)
             .fillMaxHeight()
-            .background(LocalPlayerTint.current.copy(alpha = 0.20f)),
+            .background(LocalPlayerTint.current.value.copy(alpha = 0.20f)),
     )
 }
 
@@ -531,7 +561,7 @@ private fun OriginalPillSegment(
         modifier = Modifier
             .width(width)
             .height(ORIGINAL_BOTTOM_ACTION_SIZE)
-            .background(if (highlighted) LocalPlayerTint.current.copy(alpha = 0.14f) else Color.Transparent)
+            .background(if (highlighted) LocalPlayerTint.current.value.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -542,7 +572,7 @@ private fun OriginalPillSegment(
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        val tint = LocalPlayerTint.current.copy(alpha = if (highlighted) 1f else 0.75f)
+        val tint = LocalPlayerTint.current.value.copy(alpha = if (highlighted) 1f else 0.75f)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Crossfade(
                 targetState = icon,
@@ -567,7 +597,7 @@ private fun OriginalBottomGlyph(
         modifier = Modifier
             .size(ORIGINAL_BOTTOM_ACTION_SIZE)
             .clip(CircleShape)
-            .background(if (highlighted) LocalPlayerTint.current.copy(alpha = 0.20f) else Color.Transparent)
+            .background(if (highlighted) LocalPlayerTint.current.value.copy(alpha = 0.20f) else Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -581,7 +611,7 @@ private fun OriginalBottomGlyph(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = LocalPlayerTint.current.copy(alpha = if (highlighted) 1f else 0.75f),
+            tint = LocalPlayerTint.current.value.copy(alpha = if (highlighted) 1f else 0.75f),
             modifier = Modifier.size(26.dp),
         )
     }
