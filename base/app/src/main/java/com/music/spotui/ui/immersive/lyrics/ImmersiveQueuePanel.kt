@@ -447,7 +447,7 @@ private data class QRow(val key: String, val item: SongPlayer.QueueItem, val que
 
 private const val SLOW_REPORT_MS = 3_000L
 /** The carried row's veil: light, so it reads as lifted without a dark box over the cover's colours. */
-private val CARRIED_ROW = Color.White.copy(alpha = 0.14f)
+private val CARRIED_ROW: Color get() = Immersive.Text.copy(alpha = 0.14f)
 /** While a row is carried the others fade to this: what it passes over stays faint under it. */
 private const val DIMMED_ALPHA = 0.4f
 
@@ -635,7 +635,7 @@ private fun QueueHeading(
         Text(
             text = title,
             style = Immersive.BodyStrong,
-            color = Color.White.copy(alpha = 0.75f),
+            color = Immersive.Text.copy(alpha = 0.75f),
             modifier = Modifier.weight(1f),
         )
         trailing()
@@ -684,7 +684,7 @@ private fun QueueRow(
             modifier = Modifier
                 .size(48.dp)
                 .clip(Immersive.CoverSmall)
-                .background(Color.White.copy(alpha = 0.08f)),
+                .background(Immersive.Text.copy(alpha = 0.08f)),
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
