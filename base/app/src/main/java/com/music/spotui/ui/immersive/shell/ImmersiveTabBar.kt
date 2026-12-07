@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
+import app.myspoti.engine.R
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.look.ImmersiveSans
 import com.music.spotui.ui.look.rememberReduceMotion
@@ -200,7 +201,7 @@ internal fun TabBarContent(
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val reduceMotion = rememberReduceMotion()
     val pillTabs = remember { TabItems.filter { it != Routes.Search } }
-    val labels = pillTabs.map { tabLabel(it) }
+    val labels = pillTabs.map { barLabel(it) }
 
     // A factory, not a value: each of the surfaces gets its own glass modifier.
     val glassSurface: @Composable () -> Modifier = { Modifier.immersiveGlassSurface(pillShape) }
@@ -234,7 +235,7 @@ internal fun TabBarContent(
                     title = {
                         if (showLabels) {
                             Text(
-                                text = tabLabel(item),
+                                text = barLabel(item),
                                 style = TabLabel,
                                 color = tint,
                                 // One line, never shrunk: the pill's height follows the label at
@@ -290,6 +291,15 @@ private fun BoxWithConstraintsScope.rememberShowTabLabels(labels: List<String>):
 @Composable
 private fun tabLabel(item: Routes): String =
     if (item.labelRes != 0) stringResource(item.labelRes) else item.label
+
+/**
+ * The tab's label in the bar itself. Library says "Your Library" as a page title and in TalkBack,
+ * but the bar has three of them beside Search's circle: the short word is what Apple's bar says too,
+ * and it is what keeps the labels on a 320 dp phone.
+ */
+@Composable
+private fun barLabel(item: Routes): String =
+    if (item == Routes.Library) stringResource(R.string.aa_library) else tabLabel(item)
 
 @Composable
 private fun TabIcon(item: Routes, tint: Color, named: Boolean) {
