@@ -7,4 +7,8 @@
     <string name="loudness_level_loud">Loud</string>
     <string name="loudness_level_normal">Normal</string>
     <string name="loudness_level_quiet">Quiet</string>
+    <string name="crossfeed_title">Headphone crossfeed</string>
+    <string name="crossfeed_enable">Blend the channels</string>
+    <string name="crossfeed_detail">On headphones each ear hears one channel only, so music mastered for speakers sits inside the head. Crossfeed feeds a dulled, very slightly delayed part of each channel to the other ear, the way two speakers at either side would, to bring the image out to the ears. The blend is scaled so a centred voice keeps its level and nothing clips. Extension streams, downloads and phone files only: Spotify\'s own streams play in its page, whose sound the app never gets.</string>
+    <string name="crossfeed_strength">Strength</string>
 </resources>

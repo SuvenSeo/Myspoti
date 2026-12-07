@@ -44,6 +44,11 @@
     <string name="nerd_equalizer">Equalizer: %1$s</string>
     <string name="nerd_speed">Speed %1$s×</string>
     <string name="nerd_skip_silence">silences skipped</string>
+    <string name="nerd_crossfeed">Crossfeed %1$d %%</string>
+    <string name="nerd_loudness">Loudness</string>
+    <string name="nerd_loudness_value">%1$s LUFS · %2$s dB</string>
+    <string name="nerd_loudness_off">Measured %1$s LUFS · normalisation off</string>
+    <string name="nerd_loudness_none">Not measured yet</string>
     <string name="nerd_device">Device</string>
     <string name="nerd_device_this_phone">This phone</string>
     <string name="nerd_requested">Requested from the page</string>

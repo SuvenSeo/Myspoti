@@ -60,6 +60,39 @@ class AutoEqTest {
         assertEquals(-3.0f, points.first().second, 0.01f)
     }
 
+    @Test fun aTwoColumnCsvReadsAsACurve() {
+        val m = AutoEq.parse("frequency,gain\n31,3.0\n1000,6.0\n16000,-2.0")!!
+        near(3f, m.gains[0])
+        near(6f, m.gains[5])   // 1 kHz
+        near(-2f, m.gains[9])
+    }
+
+    @Test fun aThreeColumnCsvReadsAsPeakingFilters() {
+        // The plain "frequency, gain, Q" list: the Q makes it a bell, summed at the band centres.
+        val m = AutoEq.parse("100,0.0,1.0\n1000,6.0,1.41\n4000,0.0,1.0")!!
+        near(6f, m.gains[5])
+        assertTrue(m.gains[4] < m.gains[5] && m.gains[4] > 1f)
+    }
+
+    @Test fun autoEqsOwnCsvTakesItsSmoothedColumnAndNeverItsError() {
+        // frequency,raw,smoothed,error: the correction is "smoothed"; "error" is not a Q.
+        val text = "frequency,raw,smoothed,error\n500,0.0,0.0,0.0\n1000,5.0,-3.0,0.5\n2000,0.0,0.0,0.0"
+        val m = AutoEq.parse(text)!!
+        near(-3f, m.gains[5])
+        // A Q of 0.5, read by mistake, would have made a much wider bell.
+        near(0f, m.gains[3], 0.3f)
+    }
+
+    @Test fun aHeaderlessTwoColumnCsvReadsToo() {
+        val points = AutoEq.parseCsv("31,-2.0\n62,-1.0")
+        assertNotNull(points)
+        near(-2f, points!!.gains[0])
+    }
+
+    @Test fun aTableWithOneRowIsNoProfile() {
+        assertNull(AutoEq.parseCsv("frequency,gain\n1000,3.0"))
+    }
+
     // ── Mapping a parametric profile ──
 
     @Test fun aBandBoostLandsOnTheNearestBand() {

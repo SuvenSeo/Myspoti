@@ -25,13 +25,17 @@ import androidx.navigation.NavController
 import app.myspoti.engine.R
 import com.music.spotui.data.preferences.EqPreset
 import com.music.spotui.data.preferences.EqualizerPref
+import com.music.spotui.di.Crossfeed
 import com.music.spotui.di.EqBands
+import com.music.spotui.di.Loudness
 import com.music.spotui.di.Spatial
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.look.ThinSlider
+import com.music.spotui.ui.screens.crossfeedStep
 import com.music.spotui.ui.screens.dbText
 import com.music.spotui.ui.screens.eqBandLabel
 import com.music.spotui.ui.screens.eqPresetLabel
+import com.music.spotui.ui.screens.loudnessLevelLabel
 import com.music.spotui.ui.screens.speedText
 import com.music.spotui.ui.screens.widthStep
 import com.music.spotui.ui.screens.widthText
@@ -123,6 +127,41 @@ fun ImmersiveEqualizerScreen(navController: NavController) {
                     Spacer(Modifier.width(10.dp))
                     Text(widthText(pref.spatialWidth), style = Immersive.Caption, modifier = Modifier.width(56.dp), textAlign = TextAlign.End)
                 }
+            }
+        }
+        immersiveGroup("crossfeed", headerRes = R.string.crossfeed_title, footerRes = R.string.crossfeed_detail) {
+            row { ImmersiveSwitchRow(stringResource(R.string.crossfeed_enable), checked = pref.crossfeed, onChecked = { pref.setCrossfeed(ctx, it) }) }
+            row {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp)) {
+                    Text(stringResource(R.string.crossfeed_strength), style = Immersive.Body.copy(color = if (pref.crossfeed) Immersive.Text else Immersive.TextTertiary),
+                        modifier = Modifier.width(64.dp))
+                    val min = Crossfeed.MIN_STRENGTH
+                    val max = Crossfeed.MAX_STRENGTH
+                    ThinSlider(
+                        value = (pref.crossfeedStrength - min) / (max - min),
+                        onValueChange = { if (pref.crossfeed) pref.setCrossfeedStrength(ctx, crossfeedStep(min + it * (max - min)), save = false) },
+                        onValueChangeFinished = { pref.setCrossfeedStrength(ctx, pref.crossfeedStrength) },
+                        modifier = Modifier.weight(1f),
+                        activeColor = if (pref.crossfeed) Immersive.Accent else Immersive.TextTertiary,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(widthText(pref.crossfeedStrength), style = Immersive.Caption, modifier = Modifier.width(56.dp), textAlign = TextAlign.End)
+                }
+            }
+        }
+        immersiveGroup("loudness", headerRes = R.string.loudness_title, footerRes = R.string.loudness_detail) {
+            row { ImmersiveSwitchRow(stringResource(R.string.loudness_enable), checked = pref.loudness, onChecked = { pref.setLoudness(ctx, it) }) }
+            row {
+                Text(stringResource(R.string.loudness_level), style = Immersive.Body.copy(color = if (pref.loudness) Immersive.Text else Immersive.TextTertiary),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            }
+            row {
+                ImmersiveSegmentedControl(
+                    options = Loudness.Level.entries.map { stringResource(loudnessLevelLabel(it)) },
+                    selectedIndex = Loudness.Level.entries.indexOf(pref.loudnessLevel).coerceAtLeast(0),
+                    onSelect = { pref.setLoudnessLevel(ctx, Loudness.Level.entries[it]) },
+                    modifier = Modifier.padding(12.dp),
+                )
             }
         }
         immersiveGroup("speed", headerRes = R.string.equalizer_speed, footerRes = R.string.equalizer_speed_detail) {

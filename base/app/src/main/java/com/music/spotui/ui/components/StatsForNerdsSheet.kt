@@ -127,6 +127,13 @@ internal object NerdStats {
         row(R.string.nerd_file_size, download?.bytes?.takeIf { it > 0 }?.let { android.text.format.Formatter.formatShortFileSize(c, it) })
         row(R.string.nerd_buffer, LocalPlayer.bufferedAheadMs()?.let { c.getString(R.string.nerd_buffer_value, it / 1000.0) })
         row(R.string.nerd_state, LocalPlayer.playbackState())
+        // What the song measured and what loudness normalisation does with it (see LoudnessProcessor).
+        val lufs = LocalPlayer.currentLufs()
+        row(R.string.nerd_loudness, when {
+            lufs == null -> c.getString(R.string.nerd_loudness_none)
+            !com.music.spotui.data.preferences.EqualizerPref.loudness -> c.getString(R.string.nerd_loudness_off, dec(lufs))
+            else -> c.getString(R.string.nerd_loudness_value, dec(lufs), db(LocalPlayer.currentLoudnessGainDb()))
+        })
         rows += outputRows(c)
         // AutoMix: the mix ahead or playing, else why the next song will not be mixed. It replaces the crossfade.
         if (AutoMix.on) row(R.string.nerd_automix, autoMixState(c))
@@ -138,6 +145,7 @@ internal object NerdStats {
             },
             com.music.spotui.data.preferences.EqualizerPref.speed.takeIf { it != 1f }?.let { c.getString(R.string.nerd_speed, speedLabel(it.toDouble())) },
             if (com.music.spotui.data.preferences.EqualizerPref.skipSilence) c.getString(R.string.nerd_skip_silence) else null,
+            com.music.spotui.di.Crossfeed.current?.let { c.getString(R.string.nerd_crossfeed, Math.round(it * 100)) },
         ).joinToString(" · ").ifBlank { c.getString(R.string.nerd_processing_none) })
         return NerdSection(c.getString(R.string.nerd_section_exo), rows)
     }
@@ -158,6 +166,12 @@ internal object NerdStats {
         }
         return com.music.spotui.ui.components.autoMixReasonText(AutoMix.whyNot())?.let(c::getString) ?: c.getString(R.string.nerd_automix_waiting)
     }
+
+    /** "-13.8", "9.2" to one decimal, for a measured loudness in LUFS. */
+    private fun dec(v: Float): String = String.format(Locale.US, "%.1f", v)
+
+    /** "+2.3", "0.0", "-4.1": a gain in dB, its sign always shown. */
+    private fun db(v: Float): String = String.format(Locale.US, "%+.1f", v)
 
     /** The bit depth a PCM encoding says, or null (a compressed format, or none reported). */
     private fun bits(c: Context, encoding: Int): String? = when (encoding) {
