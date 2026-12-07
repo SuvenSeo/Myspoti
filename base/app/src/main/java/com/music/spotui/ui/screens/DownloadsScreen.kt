@@ -108,7 +108,9 @@ fun DownloadsScreen(navController: NavController) {
             }
         }
     }
-    val np by SongPlayer.nowPlaying
+    // Read in the one row that needs it (the song playing): a track change then redraws that row,
+    // not this screen and its whole list.
+    val np = SongPlayer.nowPlaying
     val playingHere = LocalPlayer.active.value && LocalPlayer.contextName == title
     // What the library may take (0: no limit), read with the row that sets it.
     val budgetMb = com.music.spotui.data.offline.OfflineAccounting.budgetMb(context)
@@ -342,7 +344,7 @@ fun DownloadsScreen(navController: NavController) {
             if (lists.isNotEmpty() && singles.isNotEmpty()) item(key = "singles_title") { SectionTitle(stringResource(R.string.downloads_singles)) }
             itemsIndexed(singles, key = { _, t -> t.trackId }) { _, t ->
                 val i = tracks.indexOf(t)
-                val current = LocalPlayer.active.value && np.uri == "spotify:track:${t.trackId}"
+                val current = LocalPlayer.active.value && np.value.uri == "spotify:track:${t.trackId}"
                 com.music.spotui.ui.components.SwipeToRemove(t.trackId, onRemove = {
                     val gone = com.music.spotui.data.offline.OfflineCollections.removeSong(t.trackId)
                     android.widget.Toast.makeText(context, if (gone) context.getString(R.string.toast_undownload) else com.music.spotui.data.offline.OfflineCollections.keptMessage(context, t.trackId), android.widget.Toast.LENGTH_SHORT).show()
