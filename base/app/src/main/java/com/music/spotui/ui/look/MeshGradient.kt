@@ -34,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -169,46 +171,53 @@ fun MeshGradientBackground(
                 scaleY = 1.3f
             }
             .background(baseColor)
-            .blur(blurRadius),
-    ) {
-        val anchors = listOf(
-            Offset(0.20f, 0.25f),
-            Offset(0.80f, 0.20f),
-            Offset(0.75f, 0.80f),
-            Offset(0.25f, 0.75f),
-        )
-        val speeds = listOf(1f, -0.7f, 0.85f, -1.15f)
-        val drift = phase.value
-
-        animatedColors.forEachIndexed { index, color ->
-            val anchor = anchors[index]
-            val center = Offset(
-                x = (anchor.x + 0.16f * cos(drift * speeds[index] + index * 1.7f)) * size.width,
-                y = (anchor.y + 0.16f * sin(drift * speeds[index] * 0.9f + index * 2.3f)) * size.height,
-            )
-            val radius = size.maxDimension * 0.62f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(color.copy(alpha = 0.85f), color.copy(alpha = 0f)),
-                    center = center,
-                    radius = radius,
-                ),
-                radius = radius,
-                center = center,
-            )
-        }
-
-        // Gentle scrim so white text stays legible over bright art.
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.Black.copy(alpha = 0.10f),
-                    Color.Black.copy(alpha = 0.38f),
-                ),
-            ),
-        )
-    }
+            .blur(blurRadius)
+            // The washes are built once per palette and size, not once per frame: this drifts for
+            // eight seconds after every song change, and each frame used to allocate four gradients,
+            // their colour lists and the scrim. The drift itself is read inside the draw block, so
+            // it invalidates the drawing and nothing else.
+            .drawWithCache {
+                val radius = size.maxDimension * 0.62f
+                val washes = animatedColors.map { color ->
+                    Brush.radialGradient(
+                        colors = listOf(color.copy(alpha = 0.85f), color.copy(alpha = 0f)),
+                        // Centred on the origin, and drawn at each anchor through a translate: a
+                        // brush whose centre is its circle's would have to be made anew every frame.
+                        center = Offset.Zero,
+                        radius = radius,
+                    )
+                }
+                // Gentle scrim so white text stays legible over bright art.
+                val scrim = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = 0.10f),
+                        Color.Black.copy(alpha = 0.38f),
+                    ),
+                )
+                onDrawBehind {
+                    val drift = phase.value
+                    washes.forEachIndexed { index, brush ->
+                        val anchor = MeshAnchors[index]
+                        val centerX = (anchor.x + 0.16f * cos(drift * MeshSpeeds[index] + index * 1.7f)) * size.width
+                        val centerY = (anchor.y + 0.16f * sin(drift * MeshSpeeds[index] * 0.9f + index * 2.3f)) * size.height
+                        translate(centerX, centerY) {
+                            drawCircle(brush = brush, radius = radius, center = Offset.Zero)
+                        }
+                    }
+                    drawRect(brush = scrim)
+                }
+            },
+    ) {}
 }
+
+/** Where the four washes sit, and how fast each of them turns against the others. */
+private val MeshAnchors = listOf(
+    Offset(0.20f, 0.25f),
+    Offset(0.80f, 0.20f),
+    Offset(0.75f, 0.80f),
+    Offset(0.25f, 0.75f),
+)
+private val MeshSpeeds = listOf(1f, -0.7f, 0.85f, -1.15f)
 
 /**
  * How long each palette in a [cyclingMeshPalette] is held, which is also how
