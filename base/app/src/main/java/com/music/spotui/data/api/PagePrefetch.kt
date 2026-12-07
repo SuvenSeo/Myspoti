@@ -52,6 +52,10 @@ object PagePrefetch {
         if (ids.isEmpty()) return
         scope.launch {
             delay(IDLE_MS)
+            // It runs behind the app, for the next time a playlist is opened: if the app is not on
+            // screen at that mark, it waits for when someone is looking, rather than fetching pages
+            // for a screen nobody sees.
+            androidx.compose.runtime.snapshotFlow { com.music.spotui.data.AppVisible.value }.first { it }
             for (id in ids) {
                 if (com.music.spotui.data.DataSaver.metered) return@launch
                 val saved = ScreenCache.pageSavedAt(id)

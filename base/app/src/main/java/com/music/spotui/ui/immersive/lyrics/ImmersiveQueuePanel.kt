@@ -15,9 +15,11 @@ package com.music.spotui.ui.immersive.lyrics
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import android.os.SystemClock
 import app.myspoti.host.android.Logbook
@@ -73,6 +76,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -95,7 +103,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.RepeatIcons
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.ui.screens.ExplicitBadge
+import com.music.spotui.ui.screens.nowPlayingSong
+import com.music.spotui.ui.viewmodel.PlayerViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 /**
  * How a queue row moves when the running order changes under it.
@@ -115,6 +127,33 @@ private fun LazyItemScope.queueMotion(): Modifier =
     Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = QUEUE_ROW_MOTION)
 
 /**
+ * The page of the list the queue is playing from — album, playlist, artist — as the app's own route
+ * helpers name it, or null when the queue does not know one (a radio, Liked Songs, a local queue).
+ */
+private fun contextRouteOf(contextUri: String, name: String): String? {
+    val parts = contextUri.split(":")
+    val id = parts.getOrNull(2).orEmpty()
+    return when {
+        // The older form of a playlist's uri: spotify:user:<name>:playlist:<id>.
+        parts.getOrNull(1) == "user" && parts.getOrNull(3) == "playlist" && parts.getOrNull(4).orEmpty().isNotBlank() ->
+            com.music.spotui.ui.navigation.playlistRoute(parts[4], name)
+        parts.getOrNull(1) == "playlist" && id.isNotBlank() -> com.music.spotui.ui.navigation.playlistRoute(id, name)
+        parts.getOrNull(1) == "album" && id.isNotBlank() -> com.music.spotui.ui.navigation.albumRoute(name, "", id)
+        parts.getOrNull(1) == "artist" && id.isNotBlank() -> com.music.spotui.ui.navigation.artistRoute(name, id)
+        else -> null
+    }
+}
+
+/**
+ * Opens [route] from inside the player, which is drawn over the pages and holds no NavController of
+ * its own: the app's route channel (the launcher shortcuts' [com.music.spotui.shortcuts.HomeShortcuts])
+ * hands it to App.kt, which closes the player and opens the page over everything else.
+ */
+private fun openRoute(route: String) {
+    com.music.spotui.shortcuts.HomeShortcuts.pending.value = route
+}
+
+/**
  * The queue of the player, inside the player: what is playing, then "Next in queue" and
  * "Next from <context>". Tap a row to play it, swipe it left to play it next or right to remove
  * it; shuffle and repeat are in the header.
@@ -127,6 +166,10 @@ private fun LazyItemScope.queueMotion(): Modifier =
 fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues()) {
     val queue by SongPlayer.engineQueue
     val song = Graph.currentSongState
+    val context = LocalContext.current
+    val playerViewModel: PlayerViewModel = viewModel()
+    // The song whose menu a long press opens; null while none is open.
+    var menuSong by remember { mutableStateOf<SongsModel?>(null) }
     val shuffle = song.shuffle.value
     val repeatMode = SongPlayer.repeatMode.value
     val contextName = SongPlayer.nowPlaying.value.contextName
@@ -252,125 +295,150 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
     }
 
     val startPad = Immersive.Gutter + contentPadding.calculateStartPadding(direction)
-    LazyColumn(
-        state = listState,
-        modifier = modifier
-            .onSizeChanged { gate.height = it.height.toFloat() }
-            .pointerInput(gate) {
-                // Where the finger is, seen before the rows take it (nothing is consumed).
-                awaitPointerEventScope {
-                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull()?.let { gate.y = it.position.y }
+    val contextRoute = contextRouteOf(SongPlayer.nowPlaying.value.contextUri, contextName)
+    Box(modifier) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { gate.height = it.height.toFloat() }
+                .pointerInput(gate) {
+                    // Where the finger is, seen before the rows take it (nothing is consumed).
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull()?.let { gate.y = it.position.y }
+                    }
                 }
-            }
-            .nestedScroll(keepScroll)
-            .fadingEdges(),
-        contentPadding = PaddingValues(
-            start = startPad,
-            top = topPad,
-            end = Immersive.Gutter + contentPadding.calculateEndPadding(direction),
-            bottom = bottomPad,
-        ),
-    ) {
-        item(key = "header") {
-            QueueHeader(
-                shuffle = shuffle,
-                repeatMode = repeatMode,
-                onShuffle = {
-                    SongPlayer.setShuffle(!shuffle)
-                    song.shuffle.value = !shuffle
-                },
-                onRepeat = { SongPlayer.cycleRepeat() },
-            )
-        }
-        if (hasCurrent) {
-            item(key = "heading-now") {
-                QueueHeading(
-                    title = stringResource(R.string.immersive_queue_now_playing),
-                    modifier = Modifier.padding(top = 12.dp, bottom = 6.dp).then(queueMotion()),
+                .nestedScroll(keepScroll)
+                .fadingEdges(),
+            contentPadding = PaddingValues(
+                start = startPad,
+                top = topPad,
+                end = Immersive.Gutter + contentPadding.calculateEndPadding(direction),
+                bottom = bottomPad,
+            ),
+        ) {
+            item(key = "header") {
+                QueueHeader(
+                    shuffle = shuffle,
+                    repeatMode = repeatMode,
+                    onShuffle = {
+                        SongPlayer.setShuffle(!shuffle)
+                        song.shuffle.value = !shuffle
+                    },
+                    onRepeat = { SongPlayer.cycleRepeat() },
                 )
             }
-            item(key = "now-playing") {
-                QueueRow(
-                    title = song.title.value.ifBlank { current?.title.orEmpty() },
-                    artist = song.singer.value.ifBlank { current?.singer.orEmpty() },
-                    cover = song.coverUri.value.ifBlank { current?.coverUri.orEmpty() },
-                    isCurrent = true,
-                    explicit = current?.explicit == true,
-                    onClick = {},
-                    modifier = queueMotion(),
-                )
-            }
-        }
-        // Not a place a row can go: the queued rows are under it.
-        if (queuedKeys.isNotEmpty()) {
-            item(key = "heading-queued", contentType = "queue:heading") {
-                QueueHeading(
-                    title = stringResource(R.string.next_in_queue),
-                    modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
-                ) {
-                    Text(
-                        text = stringResource(R.string.clear_queue),
-                        style = Immersive.Subhead,
-                        color = Immersive.TextSecondary,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { SongPlayer.clearQueue() }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-            }
-        }
-        // The queued rows, the context's heading and its rows: one list, so a row passing the
-        // heading only changes places with it (and so changes part). Autoplay's songs come under a
-        // heading of their own, a plain item: no Spotify song crosses it (QueueDragMath.swap).
-        val autoAt = autoplayStart(order, byKey)
-        val rowItem: @Composable LazyItemScope.(String) -> Unit = rowItem@{ k ->
-            if (k == HEADING_NEXT) {
-                // A place the dragged row swaps with (it then changes part), never dragged itself.
-                ReorderableItem(reorder, key = k, animateItemModifier = queueMotion()) {
+            if (hasCurrent) {
+                item(key = "heading-now") {
                     QueueHeading(
-                        title = if (contextName.isNotBlank()) stringResource(R.string.next_from, contextName) else stringResource(R.string.next_up),
-                        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
+                        title = stringResource(R.string.immersive_queue_now_playing),
+                        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp).then(queueMotion()),
                     )
                 }
-                return@rowItem
+                item(key = "now-playing") {
+                    QueueRow(
+                        title = song.title.value.ifBlank { current?.title.orEmpty() },
+                        artist = song.singer.value.ifBlank { current?.singer.orEmpty() },
+                        cover = song.coverUri.value.ifBlank { current?.coverUri.orEmpty() },
+                        isCurrent = true,
+                        explicit = current?.explicit == true,
+                        // The row is the queue's own entry for the song playing: a tap plays it again
+                        // from its start, as a tap on any other row plays that one from its start.
+                        onClick = {
+                            SongPlayer.seekTo(0)
+                            if (!song.playingState.value) SongPlayer.play()
+                        },
+                        onLongClick = { menuSong = nowPlayingSong(playerViewModel) },
+                        modifier = queueMotion(),
+                    )
+                }
             }
-            val row = byKey[k] ?: return@rowItem
-            ReorderableItem(reorder, key = k, animateItemModifier = queueMotion()) { dragging ->
-                QueueEntry(row, removed, next = k == nextKey, dragging, dimmed = reorder.isAnyItemDragging && !dragging,
-                    handle = Modifier.draggableHandle(onDragStarted = { onDragStarted(k) }, onDragStopped = { onDragStopped(k) }))
+            // Not a place a row can go: the queued rows are under it.
+            if (queuedKeys.isNotEmpty()) {
+                item(key = "heading-queued", contentType = "queue:heading") {
+                    QueueHeading(
+                        title = stringResource(R.string.next_in_queue),
+                        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.clear_queue),
+                            style = Immersive.Subhead,
+                            color = Immersive.TextSecondary,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { SongPlayer.clearQueue() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
             }
-        }
-        // A heading and a queue row are two different rows: their own content types keep the list
-        // from rebuilding the rows below a heading when the drag passes it.
-        items(
-            items = if (autoAt < 0) order else order.subList(0, autoAt),
-            key = { it },
-            contentType = { k -> if (k == HEADING_NEXT) "queue:heading" else "queue:row" },
-        ) { k -> rowItem(k) }
-        if (autoAt >= 0) {
-            item(key = "heading-autoplay", contentType = "queue:heading") {
-                QueueHeading(
-                    title = stringResource(R.string.queue_autoplay_heading),
-                    modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
-                )
+            // The queued rows, the context's heading and its rows: one list, so a row passing the
+            // heading only changes places with it (and so changes part). Autoplay's songs come under a
+            // heading of their own, a plain item: no Spotify song crosses it (QueueDragMath.swap).
+            val autoAt = autoplayStart(order, byKey)
+            val rowItem: @Composable LazyItemScope.(String) -> Unit = rowItem@{ k ->
+                if (k == HEADING_NEXT) {
+                    // A place the dragged row swaps with (it then changes part), never dragged itself.
+                    ReorderableItem(reorder, key = k, animateItemModifier = queueMotion()) {
+                        QueueHeading(
+                            title = if (contextName.isNotBlank()) stringResource(R.string.next_from, contextName) else stringResource(R.string.next_up),
+                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
+                            // The list the queue comes from, when the queue knows its page: its name
+                            // is the way into it.
+                            onClick = contextRoute?.let { { openRoute(it) } },
+                            linkLabel = contextName.takeIf { contextRoute != null }?.let { stringResource(R.string.immersive_queue_open_context, it) },
+                        )
+                    }
+                    return@rowItem
+                }
+                val row = byKey[k] ?: return@rowItem
+                ReorderableItem(reorder, key = k, animateItemModifier = queueMotion()) { dragging ->
+                    QueueEntry(row, removed, next = k == nextKey, dragging, dimmed = reorder.isAnyItemDragging && !dragging,
+                        handle = Modifier.draggableHandle(onDragStarted = { onDragStarted(k) }, onDragStopped = { onDragStopped(k) }))
+                }
             }
+            // A heading and a queue row are two different rows: their own content types keep the list
+            // from rebuilding the rows below a heading when the drag passes it.
             items(
-                items = order.subList(autoAt, order.size),
+                items = if (autoAt < 0) order else order.subList(0, autoAt),
                 key = { it },
                 contentType = { k -> if (k == HEADING_NEXT) "queue:heading" else "queue:row" },
             ) { k -> rowItem(k) }
-        }
-        if (!hasCurrent && order.isEmpty()) {
-            item(key = "empty", contentType = "queue:empty") {
-                Text(
-                    text = stringResource(R.string.immersive_queue_empty),
-                    style = Immersive.Body,
-                    color = Immersive.TextSecondary,
-                    modifier = Modifier.padding(top = 32.dp),
-                )
+            if (autoAt >= 0) {
+                item(key = "heading-autoplay", contentType = "queue:heading") {
+                    QueueHeading(
+                        title = stringResource(R.string.queue_autoplay_heading),
+                        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
+                    )
+                }
+                items(
+                    items = order.subList(autoAt, order.size),
+                    key = { it },
+                    contentType = { k -> if (k == HEADING_NEXT) "queue:heading" else "queue:row" },
+                ) { k -> rowItem(k) }
+            }
+            if (!hasCurrent && order.isEmpty()) {
+                item(key = "empty", contentType = "queue:empty") {
+                    Text(
+                        text = stringResource(R.string.immersive_queue_empty),
+                        style = Immersive.Body,
+                        color = Immersive.TextSecondary,
+                        modifier = Modifier.padding(top = 32.dp),
+                    )
+                }
             }
         }
+
+    // The menu a held row opens: the player's own song menu, over the queue.
+    menuSong?.let { held ->
+        com.music.spotui.ui.immersive.sheets.ImmersiveSongOptionsSheetCore(
+            song = held,
+            navigate = { route -> openRoute(route) },
+            context = context,
+            onDismiss = { menuSong = null },
+            nowPlaying = true,
+        )
+    }
     }
 }
 
@@ -555,13 +623,30 @@ private fun QueueToggle(icon: ImageVector, description: String, on: Boolean, onC
     }
 }
 
+/**
+ * A heading over a part of the queue. With [onClick] the whole line is a way into what it names
+ * (the queue's own list) and reads as the action [linkLabel] says it is.
+ */
 @Composable
 private fun QueueHeading(
     title: String,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    linkLabel: String? = null,
     trailing: @Composable () -> Unit = {},
 ) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick == null) Modifier
+                else Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+                    .semantics { if (linkLabel != null) contentDescription = linkLabel },
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             text = title,
             style = Immersive.BodyStrong,
@@ -572,7 +657,7 @@ private fun QueueHeading(
     }
 }
 
-@OptIn(ExperimentalGlideComposeApi::class)
+@OptIn(ExperimentalGlideComposeApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun QueueRow(
     title: String,
@@ -582,19 +667,29 @@ private fun QueueRow(
     explicit: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     handle: (@Composable () -> Unit)? = null,
 ) {
+    // What TalkBack says of the row that is playing, in place of the level meter's own name.
+    val nowPlaying = stringResource(R.string.immersive_queue_now_playing)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(Immersive.RowHeight)
             .clip(Immersive.CoverMedium)
-            .clickable(
+            .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                enabled = !isCurrent,
+                role = Role.Button,
                 onClick = onClick,
-            ),
+                onLongClick = onLongClick,
+            )
+            .semantics {
+                if (isCurrent) {
+                    selected = true
+                    stateDescription = nowPlaying
+                }
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlideImage(
@@ -631,9 +726,10 @@ private fun QueueRow(
         if (handle != null) handle()
         if (isCurrent) {
             Spacer(Modifier.width(10.dp))
+            // The row's own state says this to TalkBack (see above): the meter is drawn only.
             Icon(
                 Icons.Rounded.GraphicEq,
-                contentDescription = stringResource(R.string.immersive_queue_now_playing),
+                contentDescription = null,
                 tint = Immersive.Accent,
                 modifier = Modifier.size(20.dp),
             )

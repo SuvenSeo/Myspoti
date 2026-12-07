@@ -14,9 +14,22 @@
 package com.music.spotui.ui.immersive.player
 
 import com.music.spotui.ui.components.zoneOn
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.setProgress
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,11 +38,14 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
@@ -38,7 +54,6 @@ import androidx.core.graphics.ColorUtils
 import app.myspoti.engine.R
 import com.music.spotui.ui.components.NowPlayingActionRow
 import com.music.spotui.ui.components.NowPlayingVolume
-import com.music.spotui.ui.components.PlayerProgress
 import com.music.spotui.ui.components.playerClock
 import com.music.spotui.ui.components.rememberFrameClock
 import com.music.spotui.ui.look.MeshPalette
@@ -96,8 +111,26 @@ import kotlin.math.roundToInt
  * The colour every secondary line and glyph in the player is set in: the cover's own colour
  * lifted pale rather than a translucent white. White wherever nothing provides it. The title and
  * the controls stay white on purpose.
+ *
+ * A [State], not a colour: the players animate it (the cover's own tint comes in over
+ * [com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS]), and a colour here would
+ * recompose everything under the provider on every frame of that fade. Provided once, the
+ * provider never changes; only what reads [State.value] follows, and a [Modifier.drawBehind]
+ * reader follows without recomposing at all.
  */
-internal val LocalPlayerTint = compositionLocalOf { Color.White }
+internal val LocalPlayerTint = staticCompositionLocalOf<State<Color>> { NoTint }
+
+private val NoTint = mutableStateOf(Color.White)
+
+/**
+ * The player's tint as a fill, painted from [LocalPlayerTint] while drawing: a tint fade redraws
+ * the plate without recomposing the row of controls it lies under.
+ */
+@Composable
+internal fun tintBackground(alpha: Float): Modifier {
+    val tint = LocalPlayerTint.current
+    return Modifier.drawBehind { drawRect(tint.value.copy(alpha = alpha)) }
+}
 
 private const val PLAYER_TINT_LIGHTNESS = 0.88f
 private const val PLAYER_TINT_MAX_SATURATION = 0.40f
@@ -130,9 +163,9 @@ internal fun playerTintOf(palette: MeshPalette): Color {
 }
 
 /**
- * The seek bar, with elapsed and remaining either side of it. The playhead is read per tick, in
- * the bar's draw and in the two times, so a tick redraws the bar and recomposes only the times,
- * not the player the bar sits in.
+ * The seek bar and its two clocks: elapsed on the left, what is left on the right. The playhead is
+ * read per tick, in the bar's draw and in the two times, so a tick redraws the bar and recomposes
+ * only the times, not the player the bar sits in.
  */
 @Composable
 internal fun PlayerScrubber(
@@ -144,36 +177,152 @@ internal fun PlayerScrubber(
     val scrub = rememberPlayerScrub(state.title, state.positionMs, state.durationMs)
     // As many ticks as the bar has pixels to move, as the Classic player's: ~5 a second on a long song.
     val frame = rememberFrameClock(state.playing && !state.buffering, fps = 15)
-    PlayerProgress(
-        fraction = {
-            frame.value // redraw each frame
-            scrub.shown(state.positionMs(), state.durationMs)
-        },
-        // The drag's own value goes to the labels too: the clock follows the thumb, not the song.
-        positionMs = { (scrub.shown(state.positionMs(), state.durationMs) * state.durationMs).toLong() },
-        durationMs = state.durationMs,
-        playing = state.playing,
-        loading = state.buffering && !scrub.scrubbing,
-        onDrag = scrub::drag,
-        onRelease = { scrub.release { onSeek((it * (state.seekLengthMs?.invoke() ?: state.durationMs)).toLong()) } },
-        // A crossfade: the times go from the outgoing song to the new one half way, with the
-        // credits, dimmed through the switch rather than jumping at full strength.
-        modifier = Modifier
+    // A crossfade: the times go from the outgoing song to the new one half way, with the
+    // credits, dimmed through the switch rather than jumping at full strength.
+    Column(
+        Modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = state.blend?.let { 0.3f + 0.7f * it.wordsAlpha() } ?: 1f },
-        // AutoMix: the mix's stretch in the accent from the moment it is planned, beating while it plays.
-        mixZone = { state.mixCue?.zoneOn(state.durationMs, incomingShown = state.blend?.outgoingWords == false) },
-        mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
-        format = format,
+    ) {
+        PlayerSeekBar(
+            value = {
+                frame.value // redraw each frame
+                scrub.shown(state.positionMs(), state.durationMs)
+            },
+            onDrag = scrub::drag,
+            onRelease = { scrub.release { onSeek((it * (state.seekLengthMs?.invoke() ?: state.durationMs)).toLong()) } },
+            loading = state.buffering && !scrub.scrubbing,
+            // AutoMix: the mix's stretch in the accent from the moment it is planned, beating while it plays.
+            mixZone = { state.mixCue?.zoneOn(state.durationMs, incomingShown = state.blend?.outgoingWords == false) },
+            mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
+        )
         // The clocks at this player's own size (the look's caption), not a smaller one.
-        timeSize = 12.sp,
-        timeAlpha = 0.55f,
-    )
+        PlayerScrubTimes(scrub, state, frame, format, Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 13.sp), 0.55f)
+    }
     com.music.spotui.ui.components.PlaybackSpeedNote(
-        LocalPlayerTint.current.copy(alpha = 0.8f),
+        LocalPlayerTint.current.value.copy(alpha = 0.8f),
         com.music.spotui.ui.immersive.Immersive.Accent,
         Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally),
     )
+}
+
+/**
+ * The bar on its own, for the players that set their clocks themselves. [value] is read in the
+ * draw of the bar, as ThinSlider has it; the ends of the track are marked by a tick at either end.
+ */
+@Composable
+internal fun PlayerSeekBar(
+    value: () -> Float,
+    onDrag: (Float) -> Unit,
+    onRelease: () -> Unit,
+    loading: Boolean,
+    modifier: Modifier = Modifier,
+    mixZone: () -> ClosedFloatingPointRange<Float>? = { null },
+    mixColor: Color = Color.White,
+) {
+    val seekDescription = stringResource(R.string.playback_seek_description)
+    // TalkBack reads a rounded value, not the frame's: one update a percent, not sixty a second.
+    val readValue = remember(value) {
+        androidx.compose.runtime.derivedStateOf {
+            val f = value()
+            if (f.isFinite()) (f.coerceIn(0f, 1f) * 100f).roundToInt() / 100f else 0f
+        }
+    }
+    Box(modifier.fillMaxWidth()) {
+        ThinSlider(
+            value = value,
+            onValueChange = onDrag,
+            onValueChangeFinished = onRelease,
+            loading = loading,
+            idleHeight = 4.dp,
+            activeHeight = 7.dp,
+            mixZone = mixZone,
+            mixColor = mixColor,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    contentDescription = seekDescription
+                    progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(readValue.value, 0f..1f)
+                    setProgress { requested ->
+                        if (!requested.isFinite()) return@setProgress false
+                        onDrag(requested.coerceIn(0f, 1f))
+                        onRelease()
+                        true
+                    }
+                },
+        )
+        // The two ends of the track, as Apple Music marks them: a hairline sitting on the bar's own
+        // ends, thin enough that the capsule's shape is still the capsule's. Drawn over the bar, in
+        // the bar's own white: on the unfilled end it reads, under the fill it all but disappears.
+        val tint = LocalPlayerTint.current
+        Canvas(Modifier.fillMaxSize()) {
+            // Read at the draw: the tint's own fade redraws the ticks without recomposing the bar.
+            val tick = tint.value.copy(alpha = 0.55f)
+            val tickWidth = 2.dp.toPx()
+            val tickHeight = 3.dp.toPx()
+            val inset = 3.dp.toPx()
+            val middle = size.height / 2f
+            val corner = androidx.compose.ui.geometry.CornerRadius(tickHeight / 2f)
+            drawRoundRect(
+                color = tick,
+                topLeft = androidx.compose.ui.geometry.Offset(inset, middle - tickHeight / 2f),
+                size = androidx.compose.ui.geometry.Size(tickWidth, tickHeight),
+                cornerRadius = corner,
+            )
+            drawRoundRect(
+                color = tick,
+                topLeft = androidx.compose.ui.geometry.Offset(size.width - inset - tickWidth, middle - tickHeight / 2f),
+                size = androidx.compose.ui.geometry.Size(tickWidth, tickHeight),
+                cornerRadius = corner,
+            )
+        }
+    }
+}
+
+/**
+ * The elapsed and remaining times under the bar, read per tick of [frame]. While the bar is held
+ * they follow the thumb — the left one where it is, the right one what is left from there — and the
+ * song's own pair comes back when it is let go. Both are set in tabular figures: a proportional face
+ * makes each second a little wider or narrower than the last, and the line shivers at every tick.
+ */
+@Composable
+private fun PlayerScrubTimes(
+    scrub: PlayerScrub,
+    state: ImmersivePlayerState,
+    frame: State<Long>,
+    format: (Long) -> String,
+    style: androidx.compose.ui.text.TextStyle,
+    alpha: Float,
+    lift: Dp = 8.dp,
+) {
+    // The tick runs at the bar's rate (~15 a second); the two labels only change when a second
+    // turns over (or under a held thumb). Derived from the tick, they recompose only then.
+    val labels = remember(scrub, state, format) {
+        derivedStateOf {
+            frame.value
+            val duration = state.durationMs.coerceAtLeast(0L)
+            val elapsed = (scrub.shown(state.positionMs(), duration) * duration).toLong()
+            format(elapsed) to "-" + format((duration - elapsed).coerceAtLeast(0L))
+        }
+    }
+    val (elapsedText, remainingText) = labels.value
+    val color = LocalPlayerTint.current.value.copy(alpha = alpha)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            // The slider's touch band is taller than its bar: the clocks sit back up under it.
+            .offset(y = -lift),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        ClockText(elapsedText, style, color)
+        ClockText(remainingText, style, color)
+    }
+}
+
+/** One clock, in the tabular figures that keep it from shivering as the seconds change. */
+@Composable
+private fun ClockText(text: String, style: androidx.compose.ui.text.TextStyle, color: Color) {
+    Text(text = text, style = style.copy(fontFeatureSettings = "tnum"), color = color)
 }
 
 /**
@@ -204,6 +353,7 @@ internal fun PlayerControlsBlock(
                 onPrevious = actions.previous,
                 onPlayPause = actions.playPause,
                 onNext = actions.next,
+                hold = rememberPlayerHoldSeek(state, actions.seekTo),
             )
         }
         if (showVolume) {
@@ -259,46 +409,25 @@ internal fun OriginalScrubber(
     // A crossfade: the times go from the outgoing song to the new one half way, with the
     // credits, dimmed through the switch rather than jumping at full strength.
     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = state.blend?.let { 0.3f + 0.7f * it.wordsAlpha() } ?: 1f }) {
-        ThinSlider(
+        PlayerSeekBar(
             value = { frame.value; scrub.shown(state.positionMs(), state.durationMs) },
-            onValueChange = scrub::drag,
-            onValueChangeFinished = { scrub.release { onSeek((it * (state.seekLengthMs?.invoke() ?: state.durationMs)).toLong()) } },
+            onDrag = scrub::drag,
+            onRelease = { scrub.release { onSeek((it * (state.seekLengthMs?.invoke() ?: state.durationMs)).toLong()) } },
             loading = state.buffering && !scrub.scrubbing,
             // AutoMix: the mix's stretch in the accent from the moment it is planned, beating while it plays.
             mixZone = { state.mixCue?.zoneOn(state.durationMs, incomingShown = state.blend?.outgoingWords == false) },
             mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
         )
         OriginalScrubTimes(frame, scrub, state)
-        com.music.spotui.ui.components.PlaybackSpeedNote(LocalPlayerTint.current.copy(alpha = 0.8f), com.music.spotui.ui.immersive.Immersive.Accent,
+        com.music.spotui.ui.components.PlaybackSpeedNote(LocalPlayerTint.current.value.copy(alpha = 0.8f), com.music.spotui.ui.immersive.Immersive.Accent,
             Modifier.align(Alignment.CenterHorizontally).offset(y = (-4).dp))
     }
 }
 
-/** The elapsed and remaining times under the seek bar, read per tick of [frame]. */
+/** The elapsed and remaining times under the seek bar, in the tabular figures the look sets. */
 @Composable
 private fun OriginalScrubTimes(frame: State<Long>, scrub: PlayerScrub, state: ImmersivePlayerState) {
-    frame.value
-    val shown = scrub.shown(state.positionMs(), state.durationMs)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // The slider's touch target extends well past the drawn bar: pull the labels back up under it.
-            .offset(y = (-9).dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        val duration = state.durationMs.coerceAtLeast(0L)
-        val elapsed = (shown * duration).toLong()
-        Text(
-            text = originalFormatTime(elapsed),
-            style = Immersive.Caption,
-            color = LocalPlayerTint.current.copy(alpha = 0.55f),
-        )
-        Text(
-            text = "-" + originalFormatTime(duration - elapsed),
-            style = Immersive.Caption,
-            color = LocalPlayerTint.current.copy(alpha = 0.55f),
-        )
-    }
+    PlayerScrubTimes(scrub, state, frame, ::originalFormatTime, Immersive.Caption, 0.55f, lift = 9.dp)
 }
 
 /**
@@ -321,7 +450,7 @@ internal fun CircleGlyph(
         modifier = Modifier
             .size(34.dp)
             .clip(CircleShape)
-            .background(LocalPlayerTint.current.copy(alpha = discAlpha))
+            .background(LocalPlayerTint.current.value.copy(alpha = discAlpha))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -339,7 +468,7 @@ internal fun CircleGlyph(
             Icon(
                 imageVector = glyph,
                 contentDescription = contentDescription,
-                tint = LocalPlayerTint.current,
+                tint = LocalPlayerTint.current.value,
                 modifier = Modifier.size(19.dp),
             )
         }
@@ -364,6 +493,8 @@ internal fun OriginalTransportRow(
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
+    /** The press-and-hold on the skip glyphs: a tap still skips, a hold winds the song. */
+    hold: PlayerHoldSeek? = null,
 ) {
     val playSize = 88.dp
     val playTouch = 92.dp
@@ -380,6 +511,8 @@ internal fun OriginalTransportRow(
             touchSize = ORIGINAL_SKIP_TOUCH_SIZE,
             heightScale = ORIGINAL_SKIP_HEIGHT_SCALE,
             onClick = onPrevious,
+            hold = hold,
+            direction = -1,
         )
         // The spinner and the button hand over in a short fade, not in one frame.
         com.music.spotui.ui.components.LoadedFade(isLoading) { loading ->
@@ -405,6 +538,8 @@ internal fun OriginalTransportRow(
             touchSize = ORIGINAL_SKIP_TOUCH_SIZE,
             heightScale = ORIGINAL_SKIP_HEIGHT_SCALE,
             onClick = onNext,
+            hold = hold,
+            direction = 1,
         )
     }
 }
@@ -412,6 +547,10 @@ internal fun OriginalTransportRow(
 /**
  * Transport glyph. The circular clip belongs on the touch target, never on the [Icon]: clipping
  * the icon itself shaves the corners off wide glyphs.
+ *
+ * A skip glyph given a [hold] and a [direction] takes the press itself: released before
+ * [HOLD_SEEK_DELAY_MS] it is the tap it always was, held longer it winds the song that way and
+ * lands where the finger lifts, as Apple Music's does.
  */
 @Composable
 private fun OriginalTransportGlyph(
@@ -421,13 +560,15 @@ private fun OriginalTransportGlyph(
     touchSize: Dp = size,
     onClick: () -> Unit,
     heightScale: Float = 1f,
+    hold: PlayerHoldSeek? = null,
+    direction: Int = 0,
 ) {
     Box(
         modifier = Modifier
             .size(touchSize)
             // A transport button answers the finger: it shrinks under it and springs back, as every
             // other control of this look does. No ripple.
-            .immersiveClickable(pressedScale = 0.88f, onClick = {
+            .transportPress(hold = hold, direction = direction, label = contentDescription, onClick = {
                 Haptics.click()
                 onClick()
             }),
@@ -447,6 +588,158 @@ private fun OriginalTransportGlyph(
     }
 }
 
+/** How far a pressed glyph shrinks, as every press in this look does. */
+private const val TRANSPORT_PRESS_SCALE = 0.88f
+
+/**
+ * The press of a transport glyph: [immersiveClickable]'s snap shrink and spring back. With a
+ * [hold] the same press stretches — the glyph stays shrunk while the song winds, and letting go
+ * springs it back without the tap. Nothing is consumed until the hold is certain, so a tap, a
+ * scroll or a drag of the sheet keeps working.
+ */
+@Composable
+private fun Modifier.transportPress(
+    hold: PlayerHoldSeek?,
+    direction: Int,
+    label: String,
+    onClick: () -> Unit,
+): Modifier {
+    if (hold == null) return this.immersiveClickable(pressedScale = TRANSPORT_PRESS_SCALE, onClick = onClick)
+    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    return this
+        .graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+        }
+        .pointerInput(hold, direction) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                down.consume()
+                scope.launch { scale.snapTo(TRANSPORT_PRESS_SCALE) }
+                // Either the finger lifts inside the delay — a tap, which is the button's own — or it
+                // is still there and the hold is ours, or it slid: a drag of the sheet, not a press.
+                val pressed = withTimeoutOrNull(HOLD_SEEK_DELAY_MS) { awaitPressOrDrag(down.id, down.position) }
+                when (pressed) {
+                    true -> onClick()
+                    null -> {
+                        hold.start(direction)
+                        awaitHeldLift(down.id)
+                        hold.stop()
+                    }
+                    // Another gesture has the finger: the glyph springs back and does nothing.
+                    else -> Unit
+                }
+                scope.launch { scale.animateTo(1f, com.music.spotui.ui.immersive.motion.ImmersiveMotion.pressSpring()) }
+            }
+        }
+        .semantics {
+            role = Role.Button
+            onClick(label = label) {
+                onClick()
+                true
+            }
+        }
+}
+
+/**
+ * Waits for the finger under [id] to lift — true, a press — or to slide past the touch slop —
+ * false, a drag of the sheet or a swipe, which is no press at all.
+ */
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.awaitPressOrDrag(
+    id: androidx.compose.ui.input.pointer.PointerId,
+    from: androidx.compose.ui.geometry.Offset,
+): Boolean {
+    while (true) {
+        val event = awaitPointerEvent()
+        val change = event.changes.firstOrNull { it.id == id } ?: return true
+        if (!change.pressed) return true
+        if ((change.position - from).getDistance() > viewConfiguration.touchSlop) return false
+    }
+}
+
+/**
+ * Waits for the finger under [id] to lift once the hold has it, consuming its moves: the hold owns
+ * the gesture, so the sheet does not also start dragging and the glyph's own click does not fire.
+ */
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.awaitHeldLift(
+    id: androidx.compose.ui.input.pointer.PointerId,
+) {
+    while (true) {
+        val event = awaitPointerEvent()
+        val change = event.changes.firstOrNull { it.id == id } ?: return
+        change.consume()
+        if (!change.pressed) return
+    }
+}
+
+/** A skip glyph of the shared transport (34 dp in a 34 + 24 dp target). */
+private val SHARED_SKIP_SIZE = 34.dp
+
+/** The play target of the shared transport, bare (NowPlayingTransport's playFootprint). */
+private val SHARED_PLAY_TOUCH = 76.dp
+
+/** The gap NowPlayingTransport leaves either side of the play target. */
+private val SHARED_TRANSPORT_GAP = 28.dp
+
+/**
+ * The shared [com.music.spotui.ui.components.NowPlayingTransport] with Apple Music's hold. The row
+ * belongs to the components folder and its glyphs cannot take a gesture of their own, so the hold
+ * is read from the row's own geometry — the two skip targets sit a gap either side of the play
+ * target, all of it centred — and the skip that follows a release is dropped: the song already
+ * moved under the hold.
+ */
+@Composable
+internal fun ImmersiveTransportRow(
+    state: ImmersivePlayerState,
+    actions: ImmersivePlayerActions,
+    modifier: Modifier = Modifier,
+    skipSize: Dp = SHARED_SKIP_SIZE,
+    playSize: Dp = 40.dp,
+) {
+    val hold = rememberPlayerHoldSeek(state, actions.seekTo)
+    // A plain holder, not state: nothing here is composed from it.
+    val jumped = remember { booleanArrayOf(false) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val skipTouch = with(density) { (skipSize + 24.dp).toPx() }
+    val playTouch = with(density) { SHARED_PLAY_TOUCH.toPx() }
+    val gap = with(density) { SHARED_TRANSPORT_GAP.toPx() }
+    Box(
+        modifier.fillMaxWidth().pointerInput(hold) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                jumped[0] = false
+                val fromMiddle = down.position.x - size.width / 2f
+                val past = playTouch / 2f + 2f
+                val direction = when {
+                    fromMiddle < -past && fromMiddle > -past - gap - skipTouch -> -1
+                    fromMiddle > past && fromMiddle < past + gap + skipTouch -> 1
+                    else -> 0
+                }
+                if (direction == 0) return@awaitEachGesture
+                val pressed = withTimeoutOrNull(HOLD_SEEK_DELAY_MS) { awaitPressOrDrag(down.id, down.position) }
+                if (pressed == null) {
+                    jumped[0] = true
+                    hold.start(direction)
+                    awaitHeldLift(down.id)
+                    hold.stop()
+                }
+            }
+        },
+    ) {
+        com.music.spotui.ui.components.NowPlayingTransport(
+            isPlaying = state.playing,
+            isLoading = state.buffering,
+            onPrevious = { if (!jumped[0]) actions.previous() },
+            onPlayPause = actions.playPause,
+            onNext = { if (!jumped[0]) actions.next() },
+            modifier = Modifier.fillMaxWidth(),
+            skipSize = skipSize,
+            playSize = playSize,
+        )
+    }
+}
+
 /** The volume bar between its two speaker glyphs. */
 @Composable
 internal fun OriginalVolumeRow(volume: PlayerVolume) {
@@ -457,12 +750,13 @@ internal fun OriginalVolumeRow(volume: PlayerVolume) {
         Icon(
             Icons.AutoMirrored.Rounded.VolumeDown,
             contentDescription = stringResource(R.string.immersive_player_volume_down),
-            tint = LocalPlayerTint.current.copy(alpha = 0.5f),
+            tint = LocalPlayerTint.current.value.copy(alpha = 0.5f),
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(10.dp))
         ThinSlider(
-            value = volume.level.value,
+            // Read while drawing: the 220 ms glide to a hardware step redraws the bar, and only it.
+            value = { volume.level.value },
             onValueChange = volume::drag,
             onValueChangeFinished = volume::release,
             idleHeight = 6.dp,
@@ -473,7 +767,7 @@ internal fun OriginalVolumeRow(volume: PlayerVolume) {
         Icon(
             Icons.AutoMirrored.Rounded.VolumeUp,
             contentDescription = stringResource(R.string.immersive_player_volume_up),
-            tint = LocalPlayerTint.current.copy(alpha = 0.5f),
+            tint = LocalPlayerTint.current.value.copy(alpha = 0.5f),
             modifier = Modifier.size(20.dp),
         )
     }
@@ -500,7 +794,7 @@ private fun OriginalPill(content: @Composable androidx.compose.foundation.layout
         modifier = Modifier
             .height(ORIGINAL_BOTTOM_ACTION_SIZE)
             .clip(CircleShape)
-            .background(LocalPlayerTint.current.copy(alpha = 0.12f))
+            .then(tintBackground(alpha = 0.12f))
             .animateContentSize(
                 animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.chromeSpring(),
             ),
@@ -515,7 +809,7 @@ private fun OriginalPillDivider() {
         Modifier
             .width(1.dp)
             .fillMaxHeight()
-            .background(LocalPlayerTint.current.copy(alpha = 0.20f)),
+            .background(LocalPlayerTint.current.value.copy(alpha = 0.20f)),
     )
 }
 
@@ -531,7 +825,7 @@ private fun OriginalPillSegment(
         modifier = Modifier
             .width(width)
             .height(ORIGINAL_BOTTOM_ACTION_SIZE)
-            .background(if (highlighted) LocalPlayerTint.current.copy(alpha = 0.14f) else Color.Transparent)
+            .background(if (highlighted) LocalPlayerTint.current.value.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -542,7 +836,7 @@ private fun OriginalPillSegment(
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        val tint = LocalPlayerTint.current.copy(alpha = if (highlighted) 1f else 0.75f)
+        val tint = LocalPlayerTint.current.value.copy(alpha = if (highlighted) 1f else 0.75f)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Crossfade(
                 targetState = icon,
@@ -567,7 +861,7 @@ private fun OriginalBottomGlyph(
         modifier = Modifier
             .size(ORIGINAL_BOTTOM_ACTION_SIZE)
             .clip(CircleShape)
-            .background(if (highlighted) LocalPlayerTint.current.copy(alpha = 0.20f) else Color.Transparent)
+            .background(if (highlighted) LocalPlayerTint.current.value.copy(alpha = 0.20f) else Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -581,7 +875,7 @@ private fun OriginalBottomGlyph(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = LocalPlayerTint.current.copy(alpha = if (highlighted) 1f else 0.75f),
+            tint = LocalPlayerTint.current.value.copy(alpha = if (highlighted) 1f else 0.75f),
             modifier = Modifier.size(26.dp),
         )
     }
@@ -603,6 +897,8 @@ internal fun OriginalActionRow(
     smartEnabled: Boolean,
     repeatMode: Int,
     deviceActive: Boolean,
+    /** The output glyph for the devices segment: where the sound goes, or that it is muted. */
+    output: OutputGlyph? = null,
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
     onToggleShuffle: () -> Unit,
@@ -688,8 +984,8 @@ internal fun OriginalActionRow(
                         OriginalPillDivider()
                     }
                     OriginalPillSegment(
-                        icon = Icons.Rounded.Devices,
-                        contentDescription = stringResource(R.string.immersive_player_devices),
+                        icon = output?.icon ?: Icons.Rounded.Devices,
+                        contentDescription = output?.description ?: stringResource(R.string.immersive_player_devices),
                         onClick = onOpenDevices,
                         highlighted = deviceActive,
                         // Devices alone fills the width of two, as in 2.1.0.

@@ -31,28 +31,37 @@ object CreditsCache {
 
     private fun app() = Graph.app
 
-    /** What is kept for [trackId], or null (never read, or read in another language). */
-    fun peek(trackId: String): Credits? {
+    /**
+     * What is already in memory for [trackId], or null. Touches no storage, so a screen may ask it
+     * as it composes: what was kept on the phone is read by [load], off the calling thread.
+     */
+    fun peek(trackId: String): Credits? =
+        if (trackId.isBlank()) null else synchronized(memory) { memory[trackId] }
+
+    /** [peek], else what was kept for [trackId] (null when never read, or read in another language). */
+    private suspend fun kept(trackId: String): Credits? {
+        peek(trackId)?.let { return it }
         if (trackId.isBlank()) return null
-        memory[trackId]?.let { return it }
-        val p = prefs(app())
-        if (p.getString(LANGUAGE, null) != com.music.spotui.extensions.Extensions.language()) return null
-        val text = p.getString("t:$trackId", null) ?: return null
-        val decoded = runCatching { decode(text) }.getOrNull() ?: return null
-        memory[trackId] = decoded
+        val decoded = withContext(Dispatchers.IO) {
+            val p = prefs(app())
+            // The roles are localised: what was read in another language is not shown.
+            if (p.getString(LANGUAGE, null) != com.music.spotui.extensions.Extensions.language()) null
+            else p.getString("t:$trackId", null)?.let { runCatching { decode(it) }.getOrNull() }
+        } ?: return null
+        synchronized(memory) { memory[trackId] = decoded }
         return decoded
     }
 
     /** [fetch]'s answer kept for the next open; a cached one is not fetched again. */
     suspend fun load(trackId: String, fetch: suspend () -> Credits): Credits {
-        peek(trackId)?.let { return it }
+        kept(trackId)?.let { return it }
         val credits = fetch()
         if (trackId.isNotBlank() && credits.roles.isNotEmpty()) keep(trackId, credits)
         return credits
     }
 
     private suspend fun keep(trackId: String, credits: Credits) = withContext(Dispatchers.IO) {
-        memory[trackId] = credits
+        synchronized(memory) { memory[trackId] = credits }
         val p = prefs(app())
         val language = com.music.spotui.extensions.Extensions.language()
         val edit = p.edit()
@@ -70,7 +79,7 @@ object CreditsCache {
 
     /** Forgets everything (the language changed, or the server's roles no longer parse). */
     fun clear() {
-        memory.clear()
+        synchronized(memory) { memory.clear() }
         prefs(app()).edit().clear().apply()
     }
 

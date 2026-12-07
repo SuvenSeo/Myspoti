@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,7 +43,11 @@ import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.look.rememberReduceMotion
 
-/** The height of the page action buttons (Play / Shuffle), and what their skeleton reserves. */
+/**
+ * The least height of the page action buttons (Play / Shuffle), and what their skeleton reserves.
+ * A least, not a fixed height: at the phone's larger text sizes the label wraps and the button
+ * grows with it (Dynamic Type).
+ */
 val ImmersiveActionButtonHeight = 50.dp
 
 /**
@@ -68,10 +72,12 @@ fun ImmersiveButton(
     Row(
         modifier = modifier
             .immersiveClickable(onClick = onClick, enabled = enabled)
-            .height(ImmersiveActionButtonHeight)
+            // At the default text size the min height is what one line plus this padding wants
+            // (21 + 2 x 12 = 45 < 50), so the button is the 50 dp it was.
+            .heightIn(min = ImmersiveActionButtonHeight)
             .clip(shape)
             .background(fill)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -83,7 +89,8 @@ fun ImmersiveButton(
         Text(
             text = text,
             style = Immersive.BodyStrong.copy(color = content, fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
         )
     }
 }

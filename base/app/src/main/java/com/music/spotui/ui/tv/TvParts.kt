@@ -224,25 +224,31 @@ internal fun TvIconButton(icon: ImageVector, label: String, size: Dp = 48.dp, ti
 @Composable
 internal fun TvShelfSkeleton(rows: Int = 3) {
     val t = rememberInfiniteTransition(label = "sk")
-    val a by t.animateFloat(0.05f, 0.16f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "a")
-    val bar = Color.White.copy(alpha = a)
+    val a = t.animateFloat(0.05f, 0.16f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "a")
+    // The shimmer is read where each bar is drawn, not here: its pulse then repaints the bars
+    // instead of recomposing this whole shelf ten-odd times a second while the page loads.
+    val shimmer = remember(a) { { a.value } }
     Column(Modifier.fillMaxSize().padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-        SkeletonRow(bar, 200.dp, 5)
-        repeat(rows) { SkeletonRow(bar, 140.dp, 7) }
+        SkeletonRow(shimmer, 200.dp, 5)
+        repeat(rows) { SkeletonRow(shimmer, 140.dp, 7) }
     }
 }
 
 @Composable
-private fun SkeletonRow(bar: Color, cardSize: Dp, cards: Int) {
+private fun SkeletonRow(shimmer: () -> Float, cardSize: Dp, cards: Int) {
     Column {
-        Box(Modifier.padding(start = 48.dp, bottom = 14.dp).width(180.dp).height(18.dp).clip(RoundedCornerShape(5.dp)).background(bar))
+        Box(Modifier.padding(start = 48.dp, bottom = 14.dp).width(180.dp).height(18.dp).clip(RoundedCornerShape(5.dp)).shimmerBar(shimmer))
         Row(Modifier.padding(start = 48.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             repeat(cards) {
                 Column {
-                    Box(Modifier.size(cardSize).clip(RoundedCornerShape(12.dp)).background(bar))
-                    Box(Modifier.padding(top = 8.dp).width(cardSize * 0.7f).height(11.dp).clip(RoundedCornerShape(4.dp)).background(bar))
+                    Box(Modifier.size(cardSize).clip(RoundedCornerShape(12.dp)).shimmerBar(shimmer))
+                    Box(Modifier.padding(top = 8.dp).width(cardSize * 0.7f).height(11.dp).clip(RoundedCornerShape(4.dp)).shimmerBar(shimmer))
                 }
             }
         }
     }
 }
+
+/** White at the shimmer's alpha, drawn rather than baked into a colour (see [TvShelfSkeleton]). */
+private fun Modifier.shimmerBar(shimmer: () -> Float): Modifier =
+    drawBehind { drawRect(Color.White, alpha = shimmer()) }

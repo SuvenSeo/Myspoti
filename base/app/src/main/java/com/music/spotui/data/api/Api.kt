@@ -103,7 +103,7 @@ class Api constructor(
             libraryRoot = null; folders.clear(); newEpisodes = null
             facets.clear()
             LikedCache.tracks = null
-            ArtistCache.map.clear()
+            ArtistCache.clear()
             ScreenCache.clear()
         }
     }
@@ -673,7 +673,7 @@ class Api constructor(
         if (uri == null) { emit(Response.Error(context.getString(R.string.artist_not_found))); return@flow }
         // Shown again within a few minutes (back, the releases page, another tap): from memory,
         // without asking Spotify for the page and the whole discography once more.
-        ArtistCache.map[uri]?.let { (at, cached) ->
+        ArtistCache.get(uri)?.let { (at, cached) ->
             emit(Response.Success(cached))
             if (System.currentTimeMillis() - at < ArtistCache.FRESH_MS) return@flow
         }
@@ -687,7 +687,7 @@ class Api constructor(
             }
             page to releases
         } ?: run {
-            if (ArtistCache.map[uri] == null) emit(Response.Error(context.getString(R.string.page_load_failed)))
+            if (ArtistCache.get(uri) == null) emit(Response.Error(context.getString(R.string.page_load_failed)))
             return@flow
         }
         val page = firstReleases.first
@@ -709,7 +709,7 @@ class Api constructor(
             relatedArtists = page.related.map(::artistOf),
         )
         emit(Response.Success(model))
-        ArtistCache.map[uri] = System.currentTimeMillis() to model
+        ArtistCache.put(uri, System.currentTimeMillis(), model)
         // The overview carries only part of the discography: the whole list follows.
         // Every page of it (big artists have hundreds of singles), up to a sane cap.
         val all = runCatching {
@@ -728,7 +728,7 @@ class Api constructor(
         if (all.any { it.uri !in known }) {
             val merged = (page.popularReleases + all).distinctBy { it.uri }.sortedByDescending { it.releaseDate.orEmpty().take(10) }
             val full = model.copy(popularReleases = merged.map(::albumOf))
-            ArtistCache.map[uri] = System.currentTimeMillis() to full
+            ArtistCache.put(uri, System.currentTimeMillis(), full)
             emit(Response.Success(full))
         }
     }
@@ -758,7 +758,19 @@ class Api constructor(
     /** Artist pages shown lately, by artist uri, with when they were loaded. */
     private object ArtistCache {
         const val FRESH_MS = 5 * 60_000L
-        val map = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ArtistOverviewModel>>()
+        /**
+         * Pages kept. Each one holds a discography of up to [DISCOGRAPHY_MAX] releases, so browsing
+         * many artists would otherwise keep every page (and its whole discography) for the session.
+         */
+        private const val KEEP = 24
+        // Access-ordered: the page visited least recently goes first.
+        private val map = object : LinkedHashMap<String, Pair<Long, ArtistOverviewModel>>(8, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, ArtistOverviewModel>>) = size > KEEP
+        }
+
+        @Synchronized fun get(uri: String): Pair<Long, ArtistOverviewModel>? = map[uri]
+        @Synchronized fun put(uri: String, at: Long, page: ArtistOverviewModel) { map[uri] = at to page }
+        @Synchronized fun clear() { map.clear() }
     }
 
     // ── Albums and playlists ──
@@ -1119,19 +1131,25 @@ class Api constructor(
     /** The looping Canvas video for a track, cached per track (also when there is none). */
     suspend fun getCanvasUrl(trackId: String): String? {
         if (trackId.isBlank()) return null
-        CanvasCache.map[trackId]?.let { return it.value }
+        CanvasCache.get(trackId)?.let { return it.value }
         if (!ready()) return null
         val url = runCatching { api.extras.canvas("spotify:track:$trackId")?.videoUrl }.getOrNull()
-        CanvasCache.map[trackId] = CanvasCache.Entry(url)
+        CanvasCache.put(trackId, url)
         return url
     }
 
     /** The Canvas already looked up for [trackId]: null when never asked, else its url (or none). */
-    fun knownCanvas(trackId: String): Result<String?>? = CanvasCache.map[trackId]?.let { Result.success(it.value) }
+    fun knownCanvas(trackId: String): Result<String?>? = CanvasCache.get(trackId)?.let { Result.success(it.value) }
 
     private object CanvasCache {
         class Entry(val value: String?)
-        val map = java.util.concurrent.ConcurrentHashMap<String, Entry>()
+        /** Songs remembered: a long session of listening must not keep an entry for every one of them. */
+        private const val KEEP = 300
+        private val map = object : LinkedHashMap<String, Entry>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>) = size > KEEP
+        }
+        @Synchronized fun get(trackId: String): Entry? = map[trackId]
+        @Synchronized fun put(trackId: String, value: String?) { map[trackId] = Entry(value) }
     }
 
     /** The signed-in account (name, avatar, plan). Spotify does not give the e-mail to the Web Player. */

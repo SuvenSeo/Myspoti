@@ -6,4 +6,7 @@
     <string name="immersive_screens_account_page_detail">Plan, privacy and devices</string>
     <string name="immersive_screens_top_result">Top result</string>
     <string name="immersive_screens_reset_order">Back to the default order</string>
+    <string name="immersive_search_recent_searches">Recent searches</string>
+    <string name="immersive_search_recently_opened">Recently opened</string>
+    <string name="immersive_search_nothing_matched">Nothing matched “%1$s”. Check the spelling, or try an artist, song or album name.</string>
 </resources>

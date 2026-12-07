@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -61,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -275,8 +277,10 @@ private fun TvSeekBar(state: ImmersivePlayerState, actions: ImmersivePlayerActio
     var focused by remember { mutableStateOf(false) }
     // The cursor starts at the playhead each time the bar takes the focus.
     var scrubMs by remember(state.title) { mutableLongStateOf(positionMs) }
-    val progress = (positionMs.toFloat() / duration).coerceIn(0f, 1f)
     val scrub = (scrubMs.toFloat() / duration).coerceIn(0f, 1f)
+    // The clock changes once a second, the playhead every frame: the text is derived so a frame
+    // of it repaints the bar (below) and recomposes nothing.
+    val clock by remember { derivedStateOf { formatMs(if (focused) scrubMs else positionMs) } }
     val shadow = Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 8f)
     Column(modifier.fillMaxWidth()) {
         Box(
@@ -294,12 +298,17 @@ private fun TvSeekBar(state: ImmersivePlayerState, actions: ImmersivePlayerActio
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.seekTo(scrubMs); positionMs = scrubMs },
         ) {
             Box(Modifier.fillMaxWidth().height(if (focused) 8.dp else 4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x44FFFFFF))) {
-                Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(Color.White))
+                // The playhead is drawn from the tick itself: a frame of the bar repaints a width
+                // instead of recomposing and re-laying it out.
+                Box(Modifier.fillMaxWidth().fillMaxHeight().drawBehind {
+                    val f = (positionMs.toFloat() / duration).coerceIn(0f, 1f)
+                    drawRect(Color.White, size = androidx.compose.ui.geometry.Size(size.width * f, size.height))
+                })
                 if (focused) Box(Modifier.fillMaxWidth(scrub).fillMaxHeight().background(TvAccent.copy(alpha = 0.6f)))
             }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            Text(formatMs(if (focused) scrubMs else positionMs), style = TextStyle(fontSize = 13.sp, color = if (focused) Color.White else Color(0xFFAAAAAA), shadow = shadow))
+            Text(clock, style = TextStyle(fontSize = 13.sp, color = if (focused) Color.White else Color(0xFFAAAAAA), shadow = shadow))
             Text(formatMs(state.durationMs), style = TextStyle(fontSize = 13.sp, color = Color(0xFFAAAAAA), shadow = shadow))
         }
     }

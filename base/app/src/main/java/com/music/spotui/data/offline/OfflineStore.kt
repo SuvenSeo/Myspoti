@@ -213,6 +213,8 @@ object OfflineStore {
         // that is gone (a restore that brought the files back alone) lists nothing: the files are
         // kept aside rather than swept.
         val trusted = read != null && read.complete && read.file == indexFile && indexFile.isFile
+        // The index on storage is the one just read whole (or none is): what [writeIndex] may copy as a backup.
+        indexWhole = trusted
         val files = audioDir.listFiles()?.filter { it.isFile }?.associate { it.name to it.length() } ?: emptyMap()
         val result = OfflineRestore.reconcile(read?.tracks.orEmpty(), files)
         result.tracks.forEach { tracks[it.trackId] = it }
@@ -280,7 +282,31 @@ object OfflineStore {
         if (!loaded && mainThread != null && Thread.currentThread() !== mainThread) ensureLoaded()
     }
 
-    fun isDownloaded(trackId: String): Boolean = trackId.isNotBlank() && present(listOf(trackId)).isNotEmpty()
+    fun isDownloaded(trackId: String): Boolean {
+        if (trackId.isBlank()) return false
+        awaitIndexOffMain()
+        // One lookup, no list or set made for it: rows of a list ask this one by one.
+        if (loaded) return tracks.containsKey(trackId)
+        return presentIn(listOf(trackId), audioNames()).isNotEmpty()
+    }
+
+    /** How long the folder's listing stands, before the index has been read. */
+    private const val NAMES_TTL_MS = 1_000L
+    @Volatile private var namesAt = 0L
+    @Volatile private var names: Set<String> = emptySet()
+
+    /**
+     * The audio files in the downloads folder, read at most once a second: a screen asks for its
+     * rows one by one, and a folder listing each time would be a disk read per row.
+     */
+    private fun audioNames(): Set<String> {
+        val now = System.currentTimeMillis()
+        if (now - namesAt < NAMES_TTL_MS) return names
+        val fresh = audioDir.listFiles()?.mapTo(HashSet()) { it.name } ?: emptySet()
+        names = fresh
+        namesAt = now
+        return fresh
+    }
 
     /**
      * The ids of [ids] that are downloaded: what the index lists, and, before the index has been
@@ -290,12 +316,16 @@ object OfflineStore {
     fun present(ids: Collection<String>): Set<String> {
         awaitIndexOffMain()
         if (loaded) return ids.filterTo(HashSet()) { tracks.containsKey(it) }
-        return presentIn(ids, audioDir.listFiles()?.mapTo(HashSet()) { it.name } ?: emptySet())
+        return presentIn(ids, audioNames())
     }
 
     /** The ids among [ids] with a file of their own among the downloads' [names] (`<id>.<ext>`). */
-    internal fun presentIn(ids: Collection<String>, names: Set<String>): Set<String> =
-        ids.filterTo(HashSet()) { id -> names.any { it.startsWith("$id.") } }
+    internal fun presentIn(ids: Collection<String>, names: Set<String>): Set<String> {
+        if (names.isEmpty()) return emptySet()
+        val out = HashSet<String>(ids.size)
+        for (id in ids) if (names.any { it.startsWith("$id.") }) out += id
+        return out
+    }
 
     /** What the UI shows for a track: downloaded, in the queue, failed… or nothing. */
     fun statusOf(trackId: String): OfflineStatus? =
@@ -523,12 +553,23 @@ object OfflineStore {
         }.getOrNull()
     }
 
+    /**
+     * The copy of the index on storage is one this session wrote, or read whole: it is known
+     * complete, so [writeIndex] copies it to the backup instead of reading and parsing it again
+     * (that parse was a whole index read per downloaded song added or removed).
+     */
+    @Volatile private var indexWhole = false
+
     private fun writeIndex() {
         val a = JSONArray()
         tracks.values.forEach { a.put(it.toJson()) }
-        if (indexFile.exists() && readIndex(indexFile)?.complete == true) indexFile.copyTo(backupFile, overwrite = true)
+        // Only an index known whole is worth keeping as the backup: a damaged one must not replace it.
+        val whole = indexWhole || (indexFile.exists() && readIndex(indexFile)?.complete == true)
+        if (whole) indexFile.copyTo(backupFile, overwrite = true)
+        indexWhole = false
         // A failed write keeps the last good index (and its backup) rather than a half-moved one.
         runCatching { com.music.spotui.data.writeTextSafely(indexFile, a.toString()) }
+            .onSuccess { indexWhole = true }
             .onFailure { app.myspoti.host.android.Logbook.log("offline: index not saved: ${it.message}") }
     }
 }

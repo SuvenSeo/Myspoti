@@ -1,7 +1,6 @@
 package com.music.spotui.ui.immersive.player
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -45,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -102,6 +102,18 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 
+/** Hoisted: Glide's Compose image remembers its request builder by this function's
+ * identity, so a fresh lambda per composition re-ran the request on every recomposition. */
+private val SleeveRequest:
+    com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> =
+    { it.override(SLEEVE_DECODE_PX) }
+
+/** Hoisted: Glide's Compose image remembers its request builder by this function's
+ * identity, so a fresh lambda per composition re-ran the request on every recomposition. */
+private val OriginalCoverRequest:
+    com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> =
+    { it.override(ORIGINAL_COVER_DECODE_PX) }
+
 /** The height of the line holding the title, the show and the round glyphs. */
 private val TITLE_HEIGHT = 60.dp
 private val DISMISS_STRIP_HEIGHT = 32.dp
@@ -120,6 +132,21 @@ private const val SLEEVE_DECODE_PX = 2048
 
 /** A podcast skip, in milliseconds. */
 private const val SKIP_MS = 15_000L
+
+/**
+ * "Playing from", over the show, in the page's tint: its own scope, so a tint fade redraws the
+ * line and does not recompose the player around it.
+ */
+@Composable
+private fun PlayingFromCaption(tint: State<Color>) {
+    Text(
+        stringResource(R.string.podcast_playing_from),
+        style = Immersive.Caption,
+        color = tint.value.copy(alpha = 0.55f),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
 
 /**
  * The player of a podcast episode in the Immersive look, in the music player's frame: the
@@ -170,7 +197,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
     val scope = rememberCoroutineScope()
 
     val palette = rememberArtworkColors(state.coverUrl.takeIf { it.isNotBlank() })
-    val tint by animateColorAsState(playerTintOf(palette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "podcastTint")
+    val tint = animateColorAsState(playerTintOf(palette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "podcastTint")
     val reduce = rememberReduceMotion()
     val pauseScale = rememberPauseScale(state.playing)
 
@@ -201,16 +228,15 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                 loading = placeholder(R.drawable.placeholder),
                 failure = placeholder(R.drawable.placeholder),
                 modifier = Modifier.fillMaxSize(),
-                requestBuilderTransform = { it.override(SLEEVE_DECODE_PX) },
+                requestBuilderTransform = SleeveRequest,
             )
         }
     }
     // The episode and its show, the star of the saved episodes and the episode's menu.
     val credits: @Composable RowScope.() -> Unit = {
         // The source line's room is kept from the start (it is known a moment after the
-        // episode starts): it fades in below the title and the show instead of moving them.
+        // episode starts), so it is added below the title and the show instead of moving them.
         val sourceLabel = playingSourceLabel()
-        val sourceAlpha by animateFloatAsState(if (sourceLabel.isNotBlank()) 1f else 0f, tween(250), label = "sourceLine")
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -233,7 +259,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                     lineHeight = 22.sp,
                     fontWeight = FontWeight.W500,
                 ),
-                color = tint.copy(alpha = 0.72f),
+                color = tint.value.copy(alpha = 0.72f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -244,7 +270,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
             if (sourceLabel.isNotBlank()) Text(
                 text = sourceLabel,
                 style = Immersive.Caption.copy(lineHeight = 14.sp),
-                color = tint.copy(alpha = 0.45f),
+                color = tint.value.copy(alpha = 0.45f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showQuality = true },
@@ -304,7 +330,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
         Spacer(Modifier.height(18.dp))
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).dragToClose()) {
         // Wider than tall (a phone on its side, a tablet): the card beside the controls.
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
         PlayerBackdrop(palette, palette, blend = null, trackKey = state.coverUrl)
@@ -332,7 +358,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                                     .fillMaxWidth()
                                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { openShow() },
                             ) {
-                                Text(stringResource(R.string.podcast_playing_from), style = Immersive.Caption, color = tint.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                PlayingFromCaption(tint)
                                 Text(
                                     showName,
                                     style = Immersive.BodyStrong.copy(fontSize = 14.sp, lineHeight = 18.sp),
@@ -507,14 +533,14 @@ private fun SpeedChip(label: String, onClick: () -> Unit) {
         modifier = Modifier
             .height(BOTTOM_GLYPH_SIZE)
             .clip(CircleShape)
-            .background(LocalPlayerTint.current.copy(alpha = 0.12f))
+            .background(LocalPlayerTint.current.value.copy(alpha = 0.12f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 Haptics.click()
                 onClick()
             }
             .padding(horizontal = 16.dp),
     ) {
-        Text(label, style = Immersive.Subhead.copy(fontWeight = FontWeight.Bold), color = LocalPlayerTint.current, maxLines = 1)
+        Text(label, style = Immersive.Subhead.copy(fontWeight = FontWeight.Bold), color = LocalPlayerTint.current.value, maxLines = 1)
     }
 }
 
@@ -527,7 +553,7 @@ private fun BottomGlyph(icon: ImageVector, contentDescription: String, onClick: 
         modifier = Modifier
             .size(BOTTOM_GLYPH_SIZE)
             .clip(CircleShape)
-            .background(if (highlighted) LocalPlayerTint.current.copy(alpha = 0.20f) else Color.Transparent)
+            .background(if (highlighted) LocalPlayerTint.current.value.copy(alpha = 0.20f) else Color.Transparent)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 Haptics.click()
                 onClick()
@@ -538,7 +564,7 @@ private fun BottomGlyph(icon: ImageVector, contentDescription: String, onClick: 
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = LocalPlayerTint.current.copy(alpha = if (highlighted) 1f else 0.75f),
+            tint = LocalPlayerTint.current.value.copy(alpha = if (highlighted) 1f else 0.75f),
             modifier = Modifier.size(26.dp),
         )
     }
@@ -592,7 +618,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
     val scope = rememberCoroutineScope()
 
     val palette = rememberArtworkColors(state.coverUrl.takeIf { it.isNotBlank() })
-    val tint by animateColorAsState(playerTintOf(palette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "podcastTint")
+    val tint = animateColorAsState(playerTintOf(palette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "podcastTint")
     val reduce = rememberReduceMotion()
     val pauseScale = rememberPauseScale(state.playing)
 
@@ -625,16 +651,15 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                 loading = placeholder(R.drawable.placeholder),
                 failure = placeholder(R.drawable.placeholder),
                 modifier = Modifier.fillMaxSize(),
-                requestBuilderTransform = { it.override(ORIGINAL_COVER_DECODE_PX) },
+                requestBuilderTransform = OriginalCoverRequest,
             )
         }
     }
     // The episode and its show, the star of the saved episodes and the episode's menu.
     val credits: @Composable RowScope.() -> Unit = {
         // The source line's room is kept from the start (it is known a moment after the
-        // episode starts): it fades in below the title and the show instead of moving them.
+        // episode starts), so it is added below the title and the show instead of moving them.
         val sourceLabel = playingSourceLabel()
-        val sourceAlpha by animateFloatAsState(if (sourceLabel.isNotBlank()) 1f else 0f, tween(250), label = "sourceLine")
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -654,7 +679,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                     lineHeight = 22.sp,
                     fontWeight = FontWeight.W500,
                 ),
-                color = tint.copy(alpha = 0.55f),
+                color = tint.value.copy(alpha = 0.55f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -665,7 +690,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
             if (sourceLabel.isNotBlank()) Text(
                 text = sourceLabel,
                 style = Immersive.Caption.copy(lineHeight = 14.sp),
-                color = tint.copy(alpha = 0.45f),
+                color = tint.value.copy(alpha = 0.45f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showQuality = true },
@@ -724,7 +749,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
         Spacer(Modifier.height(18.dp))
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).dragToClose()) {
         // Wider than tall (a phone on its side, a tablet): the cover beside the controls.
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
         MeshGradientBackground(palette = palette, trackKey = state.coverUrl)
@@ -736,7 +761,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.close() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).background(tint.copy(alpha = 0.35f)))
+                    Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).then(tintBackground(0.35f)))
                 }
                 Row(
                     Modifier.weight(1f).fillMaxWidth().padding(start = PLAYER_GUTTER, end = PLAYER_GUTTER, bottom = 8.dp),
@@ -756,7 +781,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                                     .fillMaxWidth()
                                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { openShow() },
                             ) {
-                                Text(stringResource(R.string.podcast_playing_from), style = Immersive.Caption, color = tint.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                PlayingFromCaption(tint)
                                 Text(
                                     showName,
                                     style = Immersive.BodyStrong.copy(fontSize = 14.sp, lineHeight = 18.sp),
@@ -766,7 +791,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                                     modifier = Modifier.titleMarquee(),
                                 )
                             }
-                            Row(Modifier.fillMaxWidth().height(ORIGINAL_TITLE_HEIGHT), verticalAlignment = Alignment.CenterVertically) { credits() }
+                            Row(Modifier.fillMaxWidth().heightIn(min = ORIGINAL_TITLE_HEIGHT), verticalAlignment = Alignment.CenterVertically) { credits() }
                             Spacer(Modifier.height(8.dp))
                             controls()
                         }
@@ -779,7 +804,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.close() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).background(tint.copy(alpha = 0.35f)))
+                    Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).then(tintBackground(0.35f)))
                 }
 
                 // Where the episode plays from: a tap opens the show.
@@ -790,13 +815,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                         .padding(horizontal = PLAYER_GUTTER)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { openShow() },
                 ) {
-                    Text(
-                        stringResource(R.string.podcast_playing_from),
-                        style = Immersive.Caption,
-                        color = tint.copy(alpha = 0.55f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    PlayingFromCaption(tint)
                     Text(
                         showName,
                         style = Immersive.BodyStrong.copy(fontSize = 14.sp, lineHeight = 18.sp),
@@ -819,7 +838,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                         Spacer(Modifier.height(ORIGINAL_ART_TITLE_GAP))
                         // The episode and its show, the star of the saved episodes and the episode's menu.
                         Row(
-                            modifier = Modifier.width(contentWidth).height(ORIGINAL_TITLE_HEIGHT).dragToClose(),
+                            modifier = Modifier.width(contentWidth).heightIn(min = ORIGINAL_TITLE_HEIGHT).dragToClose(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             credits()
@@ -950,14 +969,14 @@ private fun OriginalSpeedChip(label: String, onClick: () -> Unit) {
         modifier = Modifier
             .height(ORIGINAL_BOTTOM_GLYPH_SIZE)
             .clip(CircleShape)
-            .background(LocalPlayerTint.current.copy(alpha = 0.12f))
+            .background(LocalPlayerTint.current.value.copy(alpha = 0.12f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 Haptics.click()
                 onClick()
             }
             .padding(horizontal = 16.dp),
     ) {
-        Text(label, style = Immersive.Subhead.copy(fontWeight = FontWeight.Bold), color = LocalPlayerTint.current, maxLines = 1)
+        Text(label, style = Immersive.Subhead.copy(fontWeight = FontWeight.Bold), color = LocalPlayerTint.current.value, maxLines = 1)
     }
 }
 
@@ -970,7 +989,7 @@ private fun OriginalBottomGlyph(icon: ImageVector, contentDescription: String, o
         modifier = Modifier
             .size(ORIGINAL_BOTTOM_GLYPH_SIZE)
             .clip(CircleShape)
-            .background(if (highlighted) LocalPlayerTint.current.copy(alpha = 0.20f) else Color.Transparent)
+            .background(if (highlighted) LocalPlayerTint.current.value.copy(alpha = 0.20f) else Color.Transparent)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 Haptics.click()
                 onClick()
@@ -981,7 +1000,7 @@ private fun OriginalBottomGlyph(icon: ImageVector, contentDescription: String, o
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = LocalPlayerTint.current.copy(alpha = if (highlighted) 1f else 0.75f),
+            tint = LocalPlayerTint.current.value.copy(alpha = if (highlighted) 1f else 0.75f),
             modifier = Modifier.size(26.dp),
         )
     }

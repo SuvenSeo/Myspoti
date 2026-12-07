@@ -37,6 +37,9 @@ object Graph {
         com.music.spotui.data.local.LocalPlaylists.init(application)
         com.music.spotui.data.local.LibraryOrder.init(application)
         runCatching { com.music.spotui.data.DataSaverGlide.install(application) }
+        // The sleeve cache (which recording was looked up, and what was found) read off the main
+        // thread: the first list mapped asks it per song.
+        com.music.spotui.data.art.Artwork.warm()
         com.music.spotui.data.offline.OfflineDownloader.resumePending()
         // Episodes have their own queue and their own file: resumed the same way.
         com.music.spotui.data.offline.PodcastDownloader.resumePending()

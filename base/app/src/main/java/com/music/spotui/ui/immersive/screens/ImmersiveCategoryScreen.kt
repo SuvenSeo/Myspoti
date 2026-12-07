@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,7 +80,11 @@ fun ImmersiveCategoryScreen(navController: NavController, genre: String, title: 
                             ImmersiveMessageState(stringResource(R.string.nothing_here))
                         }
                     } else {
-                        items(state.data) { entry ->
+                        itemsIndexed(
+                            state.data,
+                            key = { _, entry -> "category:" + entry.spotifyId.ifBlank { entry.name } },
+                            contentType = { _, _ -> "card" },
+                        ) { _, entry ->
                             CategoryCard(entry, navController)
                         }
                     }

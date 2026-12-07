@@ -25,3 +25,7 @@ tools/qa-results/
 
 # The competitor and feasibility audits this fork was planned from (kept on disk, not published).
 audit/
+
+# The release signing key, when present locally: never committed.
+base/keystore/
+keystore/

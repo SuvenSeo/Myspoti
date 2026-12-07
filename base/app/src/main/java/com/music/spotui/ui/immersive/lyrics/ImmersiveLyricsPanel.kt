@@ -141,6 +141,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import com.music.spotui.ui.immersive.components.ImmersiveButton
 import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.sheets.LyricsTranslateDisplay
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.components.shareLyricLines
 
@@ -523,6 +524,14 @@ private fun LyricsList(
     // are one gesture.
     val focusLine = if (leadLine >= 0) leadLine else activeRow
 
+    // Each sung line's place in the song, for TalkBack ("line 4 of 38"): breaks are not lines of
+    // it, so they are left out of both the count and the numbering.
+    val lineOrdinals = remember(rows) {
+        var n = 0
+        rows.map { row -> if (row.isGap) 0 else ++n }
+    }
+    val lineCount = remember(lineOrdinals) { lineOrdinals.maxOrNull() ?: 0 }
+
     val listState = rememberLazyListState()
     // LayoutInfo changes on every scroll frame. Observe only height here so the entire lyrics
     // list is not recomposed for every scrolling pixel.
@@ -642,6 +651,8 @@ private fun LyricsList(
                 translation = translations?.getOrNull(row.sourceIndex)?.trim()?.takeIf { it.isNotEmpty() && !it.equals(row.text.trim(), ignoreCase = true) },
                 romanizing = romanizing,
                 duet = duet,
+                lineNumber = lineOrdinals.getOrElse(index) { 0 },
+                lineCount = lineCount,
                 onNote = notes[index]?.let { n -> { noteOpen = n } },
                 // A line Genius explains opens its note; any other starts picking lines to share.
                 onHold = if (selecting) null else notes[index]?.let { n ->
@@ -694,6 +705,9 @@ private fun PanelRow(
     romanizing: Boolean,
     /** The song has two singers: see [endLane]. */
     duet: Boolean,
+    /** This line's place among the song's sung lines (1-based), and how many there are; 0 for a break. */
+    lineNumber: Int,
+    lineCount: Int,
     /** Opens the Genius note on this line; null when Genius has none. */
     onNote: (() -> Unit)?,
     onHold: (() -> Unit)?,
@@ -751,8 +765,18 @@ private fun PanelRow(
     } else {
         Immersive.Lyric.copy(fontSize = 26.sp, lineHeight = 33.sp)
     }
+    // "Hide the original line" (the translate sheet): with a translation under the line, it stands
+    // in the line's own place — same type, same light, same tap — rather than beneath it.
+    val hideSource = LyricsTranslateDisplay.hideOriginal && translation != null
+    val shownLine = if (hideSource) {
+        PanelLine(row.timeMs, translation.orEmpty(), false, 0L, SweptLine(row.timeMs, translation.orEmpty()), row.sourceIndex, voice = row.voice)
+    } else {
+        row
+    }
+    // What TalkBack says of this line: its words, and how far into the song they are.
+    val lineLabel = stringResource(R.string.immersive_lyrics_line_a11y, shownLine.text.trim(), lineNumber, lineCount)
     val lane = endLane(row, duet)
-    val lineStyle = remember(style, row.text, lane) { voiceStyle(style, row.text, lane) }
+    val lineStyle = remember(style, shownLine.text, lane) { voiceStyle(style, shownLine.text, lane) }
     // The stack sits fractionally back and the playing line comes forward to meet you. Rows
     // behind the one being scrolled to are the ones that fan out; the ones it is moving away
     // from arrive together.
@@ -841,23 +865,27 @@ private fun PanelRow(
             onClick = {
                 if (onPick != null) onPick()
                 else if (synced) {
-                    val room = with(density) { GLOW_ROOM.roundToPx() }
-                    val laid = measureNoteLine(noteMeasurer, row.text, lineStyle, pressWidth, room)
-                    onSeek(tapTime(row.swept, laid, pressAt - Offset(room.toFloat(), room.toFloat())))
+                    if (hideSource) onSeek(row.timeMs) else {
+                        val room = with(density) { GLOW_ROOM.roundToPx() }
+                        val laid = measureNoteLine(noteMeasurer, shownLine.text, lineStyle, pressWidth, room)
+                        onSeek(tapTime(shownLine.swept, laid, pressAt - Offset(room.toFloat(), room.toFloat())))
+                    }
                 }
             },
         )
+        // Read in place of the words: a line is a button with a name and a place, not a nameless one.
+        .semantics { contentDescription = lineLabel }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(shape) {
             NoteLayout(
-                text = row.text,
+                text = shownLine.text,
                 style = lineStyle,
                 measurer = noteMeasurer,
                 onNote = onNote,
             ) {
                 PanelVoice(
-                    row = row,
+                    row = shownLine,
                     clock = clock,
                     style = lineStyle,
                     isActive = isActive,
@@ -874,8 +902,8 @@ private fun PanelRow(
             // them: the backing vocals, then the romanization, then the translation. The romanization
             // in italics and the translation a little apart: one says how the line sounds, the other
             // what it means.
-            val romanized = row.romanization.takeIf { romanizing }
-            if (row.background != null) {
+            val romanized = row.romanization.takeIf { romanizing && !hideSource }
+            if (row.background != null && !hideSource) {
                 PanelBackground(
                     row = row, clock = clock, style = secondaryStyle(BACKGROUND_STYLE, lane),
                     isActive = isActive, sung = sung, synced = synced, lane = lane,
@@ -890,7 +918,7 @@ private fun PanelRow(
                     modifier = Modifier.fillMaxWidth().padding(start = GLOW_ROOM, end = GLOW_ROOM, bottom = if (translation != null) 10.dp else GLOW_ROOM),
                 )
             }
-            if (translation != null) {
+            if (translation != null && !hideSource) {
                 Text(
                     text = translation,
                     style = secondaryStyle(TRANSLATION_STYLE, lane),

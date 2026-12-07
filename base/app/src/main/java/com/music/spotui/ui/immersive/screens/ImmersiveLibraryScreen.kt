@@ -56,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -364,7 +365,9 @@ private fun libraryEntries(entries: Response<List<LibraryEntry>>): Pair<List<Lib
     val sort = LibraryOrder.sort
     val orderVersion = LibraryOrder.version
     val saved = remember(orderVersion) { LibraryOrder.custom(LibraryOrder.ROOT) }
-    val localLists = com.music.spotui.data.local.LocalPlaylists.list()
+    // The phone's own playlists, newest first, sorted when one is added or renamed rather than at
+    // each recomposition of the page.
+    val localLists by remember { derivedStateOf { com.music.spotui.data.local.LocalPlaylists.list() } }
     return remember(base, localName, downloadsName, localSubtitle, likedName, radioName, packageName, hasDownloads, radioOn, sort, saved, localLists) {
         val rootPinned = base.indexOfFirst { it.spotifyId == Api.HomeCache.LIKED_SONGS_ID } + 2 +
             (if (radioOn) 1 else 0) + (if (hasDownloads) 1 else 0)
@@ -593,7 +596,7 @@ internal fun LibraryList(
             if (entries.isEmpty() && artists.isEmpty() && !loadFailed && emptyText == null) {
                 item(key = "library:empty") { ImmersiveMessageState(stringResource(R.string.library_empty)) }
             }
-            itemsIndexed(rows, key = { _, e -> LibraryOrder.key(e) }) { index, entry ->
+            itemsIndexed(rows, key = { _, e -> LibraryOrder.key(e) }, contentType = { _, _ -> "entry" }) { index, entry ->
                 val key = LibraryOrder.key(entry)
                 val dragged = dragKey == key
                 val movable = reorderLevel != null && index >= pinned
@@ -642,7 +645,7 @@ internal fun LibraryList(
             // Artists followed on the account.
             if (artists.isNotEmpty()) {
                 item(key = "library:artists-header") { SectionHeader(stringResource(R.string.song_dna_search_chip_followed_artists)) }
-                itemsIndexed(artists, key = { _, a -> "artist:${a.id.ifBlank { a.name }}" }) { _, artist ->
+                itemsIndexed(artists, key = { _, a -> "artist:${a.id.ifBlank { a.name }}" }, contentType = { _, _ -> "artist" }) { _, artist ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -813,7 +816,7 @@ private fun LibraryGrid(
                 ImmersiveMessageState(stringResource(R.string.library_empty))
             }
         }
-        itemsIndexed(rows, key = { _, e -> LibraryOrder.key(e) }) { index, entry ->
+        itemsIndexed(rows, key = { _, e -> LibraryOrder.key(e) }, contentType = { _, _ -> "tile" }) { index, entry ->
             val key = LibraryOrder.key(entry)
             val dragged = dragKey == key
             val movable = reorderLevel != null && index >= pinned
@@ -875,7 +878,7 @@ private fun LibraryGrid(
             item(key = "library:artists-header", span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.immersiveBleed(Immersive.Gutter)) { SectionHeader(stringResource(R.string.song_dna_search_chip_followed_artists)) }
             }
-            itemsIndexed(artists, key = { _, a -> "artist:${a.id.ifBlank { a.name }}" }) { _, artist ->
+            itemsIndexed(artists, key = { _, a -> "artist:${a.id.ifBlank { a.name }}" }, contentType = { _, _ -> "artist" }) { _, artist ->
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.immersiveClickable(onClick = { navController.navigate(artistRoute(artist.name, artist.id)) }),

@@ -484,6 +484,14 @@ fun SettingsScreen(navController: NavController) {
                 checked = com.music.spotui.data.preferences.SolidNavBar.on,
                 onChecked = { com.music.spotui.data.preferences.SolidNavBar.set(ctx, it) },
             )
+            // The look's glass as the app's own opaque raised material (iOS's Reduce Transparency):
+            // applied live where the glass decides its path, in both looks.
+            OptionRow(
+                label = stringResource(R.string.settings_solid_surfaces_title),
+                detail = stringResource(R.string.settings_solid_surfaces_detail),
+                checked = com.music.spotui.data.preferences.SolidSurfacesPref.on,
+                onChecked = { com.music.spotui.data.preferences.SolidSurfacesPref.set(ctx, it) },
+            )
             OptionRow(
                 label = stringResource(R.string.settings_song_pip_title),
                 detail = stringResource(R.string.settings_song_pip_detail),

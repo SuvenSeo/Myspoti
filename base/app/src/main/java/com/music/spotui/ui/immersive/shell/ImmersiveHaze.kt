@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import com.music.spotui.data.preferences.GlassIntensityPref
+import com.music.spotui.data.preferences.SolidSurfacesPref
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
@@ -29,23 +30,15 @@ import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
 
 /**
- * The page that the frosted bars (tab bar, top bar) blur, provided once by the host:
- *
- * ```
- * val haze = rememberImmersiveHazeState()
- * CompositionLocalProvider(LocalImmersiveHaze provides haze) {
- *     Box {
- *         NavHost(Modifier.immersiveHazeSource()) { ... }   // what scrolls under the bars
- *         ImmersiveTabBar(nav, Modifier.align(Alignment.BottomCenter))
- *     }
- * }
- * ```
+ * The app's own page, provided once by the host while the Immersive look is on: the identity a
+ * surface is checked against to tell "the page behind me" from a Haze state of the caller's own.
+ * The page itself is recorded by [immersiveHazeSource] into [LocalImmersiveBackdrop] (or
+ * [LocalImmersiveFrostPage]), not into this state.
  *
  * Null (the default) means no page is being sampled: the bars then fall back to a plain
- * translucent fill, which is also what they show before the first frame is recorded.
+ * translucent fill.
  */
 val LocalImmersiveHaze = compositionLocalOf<HazeState?> { null }
 
@@ -65,19 +58,20 @@ fun rememberImmersiveHazeState(): HazeState = remember { HazeState() }
  * Marks this content as what the frosted bars blur. Put it on the NavHost (or the screen's
  * scrolling content), not on the bars themselves. No-op when no [LocalImmersiveHaze] is provided.
  *
- * While Liquid Glass is on ([LocalImmersiveBackdrop] provided) it also records the content for
- * the glass to refract, so a page that calls this gets both looks with nothing else to do. With
- * [LocalImmersiveFrostPage] provided it records the content there only: the frost reads that.
+ * It records the content once, into the one page recording the bars and the glass read
+ * ([LocalImmersiveBackdrop], or [LocalImmersiveFrostPage] while the frost is on). It no longer
+ * records a second copy for Haze: every surface that could sample one already samples the page
+ * recording through [immersiveFrost], so the Haze layer was a full extra pass over the whole page
+ * on every frame of every scroll that nothing read (see [hazeFrost], the only Haze reader, which
+ * only runs when no page recording exists at all).
  */
 @Composable
 fun Modifier.immersiveHazeSource(
-    state: HazeState? = LocalImmersiveHaze.current,
     backdrop: LayerBackdrop? = LocalImmersiveBackdrop.current,
     frost: LayerBackdrop? = LocalImmersiveFrostPage.current,
 ): Modifier {
-    if (backdrop == null && frost != null) return this.layerBackdrop(frost)
-    val hazed = if (state == null) this else this.hazeSource(state)
-    return if (backdrop == null) hazed else hazed.layerBackdrop(backdrop)
+    val page = backdrop ?: frost
+    return if (page == null) this else this.layerBackdrop(page)
 }
 
 /**
@@ -94,6 +88,7 @@ internal fun Modifier.immersiveFrost(
     tint: Color = Immersive.GlassFill.copy(alpha = 0.55f),
     blur: Float = 24f,
 ): Modifier {
+    if (SolidSurfacesPref.on) return this.immersiveSolidPlate(tint)
     val intensity = GlassIntensityPref.level
     val body = tint.copy(alpha = (tint.alpha * intensity.bodyScale).coerceIn(0f, 1f))
     val radius = blur * intensity.diffusionScale
@@ -141,6 +136,15 @@ internal fun Modifier.immersiveGlassSurface(
 ): Modifier {
     val page = LocalImmersiveBackdrop.current
     val press = rememberGlassPress(interactionSource)
+    // "Solid surfaces": no sample and no lens, the flat material opaque (see [immersiveFlatGlass]).
+    if (SolidSurfacesPref.on) {
+        val pressed = if (press == null) this else this.graphicsLayer {
+            val s = 1f - 0.04f * press()
+            scaleX = s
+            scaleY = s
+        }
+        return pressed.immersiveFlatGlass(shape, tint ?: GlassTint, solid = true)
+    }
     if (liquid && page != null && state != null && state === LocalImmersiveHaze.current) {
         // Not clipped here: the glass clips itself, and its shadow falls outside the shape.
         return this.immersiveLiquidGlass(shape, page, tint = tint ?: GlassTint, press = press)
@@ -173,22 +177,41 @@ private const val FLAT_PAGE_MIX = 0.35f
 private val FLAT_SHADOW = 18.dp
 
 /**
+ * The body under "Solid surfaces": the app's raised fill, the material's own tint laid over it at
+ * that tint's weight, and opaque whatever the tint was — the translucency is what the setting
+ * turns off. It is a known colour, so the text on it has a floor: white is about 15:1 and
+ * [Immersive.TextSecondary] about 7:1, both over the 4.5:1 body text needs. Opaque is the point;
+ * this is the contrast floor, not a look.
+ */
+private fun solidBody(tint: Color): Color =
+    lerp(Immersive.Raised, tint.copy(alpha = 1f), tint.alpha).copy(alpha = 1f)
+
+/** The body of a surface under "Solid surfaces"; the rim and shadow come from the caller, as for the frost. */
+internal fun Modifier.immersiveSolidPlate(tint: Color): Modifier = drawBehind {
+    drawRect(solidBody(tint))
+}
+
+/**
  * The material with nothing to sample (Android 10/11, and any glass the app cannot blur): the
  * body in the page's own colour at the weight this size takes, the specular rim and the soft
  * shadow the Liquid Glass casts. No CPU snapshot blur: a static capture of the page went stale
- * as it scrolled.
+ * as it scrolled. With [solid] ("Solid surfaces") the body is the raised material instead, opaque.
  */
 @Composable
-private fun Modifier.immersiveFlatGlass(shape: Shape, tint: Color): Modifier {
+private fun Modifier.immersiveFlatGlass(shape: Shape, tint: Color, solid: Boolean = false): Modifier {
     val body = GlassIntensityPref.level.bodyScale
     return this
         .shadow(FLAT_SHADOW, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
         .clip(shape)
         .drawBehind {
-            // The same weight the live glass gives this surface: the material's own tint follows
-            // its size, a clear one stays clear.
-            val alpha = glassBodyAlpha(size.minDimension / density, tint, adaptive = tint == GlassTint, body = body)
-            drawRect(lerp(tint, Immersive.Page, FLAT_PAGE_MIX).copy(alpha = alpha))
+            if (solid) {
+                drawRect(solidBody(tint))
+            } else {
+                // The same weight the live glass gives this surface: the material's own tint follows
+                // its size, a clear one stays clear.
+                val alpha = glassBodyAlpha(size.minDimension / density, tint, adaptive = tint == GlassTint, body = body)
+                drawRect(lerp(tint, Immersive.Page, FLAT_PAGE_MIX).copy(alpha = alpha))
+            }
         }
         .border(0.75.dp, FlatGlassRim, shape)
 }

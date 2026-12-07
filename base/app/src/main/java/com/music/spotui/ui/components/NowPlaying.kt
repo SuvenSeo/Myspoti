@@ -75,6 +75,12 @@ import com.music.spotui.ui.look.ThinSlider
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
+/** Hoisted: Glide's Compose image remembers its request builder by this function's
+ * identity, so a fresh lambda per composition re-ran the request on every recomposition. */
+private val FadeRequest:
+    com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> =
+    { it.override(FADE_DECODE_PX) }
+
 /*
  * The pieces both players draw: Classic (ui/screens) and Immersive (ui/immersive/player). One
  * composition between them — the sleeve as the page, its blur continuing under the words, the
@@ -112,7 +118,7 @@ fun ArtworkFade(coverUrl: String, modifier: Modifier = Modifier) {
                     transition = CrossFade,
                     loading = placeholder(R.drawable.placeholder),
                     failure = placeholder(R.drawable.placeholder),
-                    requestBuilderTransform = { it.override(FADE_DECODE_PX) },
+                    requestBuilderTransform = FadeRequest,
                     modifier = Modifier
                         .fillMaxSize()
                         // A little larger than the screen: the blur's own burnt edges stay outside it.

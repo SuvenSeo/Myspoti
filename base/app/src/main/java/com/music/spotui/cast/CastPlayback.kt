@@ -26,6 +26,11 @@ import java.util.concurrent.TimeUnit
  * All the protocol work runs on one thread ([worker]); the public calls come from the main thread.
  */
 object CastPlayback {
+    /** Between GET_STATUS asks of a device that plays (see [poll]). */
+    private const val POLL_SEC = 5L
+    /** Between GET_STATUS asks of a device that is paused: its position does not move. */
+    private const val PAUSED_POLL_SEC = 30L
+
     /** The device the songs go to (or being connected to); null while they play on the phone. */
     val device = mutableStateOf<CastDevice?>(null)
     /** Connecting to [device], the songs still on the phone. */
@@ -388,16 +393,20 @@ object CastPlayback {
     private fun schedulePoll(gen: Int) {
         if (polling == gen) return
         polling = gen
-        poll(gen)
+        poll(gen, POLL_SEC)
     }
 
-    private fun poll(gen: Int) {
+    private fun poll(gen: Int, afterSec: Long) {
         worker.schedule({
             if (gen != generation) return@schedule
+            val paused = playerState == "PAUSED"
             if (phase == Phase.READY && mediaSessionId >= 0 && playerState != "IDLE")
                 send(CastProtocol.NS_MEDIA, CastProtocol.type("GET_STATUS").put("mediaSessionId", mediaSessionId).put("requestId", ++requestId))
-            poll(gen)
-        }, 5, TimeUnit.SECONDS)
+            // Paused, nothing moves on the device (a song does not end, the position stays where
+            // someone else may seek it): a correction every half minute is enough where a playing
+            // one is asked every 5 s. Playing is unchanged.
+            poll(gen, if (paused) PAUSED_POLL_SEC else POLL_SEC)
+        }, afterSec, TimeUnit.SECONDS)
     }
 
     /** The connection dropped (Wi-Fi, device restart): connected again, at most 4 tries over about 15 s. */

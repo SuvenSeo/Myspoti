@@ -617,7 +617,10 @@ fun LyricsScreen(
                     targetState = l, animationSpec = tween(450), label = "lyricsSwap",
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 ) { l ->
-                val active by remember(l) { derivedStateOf { activeIndexFor(l, position()) } }
+                // Kept as a state of its own so each line can follow it without this list's
+                // item lambdas capturing the changing number (see the items below).
+                val activeNow = remember(l) { derivedStateOf { activeIndexFor(l, position()) } }
+                val active by activeNow
                 val notes = remember(l, meaning) { meaning?.let { m -> com.music.spotui.ui.components.notesByLine(m, l.lines.map { it.text }) }.orEmpty() }
                 val listState = rememberLazyListState()
                 val duet = l.hasDuet
@@ -650,9 +653,12 @@ fun LyricsScreen(
                             )
                         }
                         itemsIndexed(l.lines, key = { i, _ -> i }) { i, line ->
+                            // Followed for this line alone: a line turning current redraws it and
+                            // the one it left, not every line on screen.
+                            val lineNow by remember(activeNow, i) { derivedStateOf { lineState(l, i, activeNow.value) } }
                             LyricLineText(
                                 line = line,
-                                state = lineState(l, i, active),
+                                state = lineNow,
                                 palette = palette,
                                 fontSize = 24.sp,
                                 position = position,
@@ -946,7 +952,8 @@ fun InlineLyrics(
     val l = s.lyrics
     val palette = paletteFor(l, accentColor)
     val position = rememberPosition(com.music.spotui.di.Graph.currentSongState.playingState.value)
-    val active by remember(l) { derivedStateOf { activeIndexFor(l, position()) } }
+    val activeNow = remember(l) { derivedStateOf { activeIndexFor(l, position()) } }
+    val active by activeNow
     val listState = rememberLazyListState()
     LaunchedEffect(active, l) {
         if (l.synced && active >= 0) listState.animateScrollToItem((active - 1).coerceAtLeast(0))
@@ -984,9 +991,11 @@ fun InlineLyrics(
             modifier = Modifier.fillMaxWidth().height(CARD_LINES_HEIGHT),
         ) {
             itemsIndexed(l.lines, key = { i, _ -> i }) { i, line ->
+                // This line's own place in the song, read for this line alone (as on the full screen).
+                val lineNow by remember(activeNow, i) { derivedStateOf { lineState(l, i, activeNow.value) } }
                 LyricLineText(
                     line = line,
-                    state = lineState(l, i, active),
+                    state = lineNow,
                     palette = palette,
                     fontSize = 22.sp,
                     position = position,

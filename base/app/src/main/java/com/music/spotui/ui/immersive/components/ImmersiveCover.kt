@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -44,6 +45,15 @@ import com.bumptech.glide.integration.compose.GlideImage
 import com.music.spotui.ui.components.spotifyImageUrl
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.look.rememberReduceMotion
+
+/**
+ * Covers load at [com.bumptech.glide.Priority.LOW]: they are the bulk of every list, and a cover
+ * that is on screen is still less urgent than the player's artwork. Hoisted to one value because
+ * Glide's Compose image remembers its request builder by the transform's identity: a fresh lambda
+ * per composition built a new builder, and re-ran the request, on every recomposition of a row.
+ */
+private val CoverRequest: (com.bumptech.glide.RequestBuilder<android.graphics.drawable.Drawable>) -> com.bumptech.glide.RequestBuilder<android.graphics.drawable.Drawable> =
+    { it.priority(com.bumptech.glide.Priority.LOW) }
 
 /** The hairline every cover carries, so a cover with light edges does not dissolve into the page. */
 fun Modifier.immersiveThumbnailBorder(shape: Shape): Modifier =
@@ -85,7 +95,7 @@ fun ImmersiveCover(
                 // per resolving row means an animator per row across every fling. Rows are short-
                 // lived and their covers are cached, so the fade bought nothing but frame time.
                 modifier = Modifier.fillMaxSize(),
-                requestBuilderTransform = { it.priority(com.bumptech.glide.Priority.LOW) },
+                requestBuilderTransform = CoverRequest,
             )
         }
     }
@@ -148,6 +158,10 @@ fun ImmersivePlayingBars(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(24.dp)
+            // Its own layer: the dance repaints this 24 dp plate every frame, and without a layer
+            // of its own every frame of it also re-records the whole page the card sits in (the
+            // page recording the bars' glass samples), for as long as a song plays.
+            .graphicsLayer()
             .clip(RoundedCornerShape(6.dp))
             .background(Color.Black.copy(alpha = 0.52f)),
         contentAlignment = Alignment.Center,

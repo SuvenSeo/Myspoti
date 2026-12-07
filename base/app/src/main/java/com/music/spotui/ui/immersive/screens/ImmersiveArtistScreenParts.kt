@@ -69,6 +69,7 @@ import com.music.spotui.ui.immersive.components.ImmersivePlayingBars
 import com.music.spotui.ui.immersive.components.ImmersiveSongTitle
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.immersiveThumbnailBorder
+import com.music.spotui.ui.look.rememberArtworkColors
 import kotlin.math.roundToInt
 
 /** How far the artist photo is blurred over its foot, where it dissolves into the page. */
@@ -79,6 +80,21 @@ private val SoftFootMask = Brush.verticalGradient(
     0.35f to Color.Transparent,
     0.75f to Color.Black,
 )
+
+/**
+ * Where the photo gives itself up to the Apple page's wash: whole down to half its height, gone by
+ * its foot, so the picture loses its edge before it loses its colour.
+ */
+private val PhotoDissolve = Brush.verticalGradient(
+    0.55f to Color.Black,
+    1.00f to Color.Transparent,
+)
+
+/**
+ * How far the Apple page's wash runs on below the photo before the page takes over: under the name,
+ * the badge and the buttons, and gone before the first shelf.
+ */
+private val WashTail = 150.dp
 
 /**
  * Where the top of the artwork currently is.
@@ -100,6 +116,11 @@ internal fun LazyListState.headerTop(artHeightPx: Float): Float =
  * A blurred copy of the photo is faded in over the lower half, so the picture loses its detail
  * before it loses its colour — a merge rather than a fade to flat black. Drawn once: nothing
  * about it changes as the page moves, so it is rasterised on the first frame and composited after.
+ *
+ * With [washTint] (the Apple Music style pages) the photo dissolves into a wash of its own colours
+ * instead of into the page, the way an album page's sleeve does: the same [ApplePageWash] the
+ * album and playlist pages stand on, running behind the photo and on under the header, falling
+ * back to the page before the first shelf.
  */
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
@@ -108,70 +129,114 @@ internal fun ArtistBackdrop(
     artHeight: Dp,
     listState: LazyListState,
     modifier: Modifier = Modifier,
+    washTint: Color? = null,
 ) {
     val model = spotifyImageUrl(imageUrl)
     val artHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { artHeight.toPx() }
     val softenFoot = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val tail = if (washTint != null) WashTail else 0.dp
+    val palette = if (washTint != null) rememberArtworkColors(imageUrl?.takeIf { it.isNotBlank() }) else null
     Box(modifier.clipToBounds()) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(artHeight)
+                .height(artHeight + tail)
                 .offset { IntOffset(0, listState.headerTop(artHeightPx).roundToInt()) },
         ) {
-            // No photo of its own (a page still loading, an artist without one): the accent fills
-            // the bleed, so the top of the page is never a plain strip with the art missing.
-            Box(
-                Modifier.matchParentSize().background(
-                    Brush.verticalGradient(listOf(lerp(Immersive.Accent, Color.Black, 0.35f), Immersive.Raised, Immersive.Page)),
-                ),
-            )
-            if (model != null) {
-                GlideImage(
-                    model = model,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    transition = CrossFade,
-                    modifier = Modifier.matchParentSize(),
-                )
-                if (softenFoot) {
-                    GlideImage(
-                        model = model,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            // Offscreen so the mask cuts the blurred result rather than each draw beneath it.
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(SoftFootMask, blendMode = BlendMode.DstIn)
-                            }
-                            // Rectangle keeps the edges clamped to the picture's own colour
-                            // rather than fading to transparent at the foot.
-                            .blur(SoftFootBlur, BlurredEdgeTreatment.Rectangle),
-                    )
-                }
-            }
-            // Ends on the page colour at full strength, so there is no edge left where the artwork
-            // stops. Eased rather than run straight: a gradient that changes slope at a stop shows
-            // a line at that stop, however close the colours either side of it are. The darkening
-            // at the top keeps the bar's controls legible over a bright photo.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
+            if (washTint != null && palette != null) {
+                ApplePageWash(palette, trackKey = imageUrl, tint = washTint, modifier = Modifier.matchParentSize())
+                // Held at full strength where the photo meets it, then given up to the page over the
+                // tail: the rows below the header stand on the page, not on a colour with no
+                // artwork above them.
+                Box(
+                    Modifier.matchParentSize().background(
                         Brush.verticalGradient(
-                            0.00f to Color.Black.copy(alpha = 0.35f),
-                            0.22f to Color.Transparent,
-                            0.45f to Color.Transparent,
-                            0.65f to Immersive.Page.copy(alpha = 0.30f),
-                            0.82f to Immersive.Page.copy(alpha = 0.72f),
-                            0.94f to Immersive.Page.copy(alpha = 0.95f),
-                            1.00f to Immersive.Page,
+                            0f to Color.Transparent,
+                            artHeight / (artHeight + tail) to Color.Transparent,
+                            1f to Immersive.Page,
                         ),
                     ),
-            )
+                )
+            }
+            Box(Modifier.fillMaxWidth().height(artHeight)) {
+                // No photo of its own (a page still loading, an artist without one): the accent fills
+                // the bleed, so the top of the page is never a plain strip with the art missing. On
+                // the Apple page the wash is that ground already.
+                if (washTint == null) Box(
+                    Modifier.matchParentSize().background(
+                        Brush.verticalGradient(listOf(lerp(Immersive.Accent, Color.Black, 0.35f), Immersive.Raised, Immersive.Page)),
+                    ),
+                )
+                if (model != null) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            // Offscreen so the dissolve cuts the photo and its blurred foot together,
+                            // rather than each against the wash beneath.
+                            .then(
+                                if (washTint != null) Modifier
+                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                    .drawWithContent {
+                                        drawContent()
+                                        drawRect(PhotoDissolve, blendMode = BlendMode.DstIn)
+                                    }
+                                else Modifier,
+                            ),
+                    ) {
+                        GlideImage(
+                            model = model,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            transition = CrossFade,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        if (softenFoot) {
+                            GlideImage(
+                                model = model,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    // Offscreen so the mask cuts the blurred result rather than each draw beneath it.
+                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                    .drawWithContent {
+                                        drawContent()
+                                        drawRect(SoftFootMask, blendMode = BlendMode.DstIn)
+                                    }
+                                    // Rectangle keeps the edges clamped to the picture's own colour
+                                    // rather than fading to transparent at the foot.
+                                    .blur(SoftFootBlur, BlurredEdgeTreatment.Rectangle),
+                            )
+                        }
+                    }
+                }
+                // Ends on the page colour at full strength, so there is no edge left where the artwork
+                // stops. Eased rather than run straight: a gradient that changes slope at a stop shows
+                // a line at that stop, however close the colours either side of it are. The darkening
+                // at the top keeps the bar's controls legible over a bright photo.
+                //
+                // On the Apple page only that top darkening is wanted: the foot is given to the wash
+                // by the dissolve above, and a scrim to the page would put the page's black back on
+                // top of it.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(
+                            if (washTint != null) Brush.verticalGradient(
+                                0.00f to Color.Black.copy(alpha = 0.35f),
+                                0.30f to Color.Transparent,
+                            ) else Brush.verticalGradient(
+                                0.00f to Color.Black.copy(alpha = 0.35f),
+                                0.22f to Color.Transparent,
+                                0.45f to Color.Transparent,
+                                0.65f to Immersive.Page.copy(alpha = 0.30f),
+                                0.82f to Immersive.Page.copy(alpha = 0.72f),
+                                0.94f to Immersive.Page.copy(alpha = 0.95f),
+                                1.00f to Immersive.Page,
+                            ),
+                        ),
+                )
+            }
         }
     }
 }

@@ -5,6 +5,8 @@
 package com.music.spotui.ui.immersive.screens
 
 import android.annotation.SuppressLint
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +64,9 @@ import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.AlbumsModel
 import com.music.spotui.data.entity.ArtistOverviewModel
 import com.music.spotui.data.entity.SongsModel
+import com.music.spotui.data.preferences.ApplePagesPref
 import com.music.spotui.di.Graph
+import com.music.spotui.di.Palette
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.ClearSystemBars
 import com.music.spotui.ui.immersive.Immersive
@@ -77,6 +81,7 @@ import com.music.spotui.ui.immersive.shell.ImmersiveBarAction
 import com.music.spotui.ui.immersive.shell.ImmersiveTopBar
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import com.music.spotui.ui.immersive.shell.immersiveChromeScroll
+import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.immersive.shell.immersiveTopBarHeight
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.navigation.albumRoute
@@ -265,12 +270,20 @@ private fun ArtistOverviewContent(
             else displayName.isNotBlank() && s.singer.split(", ").any { it.equals(displayName, ignoreCase = true) }
         }
     }
-    val np by SongPlayer.nowPlaying
-    val isThisArtist = np.contextUri == "spotify:artist:${overview.id}"
-    val playingNow = artistViewModel.currentSongPlayingState.value
-    val currentSongId = artistViewModel.currentSongId.value
+    // The player's state is read where it is drawn (the actions row and the top songs), so a track
+    // change or a pause redraws those items and not the page and its three shelf partitions.
     val isFollowing = SongPlayer.library["spotify:artist:${overview.id}"] ?: following
     val listState = rememberLazyListState()
+    // Discography: albums, then singles and EPs; a release with no kind goes under "Popular releases".
+    // Split once per page load, not at every recomposition of the list.
+    val (albums, singles, untyped) = remember(overview.popularReleases) {
+        val releases = overview.popularReleases
+        Triple(
+            releases.filter { it.type.lowercase() == "album" || it.type.lowercase() == "compilation" },
+            releases.filter { it.type.lowercase() == "single" || it.type.lowercase() == "ep" },
+            releases.filter { it.type.lowercase() !in setOf("album", "compilation", "single", "ep") },
+        )
+    }
 
     fun playTrackAt(index: Int) {
         if (index !in tracks.indices) return
@@ -285,14 +298,25 @@ private fun ArtistOverviewContent(
     // its layout, so a two-line name times the moment instead of a guessed header height.
     val titleTop = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
 
+    val artistImage = overview.headerImage.ifBlank { overview.avatarImage }
+    val apple = ApplePagesPref.on
+    // The Apple page's wash comes from the photo, so its ground is the photo's second colour: the
+    // same extraction an album page tints its wash with, cached for the page to open in colour.
+    var tintTarget by remember(artistImage) { mutableStateOf(Palette.cachedSecond(artistImage) ?: Color(0xFF3A3A3A)) }
+    LaunchedEffect(artistImage) {
+        if (artistImage.isNotBlank()) Palette().extractSecondColorFromCoverUrl(context, artistImage) { tintTarget = it }
+    }
+    val washTint by animateColorAsState(tintTarget, tween(ImmersiveMotion.TINT_MS), label = "artist wash tint")
+
     Box(Modifier.fillMaxSize()) {
         // The photo is drawn behind the list rather than in it, so both agree on its height
         // (artHeight) without being able to ask each other.
         ArtistBackdrop(
-            imageUrl = overview.headerImage.ifBlank { overview.avatarImage },
+            imageUrl = artistImage,
             artHeight = artHeight,
             listState = listState,
             modifier = Modifier.matchParentSize(),
+            washTint = washTint.takeIf { apple },
         )
         LazyColumn(
             state = listState,
@@ -324,6 +348,10 @@ private fun ArtistOverviewContent(
 
             // Shuffle, Play, Follow: a large Play flanked by two smaller circles.
             item(key = "actions") {
+                // The player, read in the item that shows it: a track change or a pause redraws
+                // this row alone.
+                val isThisArtist = SongPlayer.nowPlaying.value.contextUri == "spotify:artist:${overview.id}"
+                val playingNow = artistViewModel.currentSongPlayingState.value
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter + 8.dp).padding(top = 14.dp, bottom = 22.dp),
                     horizontalArrangement = Arrangement.spacedBy(ActionGap, Alignment.CenterHorizontally),
@@ -390,16 +418,19 @@ private fun ArtistOverviewContent(
             // Popular tracks: they page sideways four at a time rather than bury the shelves.
             if (tracks.isNotEmpty()) item(key = "top-songs") {
                 SectionHeader(stringResource(R.string.artist_popular_tracks))
+                val currentSongId = artistViewModel.currentSongId.value
+                val playingNow = artistViewModel.currentSongPlayingState.value
                 BoxWithConstraints {
                     val columnWidth = minOf(maxWidth * TRACK_COLUMN_FRACTION, TrackColumnMaxWidth)
                     val topSongsState = rememberLazyListState()
+                    val pages = remember(tracks) { tracks.take(MAX_ARTIST_SONGS).withIndex().chunked(SONGS_PER_COLUMN) }
                     LazyRow(
                         state = topSongsState,
                         contentPadding = PaddingValues(horizontal = Immersive.Gutter),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         flingBehavior = rememberSnapFlingBehavior(lazyListState = topSongsState),
                     ) {
-                        items(tracks.take(MAX_ARTIST_SONGS).withIndex().chunked(SONGS_PER_COLUMN)) { column ->
+                        items(pages, key = { column -> "page:" + column.first().value.song.id }, contentType = { "page" }) { column ->
                             Column(Modifier.width(columnWidth)) {
                                 column.forEach { (index, item) ->
                                     ArtistCompactSongRow(
@@ -417,11 +448,6 @@ private fun ArtistOverviewContent(
                 }
             }
 
-            // Discography: albums, then singles and EPs; a release with no kind goes under "Popular releases".
-            val releases = overview.popularReleases
-            val albums = releases.filter { it.type.lowercase() == "album" || it.type.lowercase() == "compilation" }
-            val singles = releases.filter { it.type.lowercase() == "single" || it.type.lowercase() == "ep" }
-            val untyped = releases.filter { it.type.lowercase() !in setOf("album", "compilation", "single", "ep") }
             val openReleases = {
                 navController.navigate("${Routes.ArtistReleases.route}/${android.net.Uri.encode(artistName)}?id=${android.net.Uri.encode(overview.id)}")
             }
@@ -437,7 +463,7 @@ private fun ArtistOverviewContent(
                     title = stringResource(R.string.appears_on_section_title),
                     onSeeAll = if (overview.appearsOn.size > ARTIST_ROW_MAX_ITEMS) openReleases else null,
                 ) {
-                    items(overview.appearsOn.take(ARTIST_ROW_MAX_ITEMS)) { album ->
+                    items(overview.appearsOn.take(ARTIST_ROW_MAX_ITEMS), key = { "appears:" + it.spotifyId }) { album ->
                         ImmersiveShelfCard(
                             title = album.name,
                             subtitle = album.artists,
@@ -450,7 +476,7 @@ private fun ArtistOverviewContent(
 
             if (overview.relatedArtists.isNotEmpty()) item(key = "related") {
                 ImmersiveShelf(title = stringResource(R.string.fans_also_like_section_title)) {
-                    items(overview.relatedArtists) { artist ->
+                    items(overview.relatedArtists, key = { "related:" + it.id }) { artist ->
                         ImmersiveShelfCard(
                             title = artist.name,
                             subtitle = stringResource(R.string.artist_subtitle),
@@ -518,7 +544,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.releaseShelf(
             title = stringResource(titleRes),
             onSeeAll = if (releases.size > ARTIST_ROW_MAX_ITEMS) onSeeAll else null,
         ) {
-            items(releases.take(ARTIST_ROW_MAX_ITEMS)) { album ->
+            items(releases.take(ARTIST_ROW_MAX_ITEMS), key = { "release:" + it.spotifyId }) { album ->
                 ImmersiveShelfCard(
                     title = album.name,
                     subtitle = releaseDetail(album),

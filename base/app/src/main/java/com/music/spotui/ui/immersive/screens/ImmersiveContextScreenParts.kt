@@ -441,10 +441,20 @@ private val LikedWash = listOf(Color(0xFF450AF5), Color(0xFF8E8EE5), Color(0xFF4
 @Composable
 internal fun ApplePageWash(coverUrl: String?, isLiked: Boolean, tint: Color, modifier: Modifier = Modifier) {
     val palette = if (isLiked) remember { MeshPalette(LikedWash) } else rememberArtworkColors(coverUrl?.takeIf { it.isNotBlank() })
+    ApplePageWash(palette = palette, trackKey = coverUrl, tint = tint, modifier = modifier)
+}
+
+/**
+ * The same wash over a palette the caller already holds: the artist page takes its colours from
+ * the photo the header already shows, so the mesh and the full-bleed backdrop share one read of
+ * the image.[trackKey] is what a palette change is keyed on, as on an album page.
+ */
+@Composable
+internal fun ApplePageWash(palette: MeshPalette, trackKey: Any?, tint: Color, modifier: Modifier = Modifier) {
     Box(modifier) {
         MeshGradientBackground(
             palette = palette,
-            trackKey = coverUrl,
+            trackKey = trackKey,
             // A page rather than a song change: the colours settle in rather than snap, long enough
             // that the first extraction landing a moment later is a deepening, not a flash.
             colorFadeMillis = 900,

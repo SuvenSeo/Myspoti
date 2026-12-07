@@ -80,7 +80,11 @@ object LibraryIndex {
      */
     fun reconcile(source: String, items: List<IndexedItem>) {
         ensureLoaded()
-        _items.value = IndexRules.merge(_items.value, items, source)
+        // A source read again unchanged (every open of Liked Songs, the library list) leaves the
+        // index as it was: nothing new is emitted to the screens or written to the file for it.
+        val merged = IndexRules.merge(_items.value, items, source)
+        if (merged == _items.value) return
+        _items.value = merged
         scheduleSave()
     }
 
@@ -91,7 +95,9 @@ object LibraryIndex {
      */
     fun upsert(items: List<IndexedItem>) {
         ensureLoaded()
-        _items.value = IndexRules.merge(_items.value, items)
+        val merged = IndexRules.merge(_items.value, items)
+        if (merged == _items.value) return
+        _items.value = merged
         scheduleSave()
     }
 

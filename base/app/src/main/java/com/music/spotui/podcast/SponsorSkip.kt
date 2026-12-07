@@ -13,6 +13,7 @@ import com.music.spotui.video.YouTubeSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -57,8 +58,28 @@ object SponsorSkip {
 
     fun init() {
         MyspotiRuntime.scope.launch(Dispatchers.Main) {
-            while (true) delay(runCatching { tick() }.getOrElse { Log.w(TAG, "check failed: ${it.message}"); IDLE_MS })
+            while (true) {
+                // Nothing to skip (music, paused, an ad, the setting off): no timer at all until
+                // playback changes. The checks used to run on a 3 s timer for the whole session.
+                if (!watching()) { awaitWatching(); continue }
+                delay(runCatching { tick() }.getOrElse { Log.w(TAG, "check failed: ${it.message}"); IDLE_MS })
+            }
         }
+    }
+
+    /** There is something to watch: an episode is playing and SponsorBlock is on. */
+    private fun watching(): Boolean =
+        SponsorBlockPref.on && SongPlayer.nowPlaying.value.uri.startsWith("spotify:episode:") &&
+            !SongPlayer.isBuffering && !SongPlayer.adPlaying &&
+            (Graph.currentSongState.playingState.value || SongPlayer.isPlaying())
+
+    /**
+     * Waits for playback to change, without a timer: each input is Compose state the player
+     * already writes (the song, its play state, buffering, an ad, the setting), so the check
+     * resumes the moment an episode starts.
+     */
+    private suspend fun awaitWatching() {
+        androidx.compose.runtime.snapshotFlow { watching() }.first { it }
     }
 
     /** One check, on the main thread; returns how long to wait before the next one. */

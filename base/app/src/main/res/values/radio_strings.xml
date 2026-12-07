@@ -11,6 +11,17 @@
     <string name="live_radio_unfavorite">Remove from favorites</string>
     <string name="live_radio_no_results">No stations found</string>
     <string name="live_radio_error">The radio directory could not be reached. Check your connection and try again.</string>
+    <!-- The Radio tab (bottom bar) and its own page. -->
+    <string name="radio_tab_title">Radio</string>
+    <string name="radio_page_subtitle">Your stations, artist radio, and the directory\'s most played</string>
+    <string name="radio_start_title">Start radio</string>
+    <string name="radio_start_for_artist">A station for %1$s</string>
+    <string name="radio_start_top">From the directory\'s most played stations</string>
+    <string name="radio_your_stations">Your stations</string>
+    <string name="radio_artist_section">Artist radio</string>
+    <string name="radio_artist_station_hint">Start a station for this artist</string>
+    <string name="radio_browse_stations">Browse stations</string>
+    <string name="radio_empty_stations">The directory has no stations to show right now, so there is nothing to start.</string>
     <string name="live_radio_settings_title">Live Radio</string>
     <string name="live_radio_settings_detail">Adds a Live Radio folder to Your Library, under Local Files. Searches go to the radio-browser.info directory; each station\'s logo and stream come from that station\'s own server.</string>
 </resources>

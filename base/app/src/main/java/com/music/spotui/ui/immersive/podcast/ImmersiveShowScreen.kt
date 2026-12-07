@@ -90,7 +90,6 @@ fun ImmersiveShowScreen(navController: NavController, showId: String, showName: 
     var tab by remember { mutableStateOf(0) }
     var oldestFirst by remember { mutableStateOf(false) }
     var menuSong by remember { mutableStateOf<SongsModel?>(null) }
-    val np by SongPlayer.nowPlaying
     val listState = rememberLazyListState()
 
     fun playAt(index: Int) {
@@ -200,10 +199,13 @@ fun ImmersiveShowScreen(navController: NavController, showId: String, showName: 
                 if (tab == 0 && page != null && items.isEmpty() && pageState !is Response.Loading) item(key = "empty") {
                     ImmersiveMessageState(stringResource(R.string.show_empty))
                 }
-                if (tab == 0) items(rows, key = { it.url }) { ep ->
+                if (tab == 0) items(rows, key = { it.url }, contentType = { "episode" }) { ep ->
+                    // The player, read in the row that shows it: a track change redraws one row.
+                    val playing = SongPlayer.nowPlaying.value.uri == "spotify:episode:${ep.url.removePrefix("episode:")}" &&
+                        SongPlayer.isPlaying()
                     ImmersiveEpisodeRow(
                         episode = ep,
-                        playing = np.uri == "spotify:episode:${ep.url.removePrefix("episode:")}" && SongPlayer.isPlaying(),
+                        playing = playing,
                         finished = vm.isFinished(ep),
                         isNew = vm.isNew(ep),
                         onPlay = {

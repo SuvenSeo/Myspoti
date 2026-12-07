@@ -77,7 +77,13 @@ object ExtensionAudio {
     /** Bumped with each answer kept: the player's source line reads it to show an answer that came after the song changed. */
     val answers = androidx.compose.runtime.mutableIntStateOf(0)
 
+    /** Answers kept at once: far more than a session's last ten minutes of songs (older ones are asked again anyway). */
+    private const val KEEP_ANSWERS = 128
+
     private fun keep(trackId: String, stream: AudioStream) {
+        // The map is never read past an answer's life: entries older than that are asked again, so
+        // they are dropped here instead of being held for the whole life of the process.
+        if (known.size >= KEEP_ANSWERS) known.entries.removeIf { it.key != trackId && !it.value.fresh }
         known[trackId] = Known(stream)
         answers.intValue++
         Saved.put(trackId, stream)

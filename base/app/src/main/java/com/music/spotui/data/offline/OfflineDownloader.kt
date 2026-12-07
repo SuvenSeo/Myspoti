@@ -312,9 +312,10 @@ object OfflineDownloader {
     private suspend fun work(r: Request) {
         // Cancelled while it waited in the queue.
         if (synchronized(pending) { !pending.containsKey(r.trackId) }) return
-        // Data saver on mobile data: downloads wait for Wi-Fi.
-        while (com.music.spotui.data.DataSaver.active) {
-            kotlinx.coroutines.delay(5_000)
+        // Data saver on mobile data: downloads wait for Wi-Fi, woken by the network change itself
+        // (each queued song used to poll every 5 s).
+        if (com.music.spotui.data.DataSaver.active) {
+            com.music.spotui.data.DataSaver.awaitAvailable()
             if (synchronized(pending) { !pending.containsKey(r.trackId) }) return
         }
         val job = scope.launch {

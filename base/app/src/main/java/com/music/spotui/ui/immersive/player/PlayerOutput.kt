@@ -1,0 +1,53 @@
+package com.music.spotui.ui.immersive.player
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import app.myspoti.engine.R
+import com.music.spotui.ui.components.AudioRoute
+import com.music.spotui.ui.components.rememberAudioRoute
+
+/**
+ * The player's output button, as the state it is in: the glyph and the words for where the sound
+ * goes. The phone's own speaker keeps the devices glyph the button always had, so the common case
+ * looks exactly as it did; headphones, Bluetooth, a speaker, a cast and the other device each get
+ * their own; the volume at zero says it is muted rather than where it would go.
+ */
+internal data class OutputGlyph(val icon: ImageVector, val description: String)
+
+/**
+ * What the output button shows. Read from what the app already knows: the cast session, the
+ * Spotify Connect device playing, and — on the phone — the route it actually plays on.
+ */
+@Composable
+internal fun rememberOutputGlyph(muted: Boolean): OutputGlyph {
+    if (muted) return OutputGlyph(Icons.Rounded.VolumeOff, stringResource(R.string.immersive_player_output_muted))
+    // A cast session first: the songs are on it whatever the phone's own route is.
+    com.music.spotui.cast.CastPlayback.device.value?.let { cast ->
+        return OutputGlyph(Icons.Rounded.Cast, cast.name.ifBlank { stringResource(R.string.immersive_player_output_cast) })
+    }
+    com.music.spotui.di.SongPlayer.activeDevice.value?.let { device ->
+        val speaker = device.type.equals("speaker", ignoreCase = true) ||
+            device.type.equals("castaudio", ignoreCase = true) ||
+            device.type.equals("castvideo", ignoreCase = true)
+        return OutputGlyph(
+            if (speaker) Icons.Rounded.Speaker else Icons.Rounded.Devices,
+            device.name.ifBlank { stringResource(R.string.immersive_player_output_connect) },
+        )
+    }
+    return when (rememberAudioRoute().kind) {
+        AudioRoute.Kind.BLUETOOTH -> OutputGlyph(
+            Icons.Rounded.BluetoothAudio,
+            stringResource(R.string.label_bluetooth),
+        )
+        AudioRoute.Kind.WIRED -> OutputGlyph(Icons.Rounded.Headphones, stringResource(R.string.headphones))
+        AudioRoute.Kind.SPEAKER -> OutputGlyph(Icons.Rounded.Cast, stringResource(R.string.immersive_player_devices))
+    }
+}

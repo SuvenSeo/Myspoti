@@ -1027,15 +1027,28 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
                     }
                     // Once per list, not at every redraw of the header (6000 songs, mapped each time).
                     val ids = remember(p.tracks) { p.tracks.map { it.spotifyTrackId }.filter { it.isNotBlank() }.distinct() }
-                    // Songs with no matching recording count as settled: the list can still be removed.
-                    val downloadedCount = ids.count {
-                        com.music.spotui.data.offline.OfflineStore.isDownloaded(it) ||
-                            com.music.spotui.data.offline.OfflineStore.status[it] == com.music.spotui.data.offline.OfflineStatus.Unavailable
+                    // Counted when the list or a download's state changes, not at every redraw of
+                    // the header: a pause or a play redrew it, and walked the whole list again for
+                    // an answer that had not moved. Songs with no matching recording count as
+                    // settled, so the list can still be removed.
+                    val offlineSummary by remember(ids) {
+                        derivedStateOf {
+                            var done = 0
+                            var busy = false
+                            for (id in ids) {
+                                val st = com.music.spotui.data.offline.OfflineStore.status[id]
+                                if (st == com.music.spotui.data.offline.OfflineStatus.Unavailable ||
+                                    com.music.spotui.data.offline.OfflineStore.isDownloaded(id)
+                                ) done++
+                                if (st == com.music.spotui.data.offline.OfflineStatus.Queued ||
+                                    st is com.music.spotui.data.offline.OfflineStatus.Downloading
+                                ) busy = true
+                            }
+                            done to busy
+                        }
                     }
-                    val busy = ids.any {
-                        val st = com.music.spotui.data.offline.OfflineStore.status[it]
-                        st == com.music.spotui.data.offline.OfflineStatus.Queued || st is com.music.spotui.data.offline.OfflineStatus.Downloading
-                    }
+                    val downloadedCount = offlineSummary.first
+                    val busy = offlineSummary.second
                     // A list downloaded as a whole stays in step with Spotify (new songs in, gone songs out).
                     val listKept = com.music.spotui.data.offline.OfflineCollections.isDownloaded(p.uri)
                     LaunchedEffect(listKept, p.complete, p.tracks.size) { if (listKept && p.complete) com.music.spotui.data.offline.OfflineCollections.sync(p) }

@@ -208,9 +208,11 @@ private fun Modifier.riseIn(index: Int): Modifier {
 @Composable
 private fun PermissionsStep(onNext: () -> Unit) {
     val context = LocalContext.current
-    // Re-read when coming back from a system dialog or the settings.
+    // Re-read when coming back from a system dialog or the settings. This used to poll the four
+    // checks every 800 ms while the step was open, waking the app and reading four permissions a
+    // second to learn something only a return to the screen can change.
     var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(800); tick++ } }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { tick++ }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),

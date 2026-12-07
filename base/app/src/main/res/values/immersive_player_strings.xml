@@ -22,4 +22,7 @@
     <string name="immersive_player_volume_up">Volume up</string>
     <string name="immersive_player_ad">Advertisement</string>
     <string name="immersive_player_added_to_liked">Added to Liked Songs</string>
+    <string name="immersive_player_output_muted">Muted</string>
+    <string name="immersive_player_output_cast">Cast</string>
+    <string name="immersive_player_output_connect">Another device</string>
 </resources>

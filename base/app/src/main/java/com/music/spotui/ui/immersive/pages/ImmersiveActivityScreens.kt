@@ -194,8 +194,6 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = LocalMusic.hasPermission(context) }
     LaunchedEffect(granted) { if (granted) tracks = LocalMusic.tracks(context, refresh = true) }
 
-    val np by SongPlayer.nowPlaying
-    val playingLocal = LocalPlayer.active.value
     var adding by remember { mutableStateOf<LocalTrack?>(null) }
     adding?.let { t -> AddLocalToPlaylistSheet(t, onDismiss = { adding = null }) }
     var choosingFolders by remember { mutableStateOf(false) }
@@ -207,6 +205,10 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
 
     val title = stringResource(R.string.local_files_title)
     val n = tracks?.size ?: 0
+    // The find filter runs when it or the files change, not at each recomposition of the page.
+    val shown = remember(tracks, find) {
+        tracks.orEmpty().filter { com.music.spotui.ui.components.matchesFind(find, it.title, it.artist, it.album) }
+    }
     ImmersivePage(
         title = title,
         subtitle = if (granted && tracks != null) pluralStringResource(R.plurals.local_files_count, n, n) else null,
@@ -232,6 +234,7 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
             }
             else -> {
                 item(key = "buttons") {
+                    val playingLocal = LocalPlayer.active.value
                     ImmersivePlayShuffleButtons(
                         onPlay = {
                             when {
@@ -251,12 +254,12 @@ fun ImmersiveLocalFilesScreen(navController: NavController) {
                         modifier = Modifier.padding(horizontal = Immersive.Gutter, vertical = 6.dp),
                     )
                 }
-                val shown = tracks.orEmpty().filter { com.music.spotui.ui.components.matchesFind(find, it.title, it.artist, it.album) }
                 if (shown.isEmpty() && find.isNotBlank()) item(key = "find-empty") {
                     ImmersiveMessageState(stringResource(R.string.assisted_curation_search_empty_view_no_result_title, find.trim()))
                 }
-                items(shown, key = { it.id }) { t ->
-                    val current = playingLocal && np.uri == "local:${t.id}"
+                items(shown, key = { it.id }, contentType = { "local" }) { t ->
+                    // The player, read in the row that shows it: a track change redraws one row.
+                    val current = LocalPlayer.active.value && SongPlayer.nowPlaying.value.uri == "local:${t.id}"
                     Column(immersiveItemPlacement()) {
                         ImmersiveListRow(
                             title = t.title, subtitle = t.artist.ifBlank { null }, imageUrl = t.artUri.toString(), round = false,
@@ -298,10 +301,7 @@ fun ImmersiveEpisodeScreen(navController: NavController, episodeId: String, fall
     val finished = vm.finished.value
     var menuOpen by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
-    val np by SongPlayer.nowPlaying
     val uri = "spotify:episode:$episodeId"
-    val playing = np.uri == uri && SongPlayer.isPlaying()
-    val saved = SongPlayer.library[uri] == true
 
     fun play() {
         val ep = episode ?: return
@@ -316,6 +316,9 @@ fun ImmersiveEpisodeScreen(navController: NavController, episodeId: String, fall
     val title = episode?.title?.takeIf { it.isNotBlank() } ?: fallbackName
     ImmersivePage(title = title, onBack = { navController.popBackStack() }) {
         item(key = "hero") {
+            // The player, read in the item that shows it: a track change redraws this block only.
+            val playing = SongPlayer.nowPlaying.value.uri == uri && SongPlayer.isPlaying()
+            val saved = SongPlayer.library[uri] == true
             Column(Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter), horizontalAlignment = Alignment.CenterHorizontally) {
                 ImmersiveCover(episode?.coverUri, Modifier.fillMaxWidth(0.62f).aspectRatio(1f), Immersive.CoverLarge)
                 val showId = episode?.showId.orEmpty()

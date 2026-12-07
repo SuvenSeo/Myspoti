@@ -6,6 +6,8 @@
 package com.music.spotui.ui.immersive.shell
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -28,27 +30,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
+import app.myspoti.engine.R
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.look.ImmersiveSans
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.Routes
 import com.music.spotui.ui.navigation.TabReselect
-
-/**
- * The gap between the pill's glass edge and the tabs inside it. Shared with the mini player so
- * the two floating bars measure alike.
- */
-internal val PILL_INSET = 6.dp
 
 /**
  * How far the floating bars stand off the bottom edge: the navigation bar's own inset, less a
@@ -68,16 +68,6 @@ private val BAR_LIFT = 8.dp
 /** A gesture bar's inset: the least the bars may stand off the edge. */
 private val GESTURE_BAR_FLOOR = 10.dp
 
-/**
- * Each tab's own vertical padding, the counterweight to [PILL_INSET]: the pill has no height of
- * its own, so the two numbers are a pair — change one and the bar's height moves unless the other
- * moves against it.
- */
-private val TAB_VERTICAL_PADDING = 9.dp
-
-/** The gap between a tab's glyph and its label. */
-private val TAB_ICON_LABEL_GAP = 2.dp
-
 /** How wide the floating bars are ever allowed to get: on a tablet they stop growing and centre. */
 val ImmersiveBarMaxWidth = 440.dp
 
@@ -89,17 +79,8 @@ val ImmersiveBarMaxWidth = 440.dp
 fun immersiveTabBarHeight(): androidx.compose.ui.unit.Dp =
     tabBarContentHeight() + ImmersiveBarInsets.asPaddingValues().calculateBottomPadding()
 
-/** The bar's own height: a 25 dp glyph, the gap, an 11 sp label, the tab padding and the pill inset. */
 @Composable
-private fun tabBarContentHeight(): androidx.compose.ui.unit.Dp {
-    // The label's line grows with the system text size, and so does the bar (the pill is as tall
-    // as its content): at fontScale 2 that line is 28 dp instead of 14.
-    val labelHeight = TAB_LABEL_LINE_HEIGHT * androidx.compose.ui.platform.LocalDensity.current.fontScale
-    return (PILL_INSET + TAB_VERTICAL_PADDING) * 2 + 25.dp + TAB_ICON_LABEL_GAP + labelHeight
-}
-
-/** The label's 14 sp line height, at scale 1: what the bar's height is measured from. */
-private val TAB_LABEL_LINE_HEIGHT = 14.dp
+private fun tabBarContentHeight(): Dp = tabBarHeight(androidx.compose.ui.platform.LocalDensity.current.fontScale)
 
 private val TabLabel = TextStyle(
     fontFamily = ImmersiveSans,
@@ -109,8 +90,8 @@ private val TabLabel = TextStyle(
 )
 
 /**
- * The Immersive look's floating tab bar: a frosted pill with Home and Library, and Search in a
- * circle of its own beside it. The selected tab's pill lifts, travels to the next tab on a spring
+ * The Immersive look's floating tab bar: a frosted pill with Home, Library and Radio, and Search
+ * in a circle of its own beside it. The selected tab's pill lifts, travels to the next tab on a spring
  * and settles; a horizontal drag across the pill picks it up the same way.
  *
  * Navigation is exactly [com.music.spotui.ui.navigation.MainBottomNavigation]'s: re-tapping the
@@ -195,12 +176,20 @@ internal fun rememberTabNavigation(navController: NavController): TabNavigation 
 }
 
 // Friend activity is not a tab any more: it opens from Home's header, as in Spotify.
-private val TabRoutes = listOf(Routes.Home.route, Routes.Search.route, Routes.Library.route)
+private val TabRoutes = listOf(Routes.Home.route, Routes.Search.route, Routes.Library.route, Routes.Radio.route)
 
-/** The tabs the bar shows. */
-internal val TabItems = listOf(Routes.Home, Routes.Library, Routes.Search)
+/** The tabs the bar shows: the pill's in order, then Search in its own circle. */
+internal val TabItems = listOf(Routes.Home, Routes.Library, Routes.Radio, Routes.Search)
 
-/** The tab bar itself (pill and Search circle), filling the width [modifier] leaves it. */
+/**
+ * The tab bar itself (pill and Search circle), filling the width [modifier] leaves it.
+ *
+ * The pill carries every tab but Search, which keeps its own circle. A tab is a 25 dp glyph over
+ * its label; when the pill is too narrow for the labels at the system's text size (a 320 dp phone,
+ * a large "Display size" or text scale, a long translation), the labels step aside and the bar
+ * keeps the glyphs alone, each still named for TalkBack. That is the same width behaviour as the
+ * minimised chrome: the bar folds to what fits rather than shrinking the type or cutting words.
+ */
 @Composable
 internal fun TabBarContent(
     selectedTab: String,
@@ -211,11 +200,14 @@ internal fun TabBarContent(
     val currentOnTabClick by androidx.compose.runtime.rememberUpdatedState(onTabClick)
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val reduceMotion = rememberReduceMotion()
+    val pillTabs = remember { TabItems.filter { it != Routes.Search } }
+    val labels = pillTabs.map { barLabel(it) }
 
-    // A factory, not a value: each of the two surfaces gets its own glass modifier.
+    // A factory, not a value: each of the surfaces gets its own glass modifier.
     val glassSurface: @Composable () -> Modifier = { Modifier.immersiveGlassSurface(pillShape) }
 
-    Box(modifier = modifier, contentAlignment = Alignment.BottomCenter) {
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.BottomCenter) {
+        val showLabels = rememberShowTabLabels(labels)
         FloatingTabBar(
             selectedTabKey = selectedTab,
             modifier = Modifier.fillMaxWidth(),
@@ -227,28 +219,36 @@ internal fun TabBarContent(
             sizes = FloatingTabBarDefaults.sizes(
                 tabBarContentPadding = PaddingValues(PILL_INSET),
                 tabExpandedContentPadding = PaddingValues(vertical = TAB_VERTICAL_PADDING),
+                componentSpacing = TAB_COMPONENT_SPACING,
             ),
             reduceMotion = reduceMotion,
-            contentKey = selectedTab,
+            // Keyed on the label decision too: gaining or losing the labels rebuilds the tabs,
+            // where a width or text-scale change would otherwise leave the first answer in place.
+            contentKey = selectedTab to showLabels,
         ) {
             // Search is the odd one out: a circle of its own beside the pill.
-            listOf(Routes.Home, Routes.Library).forEach { item ->
+            pillTabs.forEach { item ->
                 val tint = if (selectedTab == item.route) Immersive.Accent else Immersive.Text.copy(alpha = 0.65f)
                 tab(
                     key = item.route,
-                    icon = { TabIcon(item, tint) },
+                    icon = { TabIcon(item, tint, named = !showLabels) },
                     title = {
-                        Text(
-                            text = tabLabel(item),
-                            style = TabLabel,
-                            color = tint,
-                            // One line, never shrunk: the pill's height follows the label at
-                            // whatever system text size is set (11 sp, 22 sp at fontScale 2),
-                            // and a label too long for half the pill is cut rather than made small.
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = TAB_ICON_LABEL_GAP).padding(horizontal = 6.dp),
-                        )
+                        if (showLabels) {
+                            Text(
+                                text = barLabel(item),
+                                style = TabLabel,
+                                color = tint,
+                                // One line, never shrunk: the pill's height follows the label at
+                                // whatever system text size is set (11 sp, 22 sp at fontScale 2),
+                                // and a label too long for its tab drops the labels altogether
+                                // (see [rememberShowTabLabels]) rather than being made small.
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .padding(top = TAB_ICON_LABEL_GAP)
+                                    .padding(horizontal = TAB_LABEL_SIDE_PADDING),
+                            )
+                        }
                     },
                     onClick = { currentOnTabClick(item) },
                 )
@@ -259,6 +259,7 @@ internal fun TabBarContent(
                     TabIcon(
                         Routes.Search,
                         if (selectedTab == Routes.Search.route) Immersive.Accent else Immersive.Text.copy(alpha = 0.65f),
+                        named = true,
                     )
                 },
                 onClick = { currentOnTabClick(Routes.Search) },
@@ -267,16 +268,46 @@ internal fun TabBarContent(
     }
 }
 
+/**
+ * Whether the pill's labels fit their tabs at this width and text scale.
+ *
+ * The layout mirrors [FloatingTabBar]'s own ([tabLabelRoom]). A label is measured at its own
+ * style, so the answer follows the system font scale and the language rather than a guessed
+ * threshold; the bar height used is the one with the labels on, which is the one a bar holding
+ * them would have.
+ */
+@Composable
+private fun BoxWithConstraintsScope.rememberShowTabLabels(labels: List<String>): Boolean {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val barHeight = tabBarContentHeight()
+    return remember(labels, maxWidth, density, barHeight) {
+        val room = with(density) { tabLabelRoom(maxWidth, barHeight, labels.size).toPx() }
+        val widest = labels.maxOfOrNull { measurer.measure(it, TabLabel, maxLines = 1).size.width } ?: 0
+        room > 0f && widest <= room
+    }
+}
+
 @Composable
 private fun tabLabel(item: Routes): String =
     if (item.labelRes != 0) stringResource(item.labelRes) else item.label
 
+/**
+ * The tab's label in the bar itself. Library says "Your Library" as a page title and in TalkBack,
+ * but the bar has three of them beside Search's circle: the short word is what Apple's bar says too,
+ * and it is what keeps the labels on a 320 dp phone.
+ */
 @Composable
-private fun TabIcon(item: Routes, tint: Color) {
+private fun barLabel(item: Routes): String =
+    if (item == Routes.Library) stringResource(R.string.aa_library) else tabLabel(item)
+
+@Composable
+private fun TabIcon(item: Routes, tint: Color, named: Boolean) {
     Icon(
         painter = painterResource(item.icon),
-        // The label right below names the tab for TalkBack; the standalone one has none.
-        contentDescription = if (item == Routes.Search) tabLabel(item) else null,
+        // The label right below names the tab for TalkBack; with the labels gone (or for the
+        // standalone Search, which never has one) the glyph carries the name itself.
+        contentDescription = if (named) tabLabel(item) else null,
         tint = tint,
         modifier = Modifier.size(25.dp),
     )

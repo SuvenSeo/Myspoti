@@ -34,6 +34,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,7 +115,10 @@ fun MessagesScreen(navController: NavController) {
     val context = LocalContext.current
     // The store reads itself off the main thread; the feed redraws as it lands.
     LaunchedEffect(Unit) { MessageStore.init(context) }
-    val messages = MessageStore.all()
+    // Sorted (and each message's day worked out, which builds a date per message) when the inbox
+    // changes, not at every recomposition of this screen: a card read redraws no sort.
+    val messages by remember { derivedStateOf { MessageStore.all() } }
+    val days by remember(messages) { derivedStateOf { messages.groupBy { messageDay(it.atMs) } } }
     val unread = messages.count { !it.read }
 
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
@@ -147,7 +153,7 @@ fun MessagesScreen(navController: NavController) {
             MessagesEmptyState(onWhatsNew = { navController.navigate(Routes.WhatsNew.route) })
         } else {
             LazyColumn(contentPadding = PaddingValues(bottom = com.music.spotui.ui.components.bottomBarsSpace())) {
-                messages.groupBy { messageDay(it.atMs) }.forEach { (day, list) ->
+                days.forEach { (day, list) ->
                     item(key = "day:$day") {
                         Text(
                             messageDayLabel(day), color = AppMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold,

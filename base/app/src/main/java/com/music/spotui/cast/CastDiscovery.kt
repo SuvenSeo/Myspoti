@@ -34,6 +34,20 @@ object CastDiscovery {
     private var resolveGen = 0
     /** Services whose resolve failed once: tried once more, then left. */
     private val retried = HashSet<String>()
+    /** The app is on screen: a search nobody can see is not kept running (see [setAppVisible]). */
+    private var visible = true
+
+    /**
+     * The app left the screen with the picker open: the search pauses — mDNS keeps the Wi-Fi
+     * radio busy — and starts again where it left off when the app is back, the devices found
+     * kept so the list does not empty and refill under the user.
+     */
+    fun setAppVisible(on: Boolean) {
+        if (on == visible) return
+        visible = on
+        if (users == 0) return
+        if (on) look(clearDevices = false) else stopLooking()
+    }
 
     /** Starts looking (each [start] wants one [stop]). Main thread. */
     fun start(context: Context) {
@@ -41,14 +55,28 @@ object CastDiscovery {
         // No discovery on this phone: counted as not started, so a later start tries again.
         val m = context.applicationContext.getSystemService(Context.NSD_SERVICE) as? NsdManager ?: run { users = 0; return }
         nsd = m
+        look(clearDevices = true)
+    }
+
+    /** Begins the search; [clearDevices] false: resumed after the app was hidden, what was found stays. */
+    private fun look(clearDevices: Boolean, attempt: Int = 0) {
+        val m = nsd ?: return
+        if (!visible) return
         // Found anew each time: a device switched off since is not offered.
-        devices.clear()
+        if (clearDevices) { devices.clear(); retried.clear() }
         // A resolve of the search before may never have answered: it must not hold this one.
-        waiting.clear(); retried.clear(); resolving = false; resolveGen++
+        waiting.clear(); resolving = false; resolveGen++
         val l = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String) = log("looking for Cast devices")
             override fun onDiscoveryStopped(serviceType: String) = log("stopped looking for Cast devices")
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) = main.post {
+                if (listener === this) listener = null
+                // Restarted as the app came back: the service stopped for the pause may still be
+                // letting go of the listener. Tried again a moment later, twice.
+                if (!clearDevices && visible && users > 0 && attempt < 2) {
+                    main.postDelayed({ if (visible && users > 0 && listener == null) look(clearDevices, attempt + 1) }, 500)
+                    return@post
+                }
                 log("discovery failed to start (error $errorCode)")
                 // Not running: a later start begins it again.
                 if (listener === this) { listener = null; users = 0 }
@@ -66,6 +94,10 @@ object CastDiscovery {
 
     fun stop() {
         if (users == 0 || --users > 0) return
+        stopLooking()
+    }
+
+    private fun stopLooking() {
         listener?.let { l -> runCatching { nsd?.stopServiceDiscovery(l) } }
         listener = null
         waiting.clear()

@@ -26,15 +26,23 @@ import androidx.compose.ui.platform.InspectorInfo
 import com.music.spotui.ui.immersive.shell.backdrop.internal.recordLayer
 import kotlinx.coroutines.launch
 
-fun Modifier.layerBackdrop(backdrop: LayerBackdrop): Modifier =
-    this then LayerBackdropElement(backdrop)
+/**
+ * Records this content into [backdrop] for a glass to sample.
+ *
+ * @param drawToScreen false when the content is recorded only to be sampled — a wash that the page
+ * draws again over it. The recording is otherwise unchanged and the pixels on screen are identical
+ * (the copy is behind something opaque); it saves the full-screen blit of the recording every frame.
+ */
+fun Modifier.layerBackdrop(backdrop: LayerBackdrop, drawToScreen: Boolean = true): Modifier =
+    this then LayerBackdropElement(backdrop, drawToScreen)
 
 private class LayerBackdropElement(
-    val backdrop: LayerBackdrop
+    val backdrop: LayerBackdrop,
+    val drawToScreen: Boolean
 ) : ModifierNodeElement<LayerBackdropNode>() {
 
     override fun create(): LayerBackdropNode {
-        return LayerBackdropNode(backdrop)
+        return LayerBackdropNode(backdrop, drawToScreen)
     }
 
     override fun update(node: LayerBackdropNode) {
@@ -42,12 +50,14 @@ private class LayerBackdropElement(
             node.backdrop.layerCoordinates = null
             node.backdrop = backdrop
         }
+        node.drawToScreen = drawToScreen
         node.invalidateDraw()
     }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "layerBackdrop"
         properties["backdrop"] = backdrop
+        properties["drawToScreen"] = drawToScreen
     }
 
     override fun equals(other: Any?): Boolean {
@@ -55,17 +65,20 @@ private class LayerBackdropElement(
         if (other !is LayerBackdropElement) return false
 
         if (backdrop != other.backdrop) return false
+        if (drawToScreen != other.drawToScreen) return false
 
         return true
     }
 
     override fun hashCode(): Int {
-        return backdrop.hashCode()
+        return backdrop.hashCode() * 31 + drawToScreen.hashCode()
     }
 }
 
 private class LayerBackdropNode(
-    var backdrop: LayerBackdrop
+    var backdrop: LayerBackdrop,
+    /** Whether the recording is also drawn to the screen (see [layerBackdrop]). */
+    var drawToScreen: Boolean
 ) : DrawModifierNode, GlobalPositionAwareModifierNode, androidx.compose.ui.node.CompositionLocalConsumerModifierNode,
     androidx.compose.ui.node.PointerInputModifierNode, Modifier.Node() {
 
@@ -121,7 +134,13 @@ private class LayerBackdropNode(
             return drawContent()
         }
         recordLayer(this@LayerBackdropNode, layer) { backdrop.onDraw(this@draw) }
-        drawLayer(layer)
+        if (drawToScreen) drawLayer(layer)
+        // A scroll, a fling or a page still filling in: the recording changed this frame, so the
+        // glass over it redraws on the next one. Without this the readers followed the page at the
+        // ticker's 5 Hz, and a blur that jumped every 200 ms under a bar read as a stutter of the
+        // bar itself. Bounded to the same window as the ticker (a touch, or a page arriving), so an
+        // idle page that redraws for its own reasons wakes nothing.
+        if (android.os.SystemClock.uptimeMillis() < activeUntil) backdrop.moves++
     }
 
     private val source = LayerBackdrop.Source()

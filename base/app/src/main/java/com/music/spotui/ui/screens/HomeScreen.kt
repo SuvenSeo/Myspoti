@@ -186,8 +186,10 @@ fun HomeFeedContent(navController: NavController, feed: HomeFeedModel, facet: St
     // Liked Songs leads the shortcuts when Spotify's grid does not carry it.
     val likedName = stringResource(R.string.collection_liked_songs_title)
     val shortcuts = remember(gridSection, likedName) { gridSection?.items?.withLikedFirst(likedName) }
-    // The shortcuts at the top load in the background, ready before a tap.
-    androidx.compose.runtime.LaunchedEffect(shortcuts?.map { it.name }) {
+    // The shortcuts at the top load in the background, ready before a tap. Keyed on the list the
+    // shortcuts are kept as (its own identity): a list of the names made for the key alone was one
+    // more allocation at every recomposition of the feed.
+    androidx.compose.runtime.LaunchedEffect(shortcuts) {
         val top = shortcuts.orEmpty().mapNotNull { item ->
             when (item) {
                 is HomeItem.Album -> item.id.takeIf { it.isNotBlank() }?.let { "album" to it }
