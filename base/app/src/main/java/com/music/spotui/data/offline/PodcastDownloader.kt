@@ -199,9 +199,10 @@ object PodcastDownloader {
     private suspend fun work(r: Request) {
         // Cancelled while it waited in the queue.
         if (synchronized(pending) { !pending.containsKey(r.trackId) }) return
-        // Data saver on mobile data: like music downloads, wait for Wi-Fi rather than spend data.
-        while (com.music.spotui.data.DataSaver.active) {
-            delay(5_000)
+        // Data saver on mobile data: wait for Wi-Fi, woken by the network change itself (it used
+        // to poll every 5 s for as long as the queue waited).
+        if (com.music.spotui.data.DataSaver.active) {
+            com.music.spotui.data.DataSaver.awaitAvailable()
             if (synchronized(pending) { !pending.containsKey(r.trackId) }) return
         }
         val job = scope.launch {

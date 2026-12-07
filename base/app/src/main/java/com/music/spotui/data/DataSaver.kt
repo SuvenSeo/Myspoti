@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.first
 
 /**
  * Data saver (a switch in the profile menu): on mobile data or another metered network
@@ -45,6 +46,16 @@ object DataSaver {
     /** Throws [Blocked] while the saver applies: call before opening any connection. */
     fun check() {
         if (active) throw Blocked()
+    }
+
+    /**
+     * Suspends while the saver applies (a download queued on mobile data waits for Wi-Fi), and
+     * resumes the moment it stops: the network callback and the setting write [metered], [enabled],
+     * [offline], so no timer is needed. Returns at once when the saver does not apply.
+     */
+    suspend fun awaitAvailable() {
+        if (!active) return
+        androidx.compose.runtime.snapshotFlow { active }.first { !it }
     }
 
     /** For OkHttp clients (and Ktor's OkHttp engine). */
