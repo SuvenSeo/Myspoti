@@ -221,7 +221,7 @@ fun ImmersiveSheetRow(
     val menu = LocalImmersiveRowStyle.current == ImmersiveRowStyle.Menu
     val alpha = if (enabled) 1f else 0.4f
     // Read only by a row that paints in the accent, so the others never follow its fade.
-    val glyphTint = tint ?: if (tinted) accent.value.copy(alpha = alpha) else null
+    val glyphTint = tint?.copy(alpha = alpha) ?: if (tinted) accent.value.copy(alpha = alpha) else null
     val glyph: @Composable () -> Unit = {
         Box(Modifier.size(if (menu) 20.dp else 24.dp), contentAlignment = Alignment.Center) {
             when {
