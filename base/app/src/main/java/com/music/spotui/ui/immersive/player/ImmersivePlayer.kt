@@ -709,6 +709,7 @@ private fun FullBleedImmersivePlayer(
                 onSource = { showQuality = true },
                 onSourceLong = { showNerd = true },
                 sidePane = sidePane,
+                onDismissPanel = { panel = Panel.NONE },
             ) else Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                 // No handle and no bar over the sleeve: the artwork and the credits are what the
                 // finger pulls, and the chevron at the top is the way out.
@@ -1055,6 +1056,7 @@ private fun LandscapePlayer(
     onSource: () -> Unit,
     onSourceLong: () -> Unit = {},
     sidePane: Boolean = false,
+    onDismissPanel: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         // The handle: always hands its drags to the sheet.
@@ -1065,78 +1067,101 @@ private fun LandscapePlayer(
         ) {
             Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).then(tintBackground(0.35f)))
         }
-        Row(
-            Modifier.weight(1f).fillMaxWidth().padding(start = PLAYER_GUTTER, end = PLAYER_GUTTER, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(PLAYER_GUTTER),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                // With a side pane the cover stays: the panels open in the third column.
-                Crossfade(targetState = if (sidePane) Panel.NONE else panel, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerLandscapePanel") { shown ->
-                    when (shown) {
-                        Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
-                        Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
-                        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Box(
-                                Modifier
-                                    // The sleeve fills its half of a window on its side, edge to
-                                    // edge: no card on a backdrop, nothing to crop it round.
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        // The pause step back, as in the portrait layout, and the mix's beat.
-                                        val beat = 1f + MIX_BEAT_GROW * (state.mixPulse?.level() ?: 0f)
-                                        scaleX = pauseScale.value * beat
-                                        scaleY = pauseScale.value * beat
-                                    }
-                                    .dragToClose()
-                                    .swipeToChangeTrack(enabled = true, actions = actions),
-                            ) {
-                                GlideImage(
-                                    model = state.coverUrl.takeIf { it.isNotBlank() },
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    transition = CrossFade,
-                                    loading = placeholder(R.drawable.placeholder),
-                                    failure = placeholder(R.drawable.placeholder),
-                                    modifier = Modifier.fillMaxSize(),
-                                    requestBuilderTransform = CoverRequest,
-                                )
-                                SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            // A phone on its side has room for the sleeve and one column beside it: the lyrics or the
+            // queue take the controls' column and the sleeve stays where it is, rather than the two
+            // swapping places. Very short windows (a split screen) keep the swap: there is no width
+            // there for a sleeve and a panel at once.
+            val beside = !sidePane && panel != Panel.NONE &&
+                maxWidth >= BESIDE_PANE_MIN_WIDTH && maxHeight >= BESIDE_PANE_MIN_HEIGHT
+            Row(
+                Modifier.fillMaxSize().padding(start = PLAYER_GUTTER, end = PLAYER_GUTTER, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(PLAYER_GUTTER),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    // With a side pane, or a panel beside it, the cover stays.
+                    Crossfade(targetState = if (sidePane || beside) Panel.NONE else panel, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerLandscapePanel") { shown ->
+                        when (shown) {
+                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Box(
+                                    Modifier
+                                        // The sleeve fills its half of a window on its side, edge to
+                                        // edge: no card on a backdrop, nothing to crop it round.
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            // The pause step back, as in the portrait layout, and the mix's beat.
+                                            val beat = 1f + MIX_BEAT_GROW * (state.mixPulse?.level() ?: 0f)
+                                            scaleX = pauseScale.value * beat
+                                            scaleY = pauseScale.value * beat
+                                        }
+                                        .dragToClose()
+                                        .swipeToChangeTrack(enabled = true, actions = actions)
+                                        // A panel open beside the sleeve has no glyph of its own to
+                                        // close it: a tap on the sleeve does what the portrait's does.
+                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismissPanel() },
+                                ) {
+                                    GlideImage(
+                                        model = state.coverUrl.takeIf { it.isNotBlank() },
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        transition = CrossFade,
+                                        loading = placeholder(R.drawable.placeholder),
+                                        failure = placeholder(R.drawable.placeholder),
+                                        modifier = Modifier.fillMaxSize(),
+                                        requestBuilderTransform = CoverRequest,
+                                    )
+                                    SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
+                                }
                             }
                         }
                     }
                 }
-            }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                // The volume bar is the first thing to go when the window is low: the hardware keys do it too.
-                val showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on && maxHeight >= LANDSCAPE_VOLUME_MIN_HEIGHT
-                Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).verticalScroll(rememberScrollState())) {
-                    Row(Modifier.fillMaxWidth().height(HEADER_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
-                        PlayerCredits(state, actions, tint, scrolls = true, collapse = { 0f }, onMore = onMore, onSource = onSource, onSourceLong = onSourceLong)
+                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    // The volume bar is the first thing to go when the window is low: the hardware keys do it too.
+                    val showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on && maxHeight >= LANDSCAPE_VOLUME_MIN_HEIGHT
+                    Crossfade(targetState = if (beside) panel else Panel.NONE, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerBesidePanel") { shown ->
+                        when (shown) {
+                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).verticalScroll(rememberScrollState())) {
+                                    Row(Modifier.fillMaxWidth().heightIn(min = HEADER_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+                                        PlayerCredits(state, actions, tint, scrolls = true, collapse = { 0f }, onMore = onMore, onSource = onSource, onSourceLong = onSourceLong)
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    PlayerControlsBlock(
+                                        state = state, actions = actions, volume = volume,
+                                        lyricsOpen = panel == Panel.LYRICS, queueOpen = panel == Panel.QUEUE, showVolume = showVolume,
+                                        onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue, onOpenDevices = onOpenDevices,
+                                    )
+                                }
+                            }
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    PlayerControlsBlock(
-                        state = state, actions = actions, volume = volume,
-                        lyricsOpen = panel == Panel.LYRICS, queueOpen = panel == Panel.QUEUE, showVolume = showVolume,
-                        onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue, onOpenDevices = onOpenDevices,
-                    )
+                }
+                if (sidePane && panel != Panel.NONE) Box(Modifier.weight(1.1f).fillMaxHeight()) {
+                    Crossfade(targetState = panel, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerSidePane") { shown ->
+                        when (shown) {
+                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            else -> Box(Modifier.fillMaxSize())
+                        }
+                    }
                 }
             }
-            if (sidePane && panel != Panel.NONE) Box(Modifier.weight(1.1f).fillMaxHeight()) {
-                Crossfade(targetState = panel, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerSidePane") { shown ->
-                    when (shown) {
-                        Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
-                        Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
-                        else -> Box(Modifier.fillMaxSize())
-                    }
-                }
             }
-        }
     }
 }
 
 /** A window at least this wide shows the lyrics and the queue beside the cover and the controls. */
 private val SIDE_PANE_MIN_WIDTH = 1100.dp
+
+/** A window at least this wide, and this tall, puts the lyrics or the queue beside the sleeve on its side. */
+private val BESIDE_PANE_MIN_WIDTH = 520.dp
+private val BESIDE_PANE_MIN_HEIGHT = 300.dp
 
 /** The right-hand column needs about this much height to show the volume bar as well. */
 private val LANDSCAPE_VOLUME_MIN_HEIGHT = 400.dp
@@ -1333,6 +1358,7 @@ fun OriginalImmersivePlayer(
                 onSource = { showQuality = true },
                 onSourceLong = { showNerd = true },
                 sidePane = sidePane,
+                onDismissPanel = { panel = OriginalPanel.NONE },
             ) else Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 // The handle: always hands its drags to the sheet.
                 Box(
@@ -1740,6 +1766,7 @@ private fun OriginalLandscapePlayer(
     onSource: () -> Unit,
     onSourceLong: () -> Unit = {},
     sidePane: Boolean = false,
+    onDismissPanel: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         // The handle: always hands its drags to the sheet.
@@ -1750,76 +1777,94 @@ private fun OriginalLandscapePlayer(
         ) {
             Box(Modifier.width(36.dp).height(5.dp).clip(CircleShape).then(tintBackground(0.35f)))
         }
-        Row(
-            Modifier.weight(1f).fillMaxWidth().padding(start = ORIGINAL_PLAYER_GUTTER, end = ORIGINAL_PLAYER_GUTTER, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(ORIGINAL_PLAYER_GUTTER),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                val side = minOf(maxWidth, maxHeight)
-                // With a side pane the cover stays: the panels open in the third column.
-                Crossfade(targetState = if (sidePane) OriginalPanel.NONE else panel, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerLandscapePanel") { shown ->
-                    when (shown) {
-                        OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
-                        OriginalPanel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
-                        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Box(
-                                Modifier
-                                    .size(side)
-                                    .graphicsLayer {
-                                        // The pause step back, as in the portrait layout, and the mix's beat.
-                                        val beat = 1f + ORIGINAL_MIX_BEAT_GROW * (state.mixPulse?.level() ?: 0f)
-                                        scaleX = pauseScale.value * beat
-                                        scaleY = pauseScale.value * beat
-                                        shadowElevation = 10.dp.toPx()
-                                        shape = OriginalArtCorner
-                                        clip = true
-                                    }
-                                    .background(Color.Black.copy(alpha = 0.18f))
-                                    .dragToClose()
-                                    .originalSwipeToChangeTrack(enabled = true, actions = actions),
-                            ) {
-                                GlideImage(
-                                    model = state.coverUrl.takeIf { it.isNotBlank() },
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    transition = CrossFade,
-                                    loading = placeholder(R.drawable.placeholder),
-                                    failure = placeholder(R.drawable.placeholder),
-                                    modifier = Modifier.fillMaxSize(),
-                                    requestBuilderTransform = OriginalCoverRequest,
-                                )
-                                SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(ORIGINAL_COVER_DECODE_PX) }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            // A phone on its side has room for the sleeve and one column beside it: the lyrics or the
+            // queue take the controls' column, as in the Full bleed player; very short windows keep the
+            // swap, having no width for a sleeve and a panel at once.
+            val beside = !sidePane && panel != OriginalPanel.NONE &&
+                maxWidth >= BESIDE_PANE_MIN_WIDTH && maxHeight >= BESIDE_PANE_MIN_HEIGHT
+            Row(
+                Modifier.fillMaxSize().padding(start = ORIGINAL_PLAYER_GUTTER, end = ORIGINAL_PLAYER_GUTTER, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(ORIGINAL_PLAYER_GUTTER),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    val side = minOf(maxWidth, maxHeight)
+                    // With a side pane, or a panel beside it, the cover stays.
+                    Crossfade(targetState = if (sidePane || beside) OriginalPanel.NONE else panel, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerLandscapePanel") { shown ->
+                        when (shown) {
+                            OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            OriginalPanel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Box(
+                                    Modifier
+                                        .size(side)
+                                        .graphicsLayer {
+                                            // The pause step back, as in the portrait layout, and the mix's beat.
+                                            val beat = 1f + ORIGINAL_MIX_BEAT_GROW * (state.mixPulse?.level() ?: 0f)
+                                            scaleX = pauseScale.value * beat
+                                            scaleY = pauseScale.value * beat
+                                            shadowElevation = 10.dp.toPx()
+                                            shape = OriginalArtCorner
+                                            clip = true
+                                        }
+                                        .background(Color.Black.copy(alpha = 0.18f))
+                                        .dragToClose()
+                                        .originalSwipeToChangeTrack(enabled = true, actions = actions)
+                                        // A panel open beside the sleeve has no glyph of its own to
+                                        // close it: a tap on the sleeve does what the portrait's does.
+                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismissPanel() },
+                                ) {
+                                    GlideImage(
+                                        model = state.coverUrl.takeIf { it.isNotBlank() },
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        transition = CrossFade,
+                                        loading = placeholder(R.drawable.placeholder),
+                                        failure = placeholder(R.drawable.placeholder),
+                                        modifier = Modifier.fillMaxSize(),
+                                        requestBuilderTransform = OriginalCoverRequest,
+                                    )
+                                    SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(ORIGINAL_COVER_DECODE_PX) }
+                                }
                             }
                         }
                     }
                 }
-            }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                // The volume bar is the first thing to go when the window is low: the hardware keys do it too.
-                val showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on && maxHeight >= ORIGINAL_LANDSCAPE_VOLUME_MIN_HEIGHT
-                Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).verticalScroll(rememberScrollState())) {
-                    Row(Modifier.fillMaxWidth().height(ORIGINAL_HEADER_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
-                        OriginalPlayerCredits(state, actions, tint, scrolls = true, collapse = { 0f }, onMore = onMore, onSource = onSource, onSourceLong = onSourceLong)
+                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    // The volume bar is the first thing to go when the window is low: the hardware keys do it too.
+                    val showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on && maxHeight >= ORIGINAL_LANDSCAPE_VOLUME_MIN_HEIGHT
+                    Crossfade(targetState = if (beside) panel else OriginalPanel.NONE, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerBesidePanel") { shown ->
+                        when (shown) {
+                            OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            OriginalPanel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).verticalScroll(rememberScrollState())) {
+                                    Row(Modifier.fillMaxWidth().heightIn(min = ORIGINAL_HEADER_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+                                        OriginalPlayerCredits(state, actions, tint, scrolls = true, collapse = { 0f }, onMore = onMore, onSource = onSource, onSourceLong = onSourceLong)
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    OriginalControlsBlock(
+                                        state = state, actions = actions, volume = volume,
+                                        lyricsOpen = panel == OriginalPanel.LYRICS, queueOpen = panel == OriginalPanel.QUEUE, showVolume = showVolume,
+                                        onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue, onOpenDevices = onOpenDevices,
+                                    )
+                                }
+                            }
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    OriginalControlsBlock(
-                        state = state, actions = actions, volume = volume,
-                        lyricsOpen = panel == OriginalPanel.LYRICS, queueOpen = panel == OriginalPanel.QUEUE, showVolume = showVolume,
-                        onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue, onOpenDevices = onOpenDevices,
-                    )
+                }
+                if (sidePane && panel != OriginalPanel.NONE) Box(Modifier.weight(1.1f).fillMaxHeight()) {
+                    Crossfade(targetState = panel, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerSidePane") { shown ->
+                        when (shown) {
+                            OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            OriginalPanel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            else -> Box(Modifier.fillMaxSize())
+                        }
+                    }
                 }
             }
-            if (sidePane && panel != OriginalPanel.NONE) Box(Modifier.weight(1.1f).fillMaxHeight()) {
-                Crossfade(targetState = panel, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerSidePane") { shown ->
-                    when (shown) {
-                        OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
-                        OriginalPanel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
-                        else -> Box(Modifier.fillMaxSize())
-                    }
-                }
             }
-        }
     }
 }
 
