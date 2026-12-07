@@ -363,7 +363,7 @@ private fun ArtistOverviewContent(
                         onClick = {
                             if (tracks.isNotEmpty()) Graph.currentSongState.startShuffled(tracks.map { it.song })
                         },
-                        tint = if (isThisArtist && Graph.currentSongState.shuffle.value) Immersive.Accent else Immersive.Text,
+                        tint = if (isThisArtist && Graph.currentSongState.shuffle.value) Immersive.AccentInk else Immersive.Text,
                         size = SideButton,
                     )
                     ArtistPlayCircle(
@@ -377,7 +377,7 @@ private fun ArtistOverviewContent(
                         },
                         size = PlayButton,
                         iconScale = PLAY_ICON_SCALE,
-                        containerColor = Color.White,
+                        containerColor = Immersive.Text,
                     )
                     ImmersiveCircleButton(
                         icon = if (isFollowing) Icons.Rounded.Check else Icons.Rounded.PersonAdd,
@@ -388,7 +388,7 @@ private fun ArtistOverviewContent(
                             com.music.spotui.di.Haptics.toggle(on)
                             SongPlayer.setSaved("spotify:artist:${overview.id}", on)
                         },
-                        tint = if (isFollowing) Immersive.Accent else Immersive.Text,
+                        tint = if (isFollowing) Immersive.AccentInk else Immersive.Text,
                         size = SideButton,
                     )
                 }

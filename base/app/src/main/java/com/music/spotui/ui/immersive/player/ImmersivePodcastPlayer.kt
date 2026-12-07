@@ -641,7 +641,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                     shape = OriginalArtCorner
                     clip = true
                 }
-                .background(Color.Black.copy(alpha = 0.18f))
+                .background(Immersive.Scrim.copy(alpha = 0.18f))
                 .dragToClose(),
         ) {
             GlideImage(

@@ -712,7 +712,7 @@ private fun CrossfadePage(back: () -> Unit) {
                                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { automix.clearCache() }
                                 cacheRefresh++
                             }
-                        }) { Text(stringResource(R.string.settings_automix_cache_clear), color = if ((cacheBytes ?: 0L) > 0L) Immersive.Accent else Immersive.TextSecondary) }
+                        }) { Text(stringResource(R.string.settings_automix_cache_clear), color = if ((cacheBytes ?: 0L) > 0L) Immersive.AccentInk else Immersive.TextSecondary) }
                     },
                 )
             }
@@ -724,7 +724,7 @@ private fun CrossfadePage(back: () -> Unit) {
         text = { Text(stringResource(R.string.settings_automix_intro_text), style = Immersive.Subhead) },
         confirmButton = {
             TextButton(onClick = { intro = false; com.music.spotui.ui.components.AutoMixIntro.markSeen() }) {
-                Text(stringResource(R.string.settings_automix_intro_ok), color = Immersive.Accent)
+                Text(stringResource(R.string.settings_automix_intro_ok), color = Immersive.AccentInk)
             }
         },
     )
@@ -843,7 +843,7 @@ private fun StoragePage(back: () -> Unit) {
             }
         },
         dismissButton = {
-            TextButton(onClick = { ask = false }) { Text(stringResource(R.string.add_to_playlist_button_cancel), color = Immersive.Accent) }
+            TextButton(onClick = { ask = false }) { Text(stringResource(R.string.add_to_playlist_button_cancel), color = Immersive.AccentInk) }
         },
     )
 }
@@ -936,14 +936,20 @@ private fun DataPage(back: () -> Unit) {
             }
         }
     }
-    // Over the page: what the import will do, and where the text goes.
+    // Over the page: what the import will do, and where the text goes. On the night plate in dark;
+    // the light appearance's raised plate and ink in daylight, where the dialog would otherwise be
+    // a dark card with its own dark words on it.
     if (importing) androidx.compose.material3.AlertDialog(
         onDismissRequest = { importing = false },
-        containerColor = com.music.spotui.ui.theme.tone(0xFF282828),
-        title = { Text(stringResource(R.string.settings_backup_import), color = com.music.spotui.ui.theme.AppText) },
+        containerColor = if (Immersive.light) Immersive.Raised else com.music.spotui.ui.theme.tone(0xFF282828),
+        title = { Text(stringResource(R.string.settings_backup_import), color = if (Immersive.light) Immersive.Text else com.music.spotui.ui.theme.AppText) },
         text = {
             Column {
-                Text(stringResource(R.string.settings_backup_import_detail), color = com.music.spotui.ui.theme.AppMuted, fontSize = 13.sp)
+                Text(
+                    stringResource(R.string.settings_backup_import_detail),
+                    color = if (Immersive.light) Immersive.TextSecondary else com.music.spotui.ui.theme.AppMuted,
+                    fontSize = 13.sp,
+                )
                 androidx.compose.material3.OutlinedTextField(
                     value = pasted,
                     onValueChange = { pasted = it },
@@ -964,7 +970,7 @@ private fun DataPage(back: () -> Unit) {
         },
         dismissButton = {
             androidx.compose.material3.TextButton(onClick = { importing = false }) {
-                Text(stringResource(R.string.cancel), color = com.music.spotui.ui.theme.AppText)
+                Text(stringResource(R.string.cancel), color = if (Immersive.light) Immersive.Text else com.music.spotui.ui.theme.AppText)
             }
         },
     )

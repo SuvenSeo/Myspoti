@@ -1023,7 +1023,7 @@ private fun RowScope.PlayerCredits(
             text = sourceLabel.ifEmpty { " " },
             style = Immersive.Caption.copy(lineHeight = 14.sp),
             // Lossless says so in the accent, lossy and Spotify stay quiet: one glance, no reading.
-            color = if (lossless) com.music.spotui.ui.immersive.Immersive.Accent else tint.value.copy(alpha = 0.6f),
+            color = if (lossless) com.music.spotui.ui.immersive.Immersive.AccentInk else tint.value.copy(alpha = 0.6f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier

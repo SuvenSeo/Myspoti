@@ -133,7 +133,7 @@ fun ImmersiveEpisodesScreen(navController: NavController) {
                     Text(
                         text = stringResource(com.music.spotui.ui.components.episodeFilterLabel(filter)),
                         style = Immersive.Subhead.copy(
-                            color = if (filter == com.music.spotui.data.preferences.EpisodeFilter.ALL) Immersive.TextSecondary else Immersive.Accent,
+                            color = if (filter == com.music.spotui.data.preferences.EpisodeFilter.ALL) Immersive.TextSecondary else Immersive.AccentInk,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                         ),
                         modifier = Modifier

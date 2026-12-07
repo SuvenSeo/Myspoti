@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -38,6 +39,7 @@ import com.music.spotui.ui.immersive.components.ImmersiveSearchField
 import com.music.spotui.ui.immersive.components.ImmersiveShelfCard
 import com.music.spotui.ui.immersive.components.ImmersiveShelfRow
 import com.music.spotui.ui.immersive.components.SectionHeader
+import com.music.spotui.ui.immersive.pages.ImmersiveGroupRow
 import com.music.spotui.ui.immersive.pages.ImmersiveSegmentedControl
 import com.music.spotui.ui.immersive.pages.ImmersiveSwitchRow
 import com.music.spotui.ui.immersive.player.ImmersivePlayer
@@ -199,6 +201,58 @@ class ScreenShotsTest {
         PlayerStylePref.set(app, style)
         ImmersivePlayer(songState(), ImmersivePlayerActions(), Modifier.fillMaxSize())
     }
+
+    /**
+     * The pieces the pages are made of that a light page can lose: chips, a row whose title is in
+     * the accent with a download badge, the round toggles, a grouped row and the bar over a page.
+     */
+    @Composable
+    private fun controlsPage() = page {
+        Column(Modifier.fillMaxSize().padding(horizontal = Immersive.Gutter)) {
+            Spacer(Modifier.height(24.dp))
+            com.music.spotui.ui.immersive.screens.ImmersiveChipRow(horizontalPadding = 0.dp) {
+                com.music.spotui.ui.immersive.screens.ImmersiveChip("All", selected = true, onClick = {})
+                com.music.spotui.ui.immersive.screens.ImmersiveChip("Made for you", selected = false, onClick = {})
+            }
+            com.music.spotui.ui.immersive.components.ImmersiveListRow(
+                title = "Midnight City", subtitle = "M83 · Album", imageUrl = null, round = false,
+                onClick = {}, playing = true,
+                trailing = { com.music.spotui.ui.components.DownloadBadge(com.music.spotui.data.offline.OfflineStatus.Done) },
+            )
+            com.music.spotui.ui.immersive.components.ImmersiveListRow(
+                title = "Nightcall", subtitle = "Kavinsky · Album", imageUrl = null, round = false,
+                onClick = {},
+                trailing = { com.music.spotui.ui.components.DownloadBadge(com.music.spotui.data.offline.OfflineStatus.Queued) },
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                com.music.spotui.ui.immersive.components.ImmersiveToggleChip(
+                    Icons.Rounded.Favorite, "Like", on = false, onClick = {},
+                )
+                com.music.spotui.ui.immersive.components.ImmersiveToggleChip(
+                    Icons.Rounded.Favorite, "Liked", on = true, onClick = {},
+                )
+                com.music.spotui.ui.immersive.components.ImmersiveCircleButton(
+                    Icons.Rounded.Person, "Follow", onClick = {},
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.fillMaxWidth().clip(Immersive.Card).background(Immersive.Raised)) {
+                com.music.spotui.ui.immersive.pages.ImmersiveGroupRow("Downloaded albums", value = "42", chevron = true, onClick = {})
+                Box(Modifier.fillMaxWidth().height(0.5.dp).padding(horizontal = 16.dp).background(Immersive.Separator))
+                com.music.spotui.ui.immersive.pages.ImmersiveGroupRow("Clear cache", value = "1.2 GB", onClick = {})
+            }
+        }
+        com.music.spotui.ui.immersive.shell.ImmersiveTopBar(
+            title = "Night Drive",
+            collapse = { 1f },
+            onBack = {},
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+    }
+
+    @Test fun controlsDark() = dark("controls") { controlsPage() }
+    @Test fun controlsLight() = light("controls") { controlsPage() }
 
     @Test fun homeDark() = dark("home") { homePage() }
     @Test fun homeLight() = light("home") { homePage() }

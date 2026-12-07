@@ -264,7 +264,7 @@ fun ImmersiveProfileScreen(navController: NavController, userId: String, userNam
             }) { Text(stringResource(R.string.profile_block), style = Immersive.BodyStrong.copy(color = Color(0xFFF15E6C))) }
         },
         dismissButton = {
-            TextButton(onClick = { blockAsk = false }) { Text(stringResource(R.string.cancel), style = Immersive.BodyStrong.copy(color = Immersive.Accent)) }
+            TextButton(onClick = { blockAsk = false }) { Text(stringResource(R.string.cancel), style = Immersive.BodyStrong.copy(color = Immersive.AccentInk)) }
         },
     )
 }
@@ -274,7 +274,7 @@ fun ImmersiveProfileScreen(navController: NavController, userId: String, userNam
 private fun CountLink(text: String, onClick: () -> Unit) {
     Text(
         text = text,
-        style = Immersive.Subhead.copy(color = Immersive.Accent),
+        style = Immersive.Subhead.copy(color = Immersive.AccentInk),
         modifier = Modifier
             .immersiveClickable(onClick = onClick, pressedScale = 0.95f)
             .padding(horizontal = 6.dp, vertical = 6.dp),

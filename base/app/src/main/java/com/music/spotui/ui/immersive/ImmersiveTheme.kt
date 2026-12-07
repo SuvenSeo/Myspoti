@@ -4,6 +4,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,6 +56,22 @@ object Immersive {
      * same accents is 6.16–10.94:1, which is why the explicit badge and the play pill already use it.
      */
     val OnAccent: Color = Color.Black
+    /**
+     * A label on an accent fill that dark has always drawn in white (the selected segment, a chosen
+     * filter, an install button): white in dark, [OnAccent] in light, where white on the pink is
+     * 3.15:1 and under the 4.5:1 body text needs. Dark resolves to exactly the white it was.
+     */
+    val OnAccentLabel: Color get() = if (light) OnAccent else Color.White
+    /**
+     * The accent as ink on the page (a link, a playing title, the Play and Shuffle words). The accent
+     * is a fill colour: on the light page it measures 3.15:1 — 3.02:1 over the page itself — under
+     * the 4.5:1 body text needs, so in light it is the same hue taken deeper until it clears 5:1 on
+     * [Raised] — headroom that keeps it at 4.7:1 and up over the page and the glass plates too.
+     * Dark is the accent exactly, as it always was.
+     */
+    val AccentInk: Color get() = inkOf(Accent)
+    /** [color] as ink on the page: the colour in dark; in light, taken deeper until it clears 5:1 on [Raised]. */
+    fun inkOf(color: Color): Color = if (light) deepen(color, Raised, 5f) else color
     /** The flat glass body with nothing to sample; black-based under the AMOLED setting, near-white in light. */
     val GlassFill: Color get() = if (light) Color(0xFFF4F4F7).copy(alpha = 0.88f)
         else (if (app.myspoti.power.EnergySettings.oledBlack) Color.Black else Color(0xFF2C2C34)).copy(alpha = 0.88f)
@@ -160,6 +178,25 @@ object Immersive {
     val RowHeight = 60.dp
     /** Room the floating tab bar and mini player take at the bottom of every page. */
     val BottomChrome = 170.dp
+}
+
+/** [color] taken towards black, hue and saturation kept, until it reaches [target] on [background]. */
+private fun deepen(color: Color, background: Color, target: Float): Color {
+    fun ratio(c: Color): Float {
+        val a = c.luminance()
+        val b = background.luminance()
+        return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+    }
+    if (ratio(color) >= target) return color
+    val hsl = FloatArray(3)
+    androidx.core.graphics.ColorUtils.colorToHSL(color.toArgb(), hsl)
+    var lightness = hsl[2]
+    while (lightness > 0f) {
+        lightness = (lightness - 0.02f).coerceAtLeast(0f)
+        val darker = Color(androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf(hsl[0], hsl[1], lightness)))
+        if (ratio(darker) >= target) return darker
+    }
+    return Color.Black
 }
 
 /**

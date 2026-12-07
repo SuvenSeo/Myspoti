@@ -91,7 +91,7 @@ fun ImmersiveEqualizerScreen(navController: NavController) {
             if (pref.enabled && com.music.spotui.data.preferences.AutoEq.clips(pref.gains, pref.preamp)) {
                 val fixed = com.music.spotui.data.preferences.AutoEq.headroomFor(pref.gains)
                 row {
-                    Text(stringResource(R.string.eq_clip_fix, dbText(fixed)), style = Immersive.Caption.copy(color = Immersive.Accent, fontWeight = FontWeight.Bold),
+                    Text(stringResource(R.string.eq_clip_fix, dbText(fixed)), style = Immersive.Caption.copy(color = Immersive.AccentInk, fontWeight = FontWeight.Bold),
                         modifier = Modifier.fillMaxWidth().clickable { pref.setPreamp(ctx, fixed) }.padding(horizontal = 16.dp, vertical = 10.dp))
                 }
             }

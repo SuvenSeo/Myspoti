@@ -111,7 +111,7 @@ fun SectionHeader(
         if (onSeeAll != null) {
             Text(
                 text = stringResource(R.string.immersive_shell_see_all),
-                style = Immersive.Subhead.copy(color = Immersive.Accent, fontWeight = FontWeight.Medium),
+                style = Immersive.Subhead.copy(color = Immersive.AccentInk, fontWeight = FontWeight.Medium),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = onSeeAll)
                     .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
@@ -206,7 +206,7 @@ fun ImmersiveShelfCard(
             text = title,
             style = Immersive.Body.copy(
                 fontWeight = FontWeight.Medium,
-                color = if (playing) Immersive.Accent else Immersive.Text,
+                color = if (playing) Immersive.AccentInk else Immersive.Text,
             ),
             textAlign = if (round) TextAlign.Center else TextAlign.Start,
             maxLines = 1,
@@ -267,19 +267,19 @@ fun ImmersiveLargeAlbumCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomStart)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Immersive.Scrim.copy(alpha = 0.78f))))
                 .padding(start = 16.dp, end = 16.dp, top = 34.dp, bottom = 14.dp),
         ) {
             Text(
                 text = title,
-                style = Immersive.Headline.copy(color = if (playing) Immersive.Accent else Color.White),
+                style = Immersive.Headline.copy(color = if (playing) Immersive.AccentInk else Immersive.OnArtwork),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    style = Immersive.Subhead.copy(color = Color.White.copy(alpha = 0.72f)),
+                    style = Immersive.Subhead.copy(color = Immersive.OnArtwork.copy(alpha = 0.72f)),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

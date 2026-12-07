@@ -163,7 +163,7 @@ internal fun ImmersiveSwipeToQueue(song: SongsModel, content: @Composable () -> 
                 Icon(
                     Icons.AutoMirrored.Rounded.PlaylistAdd,
                     contentDescription = stringResource(R.string.add_to_queue_action_content_description),
-                    tint = Color.White,
+                    tint = Immersive.OnAccentLabel,
                     modifier = Modifier.padding(horizontal = 24.dp).size(26.dp),
                 )
             }
@@ -228,7 +228,7 @@ internal fun ImmersiveAboutText(
         if (clipped || expanded) {
             Text(
                 text = stringResource(if (expanded) R.string.immersive_detail_less else R.string.immersive_detail_more),
-                style = Immersive.Subhead.copy(color = Immersive.Accent),
+                style = Immersive.Subhead.copy(color = Immersive.AccentInk),
                 modifier = Modifier
                     .clickable { expanded = !expanded }
                     .padding(vertical = 6.dp),
@@ -593,7 +593,7 @@ internal fun AppleTrackRow(
 ) {
     val haptics = LocalHapticFeedback.current
     val titleColor by androidx.compose.animation.animateColorAsState(
-        targetValue = if (current) Immersive.Accent else Immersive.Text,
+        targetValue = if (current) Immersive.AccentInk else Immersive.Text,
         label = "apple row title",
     )
     val subtitle = if (song.album.isNotBlank() && song.singer.isNotBlank()) "${song.singer} · ${song.album}" else song.singer.ifBlank { song.album }

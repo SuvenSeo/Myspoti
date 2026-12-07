@@ -575,7 +575,7 @@ private fun ShortcutGrid(navController: NavController, items: List<HomeItem>, pl
                         Text(
                             text = item.name,
                             style = Immersive.Subhead.copy(
-                                color = if (playing) Immersive.Accent else Immersive.Text,
+                                color = if (playing) Immersive.AccentInk else Immersive.Text,
                                 fontWeight = FontWeight.SemiBold,
                                 lineHeight = 17.sp,
                             ),

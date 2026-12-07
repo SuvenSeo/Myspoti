@@ -385,7 +385,7 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
                 askRemoveDownloads = false
                 OfflineCollections.remove(p.uri)
                 Toast.makeText(context, context.getString(R.string.toast_undownload), Toast.LENGTH_SHORT).show()
-            }) { Text(stringResource(R.string.playlist_entity_remove_download_dialog_positive_button), style = Immersive.BodyStrong.copy(color = Immersive.Accent)) }
+            }) { Text(stringResource(R.string.playlist_entity_remove_download_dialog_positive_button), style = Immersive.BodyStrong.copy(color = Immersive.AccentInk)) }
         },
         dismissButton = {
             TextButton(onClick = { askRemoveDownloads = false }) {
@@ -768,7 +768,7 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
                         icon = Icons.Rounded.Search,
                         contentDescription = stringResource(R.string.immersive_detail_find),
                         onClick = { finding = !finding },
-                        tint = if (finding) Immersive.Accent else Immersive.Text,
+                        tint = if (finding) Immersive.AccentInk else Immersive.Text,
                     )
                     if (findable) Box {
                         ImmersiveBarAction(
@@ -890,21 +890,21 @@ private fun ContextHeader(
                     icon = if (saved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     contentDescription = stringResource(if (saved) R.string.immersive_detail_unsave else R.string.immersive_detail_save),
                     onClick = onToggleSaved,
-                    tint = if (saved) Immersive.Accent else Immersive.Text,
+                    tint = if (saved) Immersive.AccentInk else Immersive.Text,
                 )
                 PageDownloadButton(p, onAskRemoveDownloads)
                 if (SmartShuffle.canPlay(p.uri)) ImmersiveCircleButton(
                     icon = Icons.Rounded.AutoAwesome,
                     contentDescription = stringResource(R.string.smart_shuffle_title),
                     onClick = onToggleSmart,
-                    tint = if (smart) Immersive.Accent else Immersive.Text,
+                    tint = if (smart) Immersive.AccentInk else Immersive.Text,
                 )
                 // "Move": a handle on each song, to put them in another order (again: done).
                 if (moving != null) ImmersiveCircleButton(
                     icon = Icons.Rounded.DragHandle,
                     contentDescription = stringResource(if (moving) R.string.done else R.string.edit_playlist_items_move_chip),
                     onClick = onMove,
-                    tint = if (moving) Immersive.Accent else Immersive.Text,
+                    tint = if (moving) Immersive.AccentInk else Immersive.Text,
                 )
             }
         }
@@ -981,7 +981,7 @@ private fun AppleContextHeader(
                     icon = if (shuffled && smart) Icons.Rounded.AutoAwesome else Icons.Rounded.Shuffle,
                     contentDescription = stringResource(R.string.immersive_shell_shuffle),
                     onClick = onShuffle,
-                    tint = if (shuffled) Immersive.Accent else Immersive.Text,
+                    tint = if (shuffled) Immersive.AccentInk else Immersive.Text,
                 )
                 ApplePlayPill(playing = thisPlaying, onClick = onPlay)
                 if (p.type == "liked") {
@@ -994,7 +994,7 @@ private fun AppleContextHeader(
                         icon = if (saved) Icons.Rounded.Favorite else Icons.Rounded.Add,
                         contentDescription = stringResource(if (saved) R.string.immersive_detail_unsave else R.string.immersive_detail_save),
                         onClick = onToggleSaved,
-                        tint = if (saved) Immersive.Accent else Immersive.Text,
+                        tint = if (saved) Immersive.AccentInk else Immersive.Text,
                     )
                 }
             }
@@ -1006,14 +1006,14 @@ private fun AppleContextHeader(
                     icon = Icons.Rounded.AutoAwesome,
                     contentDescription = stringResource(R.string.smart_shuffle_title),
                     onClick = onToggleSmart,
-                    tint = if (smart) Immersive.Accent else Immersive.Text,
+                    tint = if (smart) Immersive.AccentInk else Immersive.Text,
                     size = 40.dp,
                 )
                 if (moving != null) ImmersiveCircleButton(
                     icon = Icons.Rounded.DragHandle,
                     contentDescription = stringResource(if (moving) R.string.done else R.string.edit_playlist_items_move_chip),
                     onClick = onMove,
-                    tint = if (moving) Immersive.Accent else Immersive.Text,
+                    tint = if (moving) Immersive.AccentInk else Immersive.Text,
                     size = 40.dp,
                 )
                 // The bar these replaced carried "find" and "sort": they live here now, beside the
@@ -1022,7 +1022,7 @@ private fun AppleContextHeader(
                     icon = Icons.Rounded.Search,
                     contentDescription = stringResource(R.string.immersive_detail_find),
                     onClick = onFind,
-                    tint = if (finding) Immersive.Accent else Immersive.Text,
+                    tint = if (finding) Immersive.AccentInk else Immersive.Text,
                     size = 40.dp,
                 )
                 if (sortable) Box {
@@ -1119,19 +1119,19 @@ private fun ApplePlayPill(playing: Boolean, onClick: () -> Unit) {
             .widthIn(min = 132.dp)
             .heightIn(min = 46.dp)
             .clip(CircleShape)
-            .background(Color.White)
+            .background(Immersive.Text)
             .immersiveClickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlyphSwap(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow) {
-            Icon(it, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+            Icon(it, contentDescription = null, tint = Immersive.Page, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(8.dp))
         Text(
             text = stringResource(if (playing) R.string.immersive_detail_pause else R.string.collection_play),
-            style = Immersive.BodyStrong.copy(color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+            style = Immersive.BodyStrong.copy(color = Immersive.Page, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
             maxLines = 1,
         )
     }
@@ -1152,7 +1152,7 @@ private fun HeaderOwnerAndMeta(
 ) {
     // One line of the owner: the accent on the page this app had, a softer white on the Apple page.
     val ownerStyle = if (apple) Immersive.Subhead.copy(fontSize = 15.sp, lineHeight = 20.sp, color = Immersive.Text.copy(alpha = 0.7f))
-        else Immersive.Headline.copy(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal, color = Immersive.Accent)
+        else Immersive.Headline.copy(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal, color = Immersive.AccentInk)
     val metaStyle = if (apple) Immersive.Caption.copy(fontSize = 12.sp, color = Immersive.TextTertiary)
         else Immersive.Caption.copy(fontWeight = FontWeight.Medium)
     if (members.size > 1) {
@@ -1283,7 +1283,7 @@ private fun SortMenu(open: Boolean, sort: TrackOrder, onDismiss: () -> Unit, onS
                 text = {
                     Text(
                         stringResource(option.label),
-                        style = Immersive.Body.copy(color = if (option == sort.sort) Immersive.Accent else Immersive.Text),
+                        style = Immersive.Body.copy(color = if (option == sort.sort) Immersive.AccentInk else Immersive.Text),
                     )
                 },
                 trailingIcon = if (option == sort.sort) {
@@ -1354,7 +1354,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.immersiveRecommended(
                 )
             }
             androidx.compose.material3.TextButton(onClick = { vm.loadRecs(p, refresh = true) }) {
-                Text(stringResource(R.string.recommended_songs_refresh), color = Immersive.Accent, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.recommended_songs_refresh), color = Immersive.AccentInk, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -1412,7 +1412,7 @@ private fun InviteJoinBar(vm: ContextViewModel, p: ContextPageModel, modifier: M
         Text(stringResource(R.string.playlist_invite_banner), style = Immersive.Body, modifier = Modifier.weight(1f).padding(end = 12.dp))
         androidx.compose.material3.Button(
             enabled = !joining,
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Immersive.Accent, contentColor = Color.White),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Immersive.Accent, contentColor = Immersive.OnAccentLabel),
             onClick = {
                 joining = true
                 com.music.spotui.data.api.InviteLinks.join(context, offered, p) { ok ->

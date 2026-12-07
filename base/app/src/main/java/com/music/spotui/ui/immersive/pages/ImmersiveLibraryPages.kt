@@ -104,7 +104,7 @@ fun ImmersiveFolderScreen(navController: NavController, uri: String, initialName
         },
         dismissButton = {
             TextButton(onClick = { deletingFolder = false }) {
-                Text(stringResource(R.string.cancel), style = Immersive.BodyStrong.copy(color = Immersive.Accent))
+                Text(stringResource(R.string.cancel), style = Immersive.BodyStrong.copy(color = Immersive.AccentInk))
             }
         },
     )

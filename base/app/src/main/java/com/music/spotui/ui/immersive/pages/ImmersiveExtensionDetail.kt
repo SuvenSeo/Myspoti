@@ -391,7 +391,7 @@ fun ImmersiveExtensionScreen(navController: NavController, id: String) {
         },
         dismissButton = {
             TextButton(onClick = { uninstall = false }) {
-                Text(stringResource(R.string.extensions_cancel), style = Immersive.BodyStrong.copy(color = Immersive.Accent))
+                Text(stringResource(R.string.extensions_cancel), style = Immersive.BodyStrong.copy(color = Immersive.AccentInk))
             }
         },
     )

@@ -89,7 +89,7 @@ data class SwipeStyle(
 fun immersiveSwipeStyle(): SwipeStyle = SwipeStyle(
     row = com.music.spotui.ui.immersive.Immersive.Page,
     accent = com.music.spotui.ui.immersive.Immersive.Accent,
-    onAccent = Color.White,
+    onAccent = com.music.spotui.ui.immersive.Immersive.OnAccentLabel,
 )
 
 /**

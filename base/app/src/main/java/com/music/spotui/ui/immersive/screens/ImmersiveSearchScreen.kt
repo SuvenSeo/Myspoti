@@ -433,7 +433,7 @@ private fun LazyListScope.recentQueries(
             )
             Text(
                 text = stringResource(R.string.chat_content_picker_clear_recent_searches),
-                style = Immersive.Subhead.copy(color = Immersive.Accent, fontWeight = FontWeight.Medium),
+                style = Immersive.Subhead.copy(color = Immersive.AccentInk, fontWeight = FontWeight.Medium),
                 modifier = Modifier
                     .clip(CircleShape)
                     .clickable(role = Role.Button, onClick = onClear)
@@ -491,7 +491,7 @@ private fun LazyListScope.recentSearches(
             )
             Text(
                 text = stringResource(R.string.chat_content_picker_clear_recent_searches),
-                style = Immersive.Subhead.copy(color = Immersive.Accent, fontWeight = FontWeight.Medium),
+                style = Immersive.Subhead.copy(color = Immersive.AccentInk, fontWeight = FontWeight.Medium),
                 modifier = Modifier
                     .clip(CircleShape)
                     .clickable(role = Role.Button, onClick = onClear)

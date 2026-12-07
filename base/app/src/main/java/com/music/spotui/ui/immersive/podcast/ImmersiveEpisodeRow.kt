@@ -63,7 +63,7 @@ internal fun ImmersiveEpisodeRow(
 ) {
     val date = episodeDateLabel(episode.releaseDate)
     val minutes = episodeMinutes(episode.durationMs)
-    val titleColor by animateColorAsState(if (playing) Immersive.Accent else Immersive.Text, label = "episode row title")
+    val titleColor by animateColorAsState(if (playing) Immersive.AccentInk else Immersive.Text, label = "episode row title")
     Column(modifier.fillMaxWidth()) {
         Column(
             Modifier
@@ -90,7 +90,7 @@ internal fun ImmersiveEpisodeRow(
                         if (isNew) {
                             Text(
                                 text = stringResource(R.string.episode_new),
-                                style = Immersive.Caption.copy(color = Immersive.Accent, fontWeight = FontWeight.Bold),
+                                style = Immersive.Caption.copy(color = Immersive.AccentInk, fontWeight = FontWeight.Bold),
                                 maxLines = 1,
                                 modifier = Modifier.padding(end = 6.dp),
                             )
@@ -107,7 +107,7 @@ internal fun ImmersiveEpisodeRow(
                         if (started) {
                             Text(
                                 text = stringResource(R.string.episode_remaining, episodeClock(episode.durationMs - episode.playedPositionMs)),
-                                style = Immersive.Caption.copy(color = Immersive.Accent),
+                                style = Immersive.Caption.copy(color = Immersive.AccentInk),
                                 maxLines = 1,
                                 modifier = Modifier.padding(start = 8.dp),
                             )
@@ -163,7 +163,7 @@ internal fun PlayDisc(playing: Boolean, onClick: () -> Unit, modifier: Modifier 
             Icon(
                 imageVector = if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 contentDescription = stringResource(if (on) R.string.notif_action_pause else R.string.episode_play),
-                tint = Color.White,
+                tint = Immersive.OnAccentLabel,
                 modifier = Modifier.size(24.dp),
             )
         }

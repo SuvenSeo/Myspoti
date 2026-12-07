@@ -102,12 +102,13 @@ val LocalImmersiveRowStyle = staticCompositionLocalOf { ImmersiveRowStyle.Sheet 
 fun rememberImmersiveSheetAccent(imageUrl: String?): State<Color> {
     val hasCover = !imageUrl.isNullOrBlank()
     val colors = rememberArtworkColors(if (hasCover) spotifyImageUrl(imageUrl) ?: imageUrl else null).colors
-    val seed = colors.firstOrNull() ?: Immersive.Accent
-    val target = remember(seed, hasCover) {
-        if (!hasCover) return@remember Immersive.Accent
+    val seed = colors.firstOrNull() ?: Immersive.AccentInk
+    val target = remember(seed, hasCover, Immersive.light) {
+        if (!hasCover) return@remember Immersive.AccentInk
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(seed.toArgb(), hsl)
-        Color(ColorUtils.HSLToColor(floatArrayOf(hsl[0], hsl[1].coerceIn(0.55f, 1f), 0.68f)))
+        // The sheet's own accent is ink on its glass: in light it is held to 4.5:1 like the look's.
+        Immersive.inkOf(Color(ColorUtils.HSLToColor(floatArrayOf(hsl[0], hsl[1].coerceIn(0.55f, 1f), 0.68f))))
     }
     val spec = if (rememberReduceMotion()) snap<Color>() else tween(ImmersiveMotion.SHEET_TINT_MS)
     return animateColorAsState(target, spec, label = "sheetAccent")
@@ -294,7 +295,7 @@ fun ImmersiveSheetOption(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, style = Immersive.Body.copy(color = if (danger) Immersive.Accent else Immersive.Text))
+            Text(label, style = Immersive.Body.copy(color = if (danger) Immersive.AccentInk else Immersive.Text))
             if (!detail.isNullOrBlank()) Text(detail, style = Immersive.Subhead)
         }
         // The tick arrives and leaves on its own beat instead of between two frames: it fades and

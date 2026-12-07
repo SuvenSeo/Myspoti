@@ -153,7 +153,7 @@ private fun WhatsNewRow(item: WhatsNewItem, onClick: () -> Unit) {
         ImmersiveCover(item.coverUrl, Modifier.size(52.dp), Immersive.CoverSmall)
         Column(Modifier.padding(start = 14.dp).weight(1f)) {
             Text(
-                item.title, style = Immersive.Body.copy(fontWeight = FontWeight.Medium, color = if (playback.current) Immersive.Accent else Immersive.Text),
+                item.title, style = Immersive.Body.copy(fontWeight = FontWeight.Medium, color = if (playback.current) Immersive.AccentInk else Immersive.Text),
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Text(whatsNewSubtitle(item), style = Immersive.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -163,7 +163,7 @@ private fun WhatsNewRow(item: WhatsNewItem, onClick: () -> Unit) {
                 Icon(
                     if (saved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     contentDescription = stringResource(if (saved) R.string.immersive_detail_unsave else R.string.immersive_detail_save),
-                    tint = if (saved) Immersive.Accent else Immersive.TextSecondary,
+                    tint = if (saved) Immersive.AccentInk else Immersive.TextSecondary,
                     modifier = Modifier.clip(CircleShape).immersiveClickable(onClick = { SongPlayer.setSaved(item.uri, !saved) }, pressedScale = 0.9f)
                         .padding(6.dp).size(22.dp),
                 )

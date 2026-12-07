@@ -139,7 +139,7 @@ internal fun ImmersiveStateButton(
         return
     }
     val (label, fill, content) = when (action) {
-        StoreAction.INSTALL -> Triple(R.string.extensions_install, Immersive.Accent, Color.White)
+        StoreAction.INSTALL -> Triple(R.string.extensions_install, Immersive.Accent, Immersive.OnAccentLabel)
         StoreAction.UPDATE -> Triple(R.string.extensions_update, Immersive.Accent.copy(alpha = 0.22f), Immersive.Accent)
         StoreAction.INSTALLED -> Triple(R.string.extensions_up_to_date, Immersive.Raised, Immersive.TextSecondary)
         StoreAction.INCOMPATIBLE -> Triple(R.string.extensions_install, Immersive.Raised, Immersive.TextTertiary)

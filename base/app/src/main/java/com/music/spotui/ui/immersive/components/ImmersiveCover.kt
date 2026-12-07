@@ -163,7 +163,7 @@ fun ImmersivePlayingBars(modifier: Modifier = Modifier) {
             // page recording the bars' glass samples), for as long as a song plays.
             .graphicsLayer()
             .clip(RoundedCornerShape(6.dp))
-            .background(Color.Black.copy(alpha = 0.52f)),
+            .background(Immersive.Scrim.copy(alpha = 0.52f)),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -181,7 +181,7 @@ fun ImmersivePlayingBars(modifier: Modifier = Modifier) {
                         .drawBehind {
                             val barHeight = size.height * height()
                             drawRoundRect(
-                                color = Color.White,
+                                color = Immersive.OnArtwork,
                                 topLeft = Offset(0f, size.height - barHeight),
                                 size = Size(size.width, barHeight),
                                 cornerRadius = CornerRadius(2.dp.toPx()),

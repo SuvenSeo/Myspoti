@@ -111,7 +111,7 @@ internal fun ImmersiveSegmentedControl(
                 label = "segment pill",
             )
             val labelColor by animateColorAsState(
-                targetValue = if (chosen) Color.White else Immersive.TextSecondary,
+                targetValue = if (chosen) Immersive.OnAccentLabel else Immersive.TextSecondary,
                 animationSpec = if (reduceMotion) snap() else tween(ImmersiveMotion.FADE_MS),
                 label = "segment label",
             )
@@ -243,7 +243,7 @@ internal fun ImmersiveNameDialog(
         },
         confirmButton = {
             TextButton(enabled = text.isNotBlank(), onClick = { onConfirm(text.trim()) }) {
-                Text(confirm, style = Immersive.BodyStrong.copy(color = Immersive.Accent))
+                Text(confirm, style = Immersive.BodyStrong.copy(color = Immersive.AccentInk))
             }
         },
         dismissButton = {
