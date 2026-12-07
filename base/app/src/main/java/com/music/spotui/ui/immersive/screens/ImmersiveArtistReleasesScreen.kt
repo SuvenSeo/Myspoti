@@ -143,7 +143,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.releaseRows(
     releases: List<AlbumsModel>,
     onOpen: (AlbumsModel) -> Unit,
 ) {
-    items(releases) { album ->
+    items(releases, key = { "release:" + it.spotifyId.ifBlank { it.name } }, contentType = { "release" }) { album ->
         ReleaseRow(album) { onOpen(album) }
     }
 }

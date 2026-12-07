@@ -162,6 +162,11 @@ fun ImmersiveRecentlyPlayedScreen(navController: NavController) {
     }
 
     val title = stringResource(R.string.recents_title)
+    // The rows' placement spring, built once for the page rather than at each recomposition of the list.
+    val place = remember(reduceMotion) {
+        if (reduceMotion) null
+        else spring<IntOffset>(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+    }
     ImmersivePageFrame {
         LazyColumn(
             state = listState,
@@ -188,12 +193,8 @@ fun ImmersiveRecentlyPlayedScreen(navController: NavController) {
                     ImmersiveMessageState(stringResource(R.string.recently_played_empty))
                 }
                 else -> {
-                    val place = if (reduceMotion) null else spring<IntOffset>(
-                        stiffness = Spring.StiffnessMediumLow,
-                        visibilityThreshold = IntOffset.VisibilityThreshold,
-                    )
                     sections.forEach { section ->
-                        item(key = "day:${section.dayMs}") {
+                        item(key = "day:${section.dayMs}", contentType = "day") {
                             SectionHeader(
                                 title = dayLabel(section.dayMs),
                                 modifier = Modifier.animateItem(placementSpec = place).padding(top = 8.dp),
@@ -201,7 +202,7 @@ fun ImmersiveRecentlyPlayedScreen(navController: NavController) {
                         }
                         section.groups.forEachIndexed { groupIndex, group ->
                             val key = group.context.uri
-                            item(key = "row:$key") {
+                            item(key = "row:$key", contentType = "group") {
                                 Column(Modifier.animateItem(placementSpec = place)) {
                                     GroupRow(
                                         group = group,
@@ -221,6 +222,7 @@ fun ImmersiveRecentlyPlayedScreen(navController: NavController) {
                                 itemsIndexed(
                                     group.plays,
                                     key = { index, play -> "play:$key:$index:${play.uri}" },
+                                    contentType = { _, _ -> "play" },
                                 ) { _, play ->
                                     // Unfolded plays fade in and push the rows below down.
                                     PlayRow(play, Modifier.animateItem(placementSpec = place)) {
