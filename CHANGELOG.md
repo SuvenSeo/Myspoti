@@ -2,7 +2,39 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 7.0.0
+
+The release where the app stopped spending frames it did not need, and picked up the behaviours it was missing next to Apple Music. Nothing was restyled: every screen you know is the screen you know, drawn once instead of three times.
+
+**Butter**
+
+- 🧈 **Home scrolls without the stutter.** Three things were drawing the whole page every frame: the recording the glass samples, a second recording for Haze that nothing on Android 12 and later reads, and the wash behind the feed, which was then drawn again under a page that already draws it. A scroll now costs one page render instead of three, with the same pixels.
+- 🪟 **The glass keeps up with the scroll.** Each plate — floating header, facets bar, tab bar, shortcut tiles, every card — re-ran its colour matrix, blur and AGSL lens on every frame. Glass over the fixed wash behind the feed now keeps its recorded layer until it has moved about 6 dp (half a card's blur, the window the blur already averages over); the bars' glass follows the page at the page's own rate instead of the 5 Hz ticker, so the blur no longer jumps every 200 ms under a 120 Hz scroll.
+- 🎞️ **Things that painted by recomposing now just paint:** the welcome glow (60 fps of whole-screen recomposition for a light that only needed a redraw), the TV shimmer and seek bar, the playing bars (which now sit in their own layer instead of re-recording the page 120 times a second), and the player's mesh, which allocates nothing per frame during the eight-second drift after a song change.
+- 🖼️ **Covers stop rebuilding their request**, and the app stops reading the root composition for a song change: the playing song is followed as a flow, so skipping no longer recomposes the whole app.
+- 📜 **Screens follow one value instead of the whole screen:** lyrics (a line change redrew every visible line), the inbox (marking one read re-sorted and re-grouped all of them), downloads, search, artist, album/playlist, library, local files and podcast pages; the player's tint and the sheets' accent are read where they are painted, not at the top; and the lists that had no keys have them.
+- ⚡ **Far fewer wakes with nothing playing.** SponsorBlock's 3 s check runs only while an episode plays; a download queue waiting for Wi-Fi wakes on the network change instead of every 5 s per song (36,000 checks an hour for 50 songs became none); mDNS device search stops while the app is off screen; a paused cast device is polled every 30 s; the playlist prefetch waits for the app to be in front; the media notification is only rebuilt when what it shows changed; the Android 16 lyric live-update wakes at the next line rather than once a second; and the extensions' playback watch sleeps when no extension is listening.
+- 🧠 **The data path stopped touching the main thread:** the credits cache, the sleeve-lookup cache and the artwork palette no longer parse JSON or read the disk there, the library index no longer rewrites itself when a re-read changed nothing, downloads no longer re-parse the index per song, per-row lookups stopped allocating, and the artist and Canvas caches are bounded.
+- 🏗️ **The baseline profile is honest now.** It carried 53 wildcard rules for classes R8 renames, and none of them ever reached the APK; it lists what R8 keeps, at method level, and says how that was measured.
+
+**Apple Music parity**
+
+- 📻 **Radio is a tab.** A page of your stations, popular stations, stations from the artists in your history and a "Start radio" action, built from the radio module the app already had. The bar now carries Home, Library and Radio in the pill with Search in its circle; when the labels do not fit (a 320 dp phone at a large text size) it keeps the glyphs, each still named for TalkBack, rather than shrinking the type or cutting a word.
+- 🎨 **The artwork wash reaches artist pages**, as Apple did in iOS 27: the photo dissolves into a wash of its own colours under the name and the buttons, and the page is back to its background before the first shelf. Album and playlist pages are unchanged to the pixel.
+- 🎚️ **Hold previous or next to rewind and fast-forward.** After 400 ms the song winds at ten times, with a haptic tick a second, and lands where you let go; a tap is still a tap.
+- ⏱️ **The scrubber gained its details:** tabular figures so the clocks stop jittering, both clocks following the thumb while you drag, a hairline tick at either end of the track, and the sleeve now casts a shadow and presses in like a card.
+- 🔈 **The output button shows the output** — headphones, speaker, Bluetooth, cast — and reads muted when the volume is at zero.
+- 🎤 **One Translate & Pronounce sheet**, with show translation, show romanisation and hide-the-original beside the target language, writing the same settings the old switches wrote.
+- 🧭 **The queue names its source and links back to it**, and its now-playing row is a real row: tap plays it from there, long press opens the menu.
+- 🔍 **Search remembers the words you typed**, not only the things you opened, and a search that finds nothing says why and offers one action.
+- 🔤 **Apple's type ramp**, exactly, in one table: large title 34/41, subhead 15/20, and Apple's own tracking per size. Page titles grow two points; nothing else in size.
+- ♿ **Large text to 200 %:** the action buttons, the search field, the home shortcut tiles and the album page's play pill grow instead of clipping.
+- 🧱 **Solid surfaces**, the app's answer to Reduce Transparency: a Display switch that turns every glass surface into the app's own opaque raised material, with a contrast floor, applied live in the Immersive look.
+- 🗂️ **Sheets float**: inset 8 dp from the edges with all four corners rounded, as iOS 26 draws them, and the navigation bar's inset is consumed once so nothing is double-padded.
+- 🗣️ TalkBack names lyric lines and queue rows properly instead of reading them as unnamed buttons.
+
 ## 6.0.3
+
 
 - 🧈 **Home scrolls without the stutter.** Three things were drawing the whole page every frame: the recording the glass samples, a second recording for Haze that nothing on Android 12 and later reads, and the wash behind the feed, which was then drawn again under a page that already draws it. The dead copy and the double wash are gone, so a scroll now costs one page render instead of three. Every glass plate keeps its old look to the pixel: the colour, the blur, the lens, the rim and the shadow are the same chain, drawn once and reused.
 - 🪟 **The glass keeps up with the scroll.** Each glass surface — the floating header, the facets bar, the tab bar, the shortcut tiles and every card — re-ran its colour matrix, blur and AGSL lens on every single frame, because a scrolling list moves every one of them. A glass over the fixed wash behind the feed now keeps its recorded layer until it has moved about 6 dp, half of a card's blur, the window the blur already averages over; what it can show differently is smaller than the blur's own smoothing, over a gradient that shifts by a fraction of a colour level per pixel.
