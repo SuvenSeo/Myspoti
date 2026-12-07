@@ -29,23 +29,15 @@ import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
 
 /**
- * The page that the frosted bars (tab bar, top bar) blur, provided once by the host:
- *
- * ```
- * val haze = rememberImmersiveHazeState()
- * CompositionLocalProvider(LocalImmersiveHaze provides haze) {
- *     Box {
- *         NavHost(Modifier.immersiveHazeSource()) { ... }   // what scrolls under the bars
- *         ImmersiveTabBar(nav, Modifier.align(Alignment.BottomCenter))
- *     }
- * }
- * ```
+ * The app's own page, provided once by the host while the Immersive look is on: the identity a
+ * surface is checked against to tell "the page behind me" from a Haze state of the caller's own.
+ * The page itself is recorded by [immersiveHazeSource] into [LocalImmersiveBackdrop] (or
+ * [LocalImmersiveFrostPage]), not into this state.
  *
  * Null (the default) means no page is being sampled: the bars then fall back to a plain
- * translucent fill, which is also what they show before the first frame is recorded.
+ * translucent fill.
  */
 val LocalImmersiveHaze = compositionLocalOf<HazeState?> { null }
 
@@ -65,19 +57,20 @@ fun rememberImmersiveHazeState(): HazeState = remember { HazeState() }
  * Marks this content as what the frosted bars blur. Put it on the NavHost (or the screen's
  * scrolling content), not on the bars themselves. No-op when no [LocalImmersiveHaze] is provided.
  *
- * While Liquid Glass is on ([LocalImmersiveBackdrop] provided) it also records the content for
- * the glass to refract, so a page that calls this gets both looks with nothing else to do. With
- * [LocalImmersiveFrostPage] provided it records the content there only: the frost reads that.
+ * It records the content once, into the one page recording the bars and the glass read
+ * ([LocalImmersiveBackdrop], or [LocalImmersiveFrostPage] while the frost is on). It no longer
+ * records a second copy for Haze: every surface that could sample one already samples the page
+ * recording through [immersiveFrost], so the Haze layer was a full extra pass over the whole page
+ * on every frame of every scroll that nothing read (see [hazeFrost], the only Haze reader, which
+ * only runs when no page recording exists at all).
  */
 @Composable
 fun Modifier.immersiveHazeSource(
-    state: HazeState? = LocalImmersiveHaze.current,
     backdrop: LayerBackdrop? = LocalImmersiveBackdrop.current,
     frost: LayerBackdrop? = LocalImmersiveFrostPage.current,
 ): Modifier {
-    if (backdrop == null && frost != null) return this.layerBackdrop(frost)
-    val hazed = if (state == null) this else this.hazeSource(state)
-    return if (backdrop == null) hazed else hazed.layerBackdrop(backdrop)
+    val page = backdrop ?: frost
+    return if (page == null) this else this.layerBackdrop(page)
 }
 
 /**

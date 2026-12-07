@@ -124,6 +124,18 @@ val LocalImmersiveBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 fun rememberImmersiveBackdrop(): LayerBackdrop = rememberLayerBackdrop()
 
 /**
+ * The glass around this content samples a backdrop that does not move (Home's wash: one fixed
+ * gradient behind the whole feed), so a surface that scrolls over it keeps its recorded layer
+ * until it has moved a blur's width — instead of re-running its colour matrix, blur and lens on
+ * every frame of the scroll. The difference it can show is a sampling shift smaller than the
+ * blur's own smoothing, over a gradient whose slope is a fraction of a level per pixel.
+ */
+val LocalGlassStaticSource = compositionLocalOf { false }
+
+/** How far a [LocalGlassStaticSource] surface may move before its layer is recorded again: half a card's blur (12.5 dp). */
+private val StaticSourceShift = 6.dp
+
+/**
  * Where a glass surface composed under it also records the glass it draws (without rim or
  * shadow), so the tab bar's selection lens can refract the bar rather than the page behind it.
  */
@@ -213,6 +225,9 @@ internal fun Modifier.immersiveLiquidGlass(
 ): Modifier {
     val export = LocalGlassExport.current
     val backdrop = remember(page) { PageBackdrop(page) }
+    // Over a backdrop that does not move, the recording is kept for a few pixels of scroll (see
+    // LocalGlassStaticSource). Read in composition, so the modifier element stays the same one.
+    val shiftPx = if (LocalGlassStaticSource.current) with(androidx.compose.ui.platform.LocalDensity.current) { StaticSourceShift.toPx() } else 0f
     // The lens only knows rounded rectangles (it throws on anything else).
     val bend = lens && shape is CornerBasedShape && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val adaptive = tint == GlassTint
@@ -269,6 +284,7 @@ internal fun Modifier.immersiveLiquidGlass(
         onDrawSurface = surface,
         exportedBackdrop = export,
         backdropScale = GLASS_RESOLUTION_SCALE,
+        redrawAfterPx = shiftPx,
     )
 }
 
@@ -290,6 +306,7 @@ internal fun Modifier.immersivePageFrost(page: LayerBackdrop, tint: Color, blur:
         val block: DrawScope.() -> Unit = { drawRect(color = tint, size = size) }
         block
     }
+    val shiftPx = if (LocalGlassStaticSource.current) with(androidx.compose.ui.platform.LocalDensity.current) { StaticSourceShift.toPx() } else 0f
     return drawBackdrop(
         backdrop = backdrop,
         shape = { androidx.compose.ui.graphics.RectangleShape },
@@ -298,6 +315,7 @@ internal fun Modifier.immersivePageFrost(page: LayerBackdrop, tint: Color, blur:
         shadow = null,
         onDrawSurface = surface,
         backdropScale = GLASS_RESOLUTION_SCALE,
+        redrawAfterPx = shiftPx,
     )
 }
 
@@ -325,6 +343,9 @@ internal fun rememberGlassPress(source: androidx.compose.foundation.interaction.
  */
 internal class PageBackdrop(private val page: LayerBackdrop) : Backdrop {
     override val isCoordinatesDependent: Boolean = true
+
+    /** The source's version ([LayerBackdrop.moves]): a glass that kept its recording re-records when it changes. */
+    internal fun version(): Int = page.moves
 
     override fun DrawScope.drawBackdrop(
         density: Density,

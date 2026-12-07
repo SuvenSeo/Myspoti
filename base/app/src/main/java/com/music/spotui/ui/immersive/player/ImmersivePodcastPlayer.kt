@@ -102,6 +102,18 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 
+/** Hoisted: Glide's Compose image remembers its request builder by this function's
+ * identity, so a fresh lambda per composition re-ran the request on every recomposition. */
+private val SleeveRequest:
+    com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> =
+    { it.override(SLEEVE_DECODE_PX) }
+
+/** Hoisted: Glide's Compose image remembers its request builder by this function's
+ * identity, so a fresh lambda per composition re-ran the request on every recomposition. */
+private val OriginalCoverRequest:
+    com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> =
+    { it.override(ORIGINAL_COVER_DECODE_PX) }
+
 /** The height of the line holding the title, the show and the round glyphs. */
 private val TITLE_HEIGHT = 60.dp
 private val DISMISS_STRIP_HEIGHT = 32.dp
@@ -201,7 +213,7 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                 loading = placeholder(R.drawable.placeholder),
                 failure = placeholder(R.drawable.placeholder),
                 modifier = Modifier.fillMaxSize(),
-                requestBuilderTransform = { it.override(SLEEVE_DECODE_PX) },
+                requestBuilderTransform = SleeveRequest,
             )
         }
     }
@@ -625,7 +637,7 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                 loading = placeholder(R.drawable.placeholder),
                 failure = placeholder(R.drawable.placeholder),
                 modifier = Modifier.fillMaxSize(),
-                requestBuilderTransform = { it.override(ORIGINAL_COVER_DECODE_PX) },
+                requestBuilderTransform = OriginalCoverRequest,
             )
         }
     }

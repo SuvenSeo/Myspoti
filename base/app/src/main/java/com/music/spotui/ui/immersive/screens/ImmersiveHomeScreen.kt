@@ -182,11 +182,15 @@ fun ImmersiveHomeScreen(navController: NavController) {
     // feed does not redraw a card's blur.
     val atmosphere = rememberImmersiveBackdrop()
     val wash = Immersive.Accent.let { accent -> remember(accent) { homeWash(accent) } }
+    // A new accent (the song changed) is a new wash: the cards' glass re-records it at once,
+    // instead of keeping the old tint until the feed moves past its cache's few pixels.
+    LaunchedEffect(wash) { atmosphere.moves++ }
 
     Box(Modifier.fillMaxSize().background(Immersive.Page)) {
         // The cards' recording, behind the feed: it draws the page's own wash, which the page
-        // draws again below, so nothing extra shows; it is there to be sampled.
-        Box(Modifier.fillMaxSize().layerBackdrop(atmosphere).drawBehind { drawHomeWash(wash) })
+        // draws again below, so nothing extra shows; it is there to be sampled, and not blitted
+        // back over the page that already draws it (one full-screen pass per frame, saved).
+        Box(Modifier.fillMaxSize().layerBackdrop(atmosphere, drawToScreen = false).drawBehind { drawHomeWash(wash) })
         LazyColumn(
             state = listState,
             // The greeting is the floating header's own title and the facets have a bar of their
@@ -370,6 +374,8 @@ private fun HomeCardGlass(atmosphere: LayerBackdrop, content: @Composable () -> 
     CompositionLocalProvider(
         LocalImmersiveBackdrop provides page?.let { atmosphere },
         LocalImmersiveFrostPage provides frost?.let { atmosphere },
+        // The wash never moves: those cards keep their glass recording for a few pixels of scroll.
+        com.music.spotui.ui.immersive.shell.LocalGlassStaticSource provides (page != null || frost != null),
     ) { content() }
 }
 

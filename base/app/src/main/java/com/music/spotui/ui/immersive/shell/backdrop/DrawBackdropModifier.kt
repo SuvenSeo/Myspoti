@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.DrawModifierNode
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
+import com.music.spotui.ui.immersive.shell.PageBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.highlight.Highlight
 import com.music.spotui.ui.immersive.shell.backdrop.highlight.HighlightElement
 import com.music.spotui.ui.immersive.shell.backdrop.internal.ShapeProvider
@@ -76,7 +78,14 @@ fun Modifier.drawBackdrop(
     // processes far fewer pixels. Pixel-sized effect parameters (blur radius, lens
     // refraction) must be pre-multiplied by the same factor by the caller; the blur
     // hides the upscaling. 1f keeps the original full resolution behavior.
-    backdropScale: Float = 1f
+    backdropScale: Float = 1f,
+    // Vendored addition: record the backdrop again only once the surface has moved this far
+    // (px) from where its layer was recorded, so a glass over something that does not change
+    // (a fixed gradient) keeps its recorded layer across frames instead of running its colour
+    // matrix, blur and lens on every one of them. Pass about half the blur radius: the blur
+    // already averages over that window, so the difference stays under the blur's own
+    // smoothing. 0f (the default) records on every draw, as upstream.
+    redrawAfterPx: Float = 0f
 ): Modifier {
     val shapeProvider = ShapeProvider(shape)
     return this
@@ -128,7 +137,8 @@ fun Modifier.drawBackdrop(
                 onDrawBackdrop = onDrawBackdrop,
                 onDrawSurface = onDrawSurface,
                 onDrawFront = onDrawFront,
-                backdropScale = backdropScale.coerceIn(0.05f, 1f)
+                backdropScale = backdropScale.coerceIn(0.05f, 1f),
+                redrawAfterPx = redrawAfterPx.coerceAtLeast(0f)
             )
         )
 }
@@ -143,7 +153,8 @@ private class DrawBackdropElement(
     val onDrawBackdrop: DrawScope.(drawBackdrop: DrawScope.() -> Unit) -> Unit,
     val onDrawSurface: (DrawScope.() -> Unit)?,
     val onDrawFront: (DrawScope.() -> Unit)?,
-    val backdropScale: Float
+    val backdropScale: Float,
+    val redrawAfterPx: Float
 ) : ModifierNodeElement<DrawBackdropNode>() {
 
     override fun create(): DrawBackdropNode {
@@ -157,7 +168,8 @@ private class DrawBackdropElement(
             onDrawBackdrop = onDrawBackdrop,
             onDrawSurface = onDrawSurface,
             onDrawFront = onDrawFront,
-            backdropScale = backdropScale
+            backdropScale = backdropScale,
+            redrawAfterPx = redrawAfterPx
         )
     }
 
@@ -175,6 +187,7 @@ private class DrawBackdropElement(
         node.onDrawSurface = onDrawSurface
         node.onDrawFront = onDrawFront
         node.backdropScale = backdropScale
+        node.redrawAfterPx = redrawAfterPx
         node.invalidateDrawCache()
     }
 
@@ -205,6 +218,7 @@ private class DrawBackdropElement(
         if (onDrawSurface != other.onDrawSurface) return false
         if (onDrawFront != other.onDrawFront) return false
         if (backdropScale != other.backdropScale) return false
+        if (redrawAfterPx != other.redrawAfterPx) return false
 
         return true
     }
@@ -234,7 +248,8 @@ private class DrawBackdropNode(
     var onDrawBackdrop: DrawScope.(drawBackdrop: DrawScope.() -> Unit) -> Unit,
     var onDrawSurface: (DrawScope.() -> Unit)?,
     var onDrawFront: (DrawScope.() -> Unit)?,
-    var backdropScale: Float
+    var backdropScale: Float,
+    var redrawAfterPx: Float
 ) : LayoutModifierNode, DrawModifierNode, GlobalPositionAwareModifierNode, ObserverModifierNode, Modifier.Node() {
 
     private val effectScope =
@@ -254,6 +269,16 @@ private class DrawBackdropNode(
     private var layoutCoordinates: LayoutCoordinates? by mutableStateOf(null, neverEqualPolicy())
 
     private var padding by mutableFloatStateOf(0f)
+
+    /** Where the layer was last recorded and at what size: what [redrawAfterPx] measures against. */
+    private var recordedAt: androidx.compose.ui.geometry.Offset? = null
+    private var recordedSize: IntSize? = null
+
+    /** The sampled backdrop's own version at that recording (a page that moved, a wash that changed). */
+    private var recordedVersion: Int = Int.MIN_VALUE
+
+    /** The content must be recorded again on the next draw (a new chain, a new backdrop, a new size). */
+    private var recordPending = true
 
     private val recordBackdropBlock: (DrawScope.() -> Unit) = {
         val canvas = drawContext.canvas
@@ -291,15 +316,22 @@ private class DrawBackdropNode(
             val padding = padding
             val scale = backdropScale
 
-            recordLayer(
-                this@DrawBackdropNode,
-                layer,
-                size = IntSize(
-                    ((size.width * scale).toInt() + padding.toInt() * 2).coerceAtLeast(1),
-                    ((size.height * scale).toInt() + padding.toInt() * 2).coerceAtLeast(1)
-                ),
-                block = recordBackdropBlock
+            val layerSize = IntSize(
+                ((size.width * scale).toInt() + padding.toInt() * 2).coerceAtLeast(1),
+                ((size.height * scale).toInt() + padding.toInt() * 2).coerceAtLeast(1)
             )
+            if (shouldRecord(layerSize)) {
+                recordLayer(
+                    this@DrawBackdropNode,
+                    layer,
+                    size = layerSize,
+                    block = recordBackdropBlock
+                )
+                recordPending = false
+                recordedSize = layerSize
+                recordedAt = positionInWindowOrNull()
+                recordedVersion = (backdrop as? PageBackdrop)?.version() ?: Int.MIN_VALUE
+            }
 
             layer.topLeft =
                 if (padding != 0f) IntOffset(-padding.toInt(), -padding.toInt())
@@ -388,8 +420,33 @@ private class DrawBackdropNode(
     }
 
     fun invalidateDrawCache() {
+        // What the glass draws changed, not just where it is: the layer is recorded again.
+        recordPending = true
         observeEffects()
     }
+
+    /**
+     * Vendored addition, for [redrawAfterPx]: whether this draw has to run the backdrop through the
+     * effect chain again. Recording is what executes the colour matrix, the blur and the lens, and
+     * it happens on every draw otherwise — every frame of a scroll, for every glass on screen. A
+     * glass over something that does not change (Home's wash, a fixed gradient) can keep its
+     * recording while it moves less than [redrawAfterPx]. Everything that does change it — a new
+     * chain, a new backdrop, a size change — still records at once. 0 records on every draw.
+     */
+    private fun shouldRecord(layerSize: IntSize): Boolean {
+        if (redrawAfterPx <= 0f) return true
+        if (recordPending || recordedSize != layerSize) return true
+        val version = (backdrop as? PageBackdrop)?.version() ?: Int.MIN_VALUE
+        if (recordedVersion != version) return true
+        val last = recordedAt ?: return true
+        val now = positionInWindowOrNull() ?: return true
+        return (now - last).getDistance() >= redrawAfterPx
+    }
+
+    private fun positionInWindowOrNull(): androidx.compose.ui.geometry.Offset? =
+        layoutCoordinates?.takeIf { it.isAttached }?.let {
+            runCatching { it.positionInWindow() }.getOrNull()
+        }
 
     private fun observeEffects() {
         observeReads { updateEffects() }

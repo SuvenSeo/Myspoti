@@ -141,6 +141,24 @@ import com.music.spotui.ui.components.StarAction
 import com.music.spotui.ui.screens.PlayerCloseChevron
 import kotlin.math.abs
 
+/** Hoisted: Glide's Compose image remembers its request builder by this function's
+ * identity, so a fresh lambda per composition re-ran the request on every recomposition. */
+private val SleeveRequest:
+    com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> =
+    { it.override(SLEEVE_DECODE_PX) }
+
+/** Hoisted: Glide's Compose image remembers its request builder by this function's
+ * identity, so a fresh lambda per composition re-ran the request on every recomposition. */
+private val CoverRequest:
+    com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> =
+    { it.override(COVER_DECODE_PX) }
+
+/** Hoisted: Glide's Compose image remembers its request builder by this function's
+ * identity, so a fresh lambda per composition re-ran the request on every recomposition. */
+private val OriginalCoverRequest:
+    com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> =
+    { it.override(ORIGINAL_COVER_DECODE_PX) }
+
 // Sizes and gaps of the portrait layout, as the player this follows has them.
 private val THUMB_SIZE = 54.dp
 private val HEADER_HEIGHT = 60.dp
@@ -370,7 +388,7 @@ private fun AppleMusicPlayer(
                                 scaleX = scale
                                 scaleY = scale
                             },
-                            requestBuilderTransform = { it.override(SLEEVE_DECODE_PX) },
+                            requestBuilderTransform = SleeveRequest,
                         )
                         if (canvasUrl != null) com.music.spotui.ui.screens.CanvasVideo(
                             url = canvasUrl,
@@ -833,7 +851,7 @@ private fun PlayerArtwork(
             modifier = Modifier.fillMaxSize(),
             // The sleeve is the page: decoded at the size the sleeve is (the palette keeps its own
             // small copy), so a cover found larger than Spotify's 640 is drawn sharp.
-            requestBuilderTransform = { it.override(SLEEVE_DECODE_PX) },
+            requestBuilderTransform = SleeveRequest,
         )
         SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
     }
@@ -1072,7 +1090,7 @@ private fun LandscapePlayer(
                                     loading = placeholder(R.drawable.placeholder),
                                     failure = placeholder(R.drawable.placeholder),
                                     modifier = Modifier.fillMaxSize(),
-                                    requestBuilderTransform = { it.override(COVER_DECODE_PX) },
+                                    requestBuilderTransform = CoverRequest,
                                 )
                                 SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
                             }
@@ -1400,7 +1418,7 @@ fun OriginalImmersivePlayer(
                             // The box shrinks to the 60dp header thumbnail and grows back: Glide sizes the
                             // request from the constraints it first sees, so without a fixed size a cover
                             // first measured (or reloaded) while collapsed stays a small bitmap.
-                            requestBuilderTransform = { it.override(ORIGINAL_COVER_DECODE_PX) },
+                            requestBuilderTransform = OriginalCoverRequest,
                         )
                         SongBlendCover(blend, Modifier.fillMaxSize()) { it.override(ORIGINAL_COVER_DECODE_PX) }
                     }
@@ -1758,7 +1776,7 @@ private fun OriginalLandscapePlayer(
                                     loading = placeholder(R.drawable.placeholder),
                                     failure = placeholder(R.drawable.placeholder),
                                     modifier = Modifier.fillMaxSize(),
-                                    requestBuilderTransform = { it.override(ORIGINAL_COVER_DECODE_PX) },
+                                    requestBuilderTransform = OriginalCoverRequest,
                                 )
                                 SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(ORIGINAL_COVER_DECODE_PX) }
                             }
