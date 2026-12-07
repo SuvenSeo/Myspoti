@@ -472,9 +472,11 @@ private fun AppleMusicPlayer(
                             contentDescription = stringResource(if (lyricsOpen) R.string.immersive_player_lyrics_close else R.string.immersive_player_lyrics),
                             highlighted = lyricsOpen,
                         ) { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS }
+                        // The output button says where the sound goes, and when it is muted.
+                        val output = rememberOutputGlyph(muted = volume.level.value <= 0.001f)
                         AppleFootButton(
-                            icon = Icons.Rounded.Cast,
-                            contentDescription = stringResource(R.string.immersive_player_devices),
+                            icon = output.icon,
+                            contentDescription = output.description,
                         ) { showDevices = true }
                         AppleFootButton(
                             icon = Icons.AutoMirrored.Rounded.QueueMusic,
@@ -1696,6 +1698,8 @@ private fun OriginalControlsBlock(
         smartEnabled = state.smart,
         repeatMode = state.repeatMode,
         deviceActive = state.deviceName != null,
+        // The output segment says where the sound goes, and when it is muted.
+        output = rememberOutputGlyph(muted = volume.level.value <= 0.001f),
         onToggleLyrics = onToggleLyrics,
         onToggleQueue = onToggleQueue,
         onToggleShuffle = actions.toggleShuffle,

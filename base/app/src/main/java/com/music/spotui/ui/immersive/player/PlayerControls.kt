@@ -897,6 +897,8 @@ internal fun OriginalActionRow(
     smartEnabled: Boolean,
     repeatMode: Int,
     deviceActive: Boolean,
+    /** The output glyph for the devices segment: where the sound goes, or that it is muted. */
+    output: OutputGlyph? = null,
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
     onToggleShuffle: () -> Unit,
@@ -982,8 +984,8 @@ internal fun OriginalActionRow(
                         OriginalPillDivider()
                     }
                     OriginalPillSegment(
-                        icon = Icons.Rounded.Devices,
-                        contentDescription = stringResource(R.string.immersive_player_devices),
+                        icon = output?.icon ?: Icons.Rounded.Devices,
+                        contentDescription = output?.description ?: stringResource(R.string.immersive_player_devices),
                         onClick = onOpenDevices,
                         highlighted = deviceActive,
                         // Devices alone fills the width of two, as in 2.1.0.
