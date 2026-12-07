@@ -65,8 +65,14 @@ import com.music.spotui.ui.immersive.motion.ImmersiveMotion
 import com.music.spotui.ui.look.rememberArtworkColors
 import com.music.spotui.ui.look.rememberReduceMotion
 
-/** The sheets' top corners (BitChord's `SHEET_SHAPE`). */
-val ImmersiveSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+/**
+ * The sheets' corners (BitChord's `SHEET_SHAPE`, now on all four): a sheet is a tray floating an
+ * [SHEET_EDGE_INSET] above the bottom of the window, so its bottom corners are seen.
+ */
+val ImmersiveSheetShape = RoundedCornerShape(28.dp)
+
+/** How far a sheet floats from the sides of the window, and its corner radius' own air. */
+val SHEET_EDGE_INSET = 8.dp
 
 /**
  * The accent the sheet being drawn gives its values, ticks and highlights. The ground is never a

@@ -8,10 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -52,6 +53,10 @@ import com.music.spotui.ui.look.rememberReduceMotion
  *
  * The material is the whole ground: a sheet is never painted with a colour of its own, so the page
  * behind it reads through and it is the same object as the tab bar and the mini player.
+ *
+ * The sheet floats: [SHEET_EDGE_INSET] of the page shows down each side, and a further
+ * [SHEET_EDGE_INSET] over the navigation bar, which it also consumes, so a sheet opened from the
+ * player still samples the player it was opened over and no longer sits on the bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,6 +109,11 @@ internal fun ImmersiveSheetOnGlass(
             Column(
                 modifier
                     .fillMaxWidth()
+                    // A tray floating over the page rather than a drawer filling the width: the
+                    // window's edges, then the navigation bar's own band, then its air.
+                    .padding(horizontal = SHEET_EDGE_INSET)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(bottom = SHEET_EDGE_INSET)
                     .then(
                         when {
                             maxHeight == null -> Modifier
@@ -128,10 +138,7 @@ internal fun ImmersiveSheetOnGlass(
                     Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = expand)
-                        .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                        // Only a capped sheet scrolls over the navigation bar; the others inset
-                        // their own content, as before.
-                        .then(if (maxHeight != null) Modifier.navigationBarsPadding() else Modifier),
+                        .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                     content = content,
                 )
             }
