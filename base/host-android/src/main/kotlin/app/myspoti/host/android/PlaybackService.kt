@@ -133,6 +133,15 @@ class PlaybackService : MediaBrowserServiceCompat() {
     private var coverJob: Job? = null
 
     /**
+     * What the session's metadata and the notification last showed. Every state push rebuilt both
+     * (the cover bitmap of a 640 px cover goes to the system over binder each time) although only
+     * the position had moved: the playhead does not change either of them.
+     */
+    private var metadataKey: String? = null
+    private var shownKey: String? = null
+    private var shownNotification: Notification? = null
+
+    /**
      * The lyric live update (Android 16+): what was last posted for which song, the moment it was
      * posted and the mono clock its position was pushed at. A dismissed live update is not posted
      * again until another song plays: the system asks apps not to bring back what a person closed.
@@ -144,13 +153,17 @@ class PlaybackService : MediaBrowserServiceCompat() {
     private var lyricPositionMs = 0L
     private var lyricPositionAt = 0L
 
-    /** Asks the line again while the song plays: the position moves between two state pushes. */
+    /**
+     * Asks the line again while the song plays: the position moves between two state pushes. It wakes
+     * when the next line starts (or when the progress bar is due to be posted again), not once a
+     * second: the line cannot change in between, so the rest were wake-ups that did nothing.
+     */
     private val lyricTick = object : Runnable {
         override fun run() {
             val info = current ?: return
             if (!info.playing) return
-            showLyrics(info)
-            handler.postDelayed(this, LYRIC_TICK_MS)
+            val wait = showLyrics(info) ?: return
+            handler.postDelayed(this, wait)
         }
     }
     /**
@@ -195,7 +208,12 @@ class PlaybackService : MediaBrowserServiceCompat() {
         // app unless startForeground() follows, paused or not. A paused player then leaves the
         // foreground after PAUSE_GRACE_MS, as after any pause.
         val info = current
-        startForegroundSafely(build(info), always = true)
+        // One notification, built once: the foreground start and [show] below used to build it twice.
+        val key = notificationKey(info)
+        val notification = if (key != shownKey || shownNotification == null) {
+            build(info).also { shownKey = key; shownNotification = it }
+        } else shownNotification!!
+        startForegroundSafely(notification, always = true)
         MediaButtonReceiver.handleIntent(session, intent)
         if (info != null) show(info)
         // The paused notification was swiped away: leave the foreground with it.
@@ -351,9 +369,18 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 putBitmap(MediaMetadataCompat.METADATA_KEY_ART, art)
             }
             .build())
-        runCatching { session.setMetadata(metadata(true)) }.onFailure {
-            android.util.Log.w("Myspoti", "session art rejected, metadata without it: $it")
-            session.setMetadata(metadata(false))
+        // The session keeps what it was given and replays it to every client that binds (the car, the
+        // shade, Bluetooth): the same metadata again, with its bitmap, is a binder copy each time and
+        // shows the same thing. Only what changes it is set again.
+        val art = cover.takeIf { info.coverUrl == lastCoverUrl && it?.isRecycled == false }
+        val key = listOf(info.id, info.title, info.artist, info.album, info.coverUrl ?: "", info.durationMs.toString(), (art?.let { System.identityHashCode(it) } ?: 0).toString())
+            .joinToString("\u0000")
+        if (key != metadataKey) {
+            metadataKey = key
+            runCatching { session.setMetadata(metadata(true)) }.onFailure {
+                android.util.Log.w("Myspoti", "session art rejected, metadata without it: $it")
+                session.setMetadata(metadata(false))
+            }
         }
         val state = when {
             info.buffering && info.playing -> PlaybackStateCompat.STATE_BUFFERING
@@ -372,45 +399,55 @@ class PlaybackService : MediaBrowserServiceCompat() {
             .setState(state, info.positionMs, if (info.playing && !info.buffering) 1f else 0f)
             .setActiveQueueItemId(QueueSync.activeRow(queue, activeQueueId, info.title, info.artist))
             .build())
-        // The live update's own clock, and the line it shows (see showLyrics).
+        // The live update's own clock, and the line it shows (see showLyrics). It also answers when
+        // the line can next change (null: there is nothing to follow), which is when the tick wakes.
         lyricPositionMs = info.positionMs
         lyricPositionAt = SystemClock.elapsedRealtime()
         handler.removeCallbacks(lyricTick)
-        if (info.playing && info.liveLyrics && info.lyricLines.isNotEmpty() && Build.VERSION.SDK_INT >= 36) {
-            handler.postDelayed(lyricTick, LYRIC_TICK_MS)
-        }
-        showLyrics(info)
+        showLyrics(info)?.let { handler.postDelayed(lyricTick, it) }
     }
 
     /**
      * Posts or brings up to date the lyric live update of Android 16+. It is a notification of its
      * own, so the media session and its controls stay exactly as they are; below Android 16, with
      * no synced lyrics, or with the setting off, nothing is posted.
+     *
+     * Answers how long until anything can change again (the next line's start, or the next time the
+     * progress bar is posted), or null when there is nothing left to follow: the tick waits that long
+     * instead of waking every second on a line that cannot have moved.
      */
-    private fun showLyrics(info: NowPlayingInfo) {
+    private fun showLyrics(info: NowPlayingInfo): Long? {
         if (Build.VERSION.SDK_INT < 36 || !info.liveLyrics || !info.playing || info.lyricLines.isEmpty() ||
             info.id.isBlank() || info.id == NowPlayingInfo.AD_ID
         ) {
             cancelLyrics()
-            return
+            return null
         }
-        if (lyricsDismissedFor == info.id) return
+        if (lyricsDismissedFor == info.id) return null
         val manager = getSystemService(NotificationManager::class.java)
         if (!NotificationManagerCompat.from(this).areNotificationsEnabled() || !manager.canPostPromotedNotifications()) {
             cancelLyrics()
-            return
+            return null
         }
         val at = lyricPositionMs + (SystemClock.elapsedRealtime() - lyricPositionAt)
         val line = LiveLyrics.lineAt(info.lyricLines, at) ?: info.artist
         val now = SystemClock.elapsedRealtime()
         val changed = info.id != lyricShownFor || line != lyricShownLine
-        if (!changed && now - lyricPostedAt < LYRIC_REPOST_MS) return
-        val notification = runCatching { buildLyrics(info, line, at) }.getOrNull() ?: return
-        lyricShownFor = info.id
-        lyricShownLine = line
-        lyricPostedAt = now
-        runCatching { NotificationManagerCompat.from(this).notify(LYRICS_NOTIFICATION_ID, notification) }
-            .onFailure { Logbook.logEvery("lyrics-live", 60_000, "live lyrics not posted: ${it.javaClass.simpleName} ${it.message?.take(80)}") }
+        if (changed || now - lyricPostedAt >= LYRIC_REPOST_MS) {
+            val notification = runCatching { buildLyrics(info, line, at) }.getOrNull()
+            // A build that failed is tried again at the next repost, not on the next tick.
+            lyricPostedAt = now
+            if (notification != null) {
+                lyricShownFor = info.id
+                lyricShownLine = line
+                runCatching { NotificationManagerCompat.from(this).notify(LYRICS_NOTIFICATION_ID, notification) }
+                    .onFailure { Logbook.logEvery("lyrics-live", 60_000, "live lyrics not posted: ${it.javaClass.simpleName} ${it.message?.take(80)}") }
+            }
+        }
+        val nextLine = info.lyricLines.getOrNull(LiveLyrics.indexAt(info.lyricLines, at) + 1)?.startMs
+        val toLine = nextLine?.let { (it - at).coerceAtLeast(LYRIC_MIN_TICK_MS) } ?: Long.MAX_VALUE
+        val toRepost = (LYRIC_REPOST_MS - (SystemClock.elapsedRealtime() - lyricPostedAt)).coerceAtLeast(LYRIC_MIN_TICK_MS)
+        return minOf(toLine, toRepost).coerceAtMost(LYRIC_MAX_TICK_MS)
     }
 
     private fun cancelLyrics() {
@@ -587,11 +624,15 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     private fun show(info: NowPlayingInfo) {
-        val notification = build(info)
+        // A pushed position is not a new notification: what it shows (title, artist, album, the
+        // button it offers, the cover) is unchanged, so the one on screen stays as it is.
+        val key = notificationKey(info)
+        val changed = key != shownKey
+        val notification = if (changed || shownNotification == null) build(info).also { shownKey = key; shownNotification = it } else shownNotification!!
         if (info.makesSound) {
             holdLocks(true)
             handler.removeCallbacks(leaveForeground)
-            startForegroundSafely(notification)
+            startForegroundSafely(notification, post = changed)
         } else {
             // The player is briefly "paused" while it loads the next song. Leaving the
             // foreground then let Android freeze the app with the screen off, and playback
@@ -600,20 +641,26 @@ class PlaybackService : MediaBrowserServiceCompat() {
             // CPU lock dropped right then left a phone with the screen off free to sleep before
             // the next song had loaded.
             if (foreground) {
-                runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification) }
+                if (changed) runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification) }
                 handler.removeCallbacks(leaveForeground)
                 handler.postDelayed(leaveForeground, PAUSE_GRACE_MS)
             } else {
                 holdLocks(false)
-                runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification) }
+                if (changed) runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification) }
             }
         }
     }
 
+    /** What the notification shows, without the position: the same key is the same notification on screen. */
+    private fun notificationKey(info: NowPlayingInfo?) = listOf(
+        info?.title ?: "", info?.artist ?: "", info?.album ?: "", (info?.playing == true).toString(),
+        (info?.episode == true).toString(), (cover?.let { System.identityHashCode(it) } ?: 0).toString(),
+    ).joinToString("\u0000")
+
     /** [always]: call startForeground() even when already in the foreground (a new foreground start). */
-    private fun startForegroundSafely(notification: Notification, always: Boolean = false) {
+    private fun startForegroundSafely(notification: Notification, always: Boolean = false, post: Boolean = true) {
         if (foreground && !always) {
-            runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification) }
+            if (post) runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification) }
             return
         }
         runCatching {
@@ -808,8 +855,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
         private const val NOTIFICATION_ID = 1
         private const val LYRICS_NOTIFICATION_ID = 2
         private const val ACTION_LYRICS_DISMISSED = "app.myspoti.LYRICS_DISMISSED"
-        /** How often the live update's line is looked at again between two state pushes. */
-        private const val LYRIC_TICK_MS = 1_000L
+        /** The soonest the line is looked at again: a line changing right now is one wake-up. */
+        private const val LYRIC_MIN_TICK_MS = 250L
+        /** The latest, for a song whose lines ran out (a long instrumental or an outro): the progress bar goes on. */
+        private const val LYRIC_MAX_TICK_MS = 60_000L
         /** How often it is posted again with no new line: the progress bar moves on without a flood of updates. */
         private const val LYRIC_REPOST_MS = 10_000L
         private const val ACTION_LIKE = "like"
