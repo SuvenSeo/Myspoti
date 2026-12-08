@@ -148,7 +148,7 @@ fun SpotifyCodeSheet(target: ShareTarget, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var background by remember(target.coverUri) { mutableStateOf(Palette.cachedSecond(target.coverUri) ?: Color(0xFF535353)) }
     LaunchedEffect(target.coverUri) {
-        if (target.coverUri.isNotBlank()) Palette().extractSecondColorFromCoverUrl(context, target.coverUri) { background = it }
+        if (target.coverUri.isNotBlank()) Palette.secondColor(context, target.coverUri)?.let { background = it }
     }
     val bars = SpotifyCode.barsOn(background)
     val text = if (bars == "black") Color.Black else AppText

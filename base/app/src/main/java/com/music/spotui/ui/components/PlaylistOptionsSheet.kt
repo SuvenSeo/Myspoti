@@ -415,7 +415,15 @@ private fun EditDetailsDialog(page: ContextPageModel, onDismiss: () -> Unit, onS
 
 /** The picked image as Spotify takes a cover: square, 640 px, JPEG under 256 KB. */
 private fun coverJpeg(context: Context, uri: Uri): Pair<ByteArray, Bitmap> {
-    val source = context.contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it) }
+    // Bounds first, then a sampled decode: a 12 MP photo decoded whole is 48 MB and its square
+    // copy another 36, on a device already holding a library. 1280 px is twice the target, which
+    // is all the crop and the 640 scale can use.
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= 1280 && bounds.outHeight / (sample * 2) >= 1280) sample *= 2
+    val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+    val source = context.contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
         ?: error("not an image")
     val side = minOf(source.width, source.height)
     val square = Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)

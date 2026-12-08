@@ -226,8 +226,14 @@ private fun Modifier.miniPlayerGestures(): Modifier = pointerInput(Unit) {
             return@awaitEachGesture
         }
         var dragged = moved.x
+        var armed = false
         val finished = drag(slopped.id) { change ->
             dragged += change.positionChange().x
+            // Once per crossing: the capsule never moves under the finger, so the tick is the only
+            // thing that says the gesture has armed.
+            val now = abs(dragged) >= threshold
+            if (now && !armed) com.music.spotui.di.Haptics.click()
+            armed = now
             change.consume()
         }
         if (!finished) return@awaitEachGesture

@@ -509,7 +509,7 @@ private fun AppleMusicPlayer(
             // ---- The lyrics or the queue, over the card ----
             androidx.compose.animation.Crossfade(
                 targetState = panel,
-                animationSpec = tween(250),
+                animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(),
                 modifier = Modifier.fillMaxSize(),
                 label = "applePanel",
             ) { shown ->
@@ -616,7 +616,12 @@ private fun FullBleedImmersivePlayer(
     // 0 with the full player, 1 with the cover in the header. Read at measure, placement and draw.
     val collapse = animateFloatAsState(
         targetValue = if (panel == Panel.NONE) 0f else 1f,
-        animationSpec = tween(PANEL_TRAVEL_MS, easing = FastOutSlowInEasing),
+        // A spring rather than a 420 ms tween: the credits, the cover and the lyric list travel
+        // together and settle ~90 ms sooner, with no overshoot on a text block.
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.92f,
+            stiffness = 385f, // response 0.32 s
+        ),
         label = "playerCollapse",
     )
     val pauseScale = rememberPauseScale(state.playing)
@@ -752,7 +757,7 @@ private fun FullBleedImmersivePlayer(
                     val panelAlpha = { ((p() - 0.6f) / 0.4f).coerceIn(0f, 1f) }
                     Crossfade(
                         targetState = panel,
-                        animationSpec = tween(250),
+                        animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(),
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(top = HEADER_HEIGHT + 8.dp)
@@ -1099,7 +1104,7 @@ private fun LandscapePlayer(
             ) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     // With a side pane, or a panel beside it, the cover stays.
-                    Crossfade(targetState = if (sidePane || beside) Panel.NONE else panel, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerLandscapePanel") { shown ->
+                    Crossfade(targetState = if (sidePane || beside) Panel.NONE else panel, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerLandscapePanel") { shown ->
                         when (shown) {
                             Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
                             Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
@@ -1140,7 +1145,7 @@ private fun LandscapePlayer(
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     // The volume bar is the first thing to go when the window is low: the hardware keys do it too.
                     val showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on && maxHeight >= LANDSCAPE_VOLUME_MIN_HEIGHT
-                    Crossfade(targetState = if (beside) panel else Panel.NONE, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerBesidePanel") { shown ->
+                    Crossfade(targetState = if (beside) panel else Panel.NONE, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerBesidePanel") { shown ->
                         when (shown) {
                             Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
                             Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
@@ -1161,7 +1166,7 @@ private fun LandscapePlayer(
                     }
                 }
                 if (sidePane && panel != Panel.NONE) Box(Modifier.weight(1.1f).fillMaxHeight()) {
-                    Crossfade(targetState = panel, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerSidePane") { shown ->
+                    Crossfade(targetState = panel, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerSidePane") { shown ->
                         when (shown) {
                             Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
                             Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
@@ -1293,7 +1298,10 @@ fun OriginalImmersivePlayer(
     // 0 with the full player, 1 with the cover in the header. Read at measure, placement and draw.
     val collapse = animateFloatAsState(
         targetValue = if (panel == OriginalPanel.NONE) 0f else 1f,
-        animationSpec = tween(ORIGINAL_PANEL_TRAVEL_MS, easing = FastOutSlowInEasing),
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.92f,
+            stiffness = 385f, // response 0.32 s
+        ),
         label = "playerCollapse",
     )
     val pauseScale = rememberPauseScale(state.playing)
@@ -1418,7 +1426,7 @@ fun OriginalImmersivePlayer(
                     val panelAlpha = { ((p() - 0.6f) / 0.4f).coerceIn(0f, 1f) }
                     Crossfade(
                         targetState = panel,
-                        animationSpec = tween(250),
+                        animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(),
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(top = ORIGINAL_ART_BOX_TOP_PAD + ORIGINAL_HEADER_HEIGHT)
@@ -1812,7 +1820,7 @@ private fun OriginalLandscapePlayer(
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     val side = minOf(maxWidth, maxHeight)
                     // With a side pane, or a panel beside it, the cover stays.
-                    Crossfade(targetState = if (sidePane || beside) OriginalPanel.NONE else panel, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerLandscapePanel") { shown ->
+                    Crossfade(targetState = if (sidePane || beside) OriginalPanel.NONE else panel, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerLandscapePanel") { shown ->
                         when (shown) {
                             OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
                             OriginalPanel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
@@ -1855,7 +1863,7 @@ private fun OriginalLandscapePlayer(
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     // The volume bar is the first thing to go when the window is low: the hardware keys do it too.
                     val showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on && maxHeight >= ORIGINAL_LANDSCAPE_VOLUME_MIN_HEIGHT
-                    Crossfade(targetState = if (beside) panel else OriginalPanel.NONE, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerBesidePanel") { shown ->
+                    Crossfade(targetState = if (beside) panel else OriginalPanel.NONE, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerBesidePanel") { shown ->
                         when (shown) {
                             OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
                             OriginalPanel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
@@ -1876,7 +1884,7 @@ private fun OriginalLandscapePlayer(
                     }
                 }
                 if (sidePane && panel != OriginalPanel.NONE) Box(Modifier.weight(1.1f).fillMaxHeight()) {
-                    Crossfade(targetState = panel, animationSpec = tween(250), modifier = Modifier.fillMaxSize(), label = "playerSidePane") { shown ->
+                    Crossfade(targetState = panel, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerSidePane") { shown ->
                         when (shown) {
                             OriginalPanel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
                             OriginalPanel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
@@ -2055,7 +2063,7 @@ private fun GlassImmersivePlayer(
         // The lyrics or the queue, over the page, as in the Full bleed player.
         androidx.compose.animation.Crossfade(
             targetState = panel,
-            animationSpec = tween(250),
+            animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(),
             modifier = Modifier.fillMaxSize(),
             label = "glassPanel",
         ) { shown ->

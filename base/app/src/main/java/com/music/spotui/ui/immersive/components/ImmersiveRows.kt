@@ -5,7 +5,6 @@
 package com.music.spotui.ui.immersive.components
 
 import com.music.spotui.ui.components.secondaryClick
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -95,10 +94,9 @@ fun ImmersiveSongRow(
     offline: OfflineStatus? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val titleColor by animateColorAsState(
-        targetValue = if (current) Immersive.AccentInk else Immersive.Text,
-        label = "immersive song row title",
-    )
+    // A swap, not an animation: the colour changes at most twice per screenful per track, and an
+    // animator per row re-armed on every track change cost more than the change is worth.
+    val titleColor = if (current) Immersive.AccentInk else Immersive.Text
     val subtitle = if (showAlbum && song.album.isNotBlank() && song.singer.isNotBlank()) {
         "${song.singer} · ${song.album}"
     } else {
@@ -181,10 +179,7 @@ fun ImmersiveListRow(
     playing: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val titleColor by animateColorAsState(
-        targetValue = if (playing) Immersive.AccentInk else Immersive.Text,
-        label = "immersive list row title",
-    )
+    val titleColor = if (playing) Immersive.AccentInk else Immersive.Text
     RowScaffold(
         title = title,
         subtitle = subtitle.orEmpty(),

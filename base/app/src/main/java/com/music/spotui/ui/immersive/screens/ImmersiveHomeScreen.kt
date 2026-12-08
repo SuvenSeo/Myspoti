@@ -78,6 +78,7 @@ import com.music.spotui.ui.immersive.components.ImmersiveMessageState
 import com.music.spotui.ui.immersive.components.ImmersiveShelf
 import com.music.spotui.ui.immersive.components.ImmersiveShelfCard
 import com.music.spotui.ui.immersive.components.ImmersiveShelfRow
+import com.music.spotui.ui.immersive.components.ImmersiveSkeletonSweep
 import com.music.spotui.ui.immersive.components.SectionHeader
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.immersiveFeedSkeleton
@@ -191,53 +192,56 @@ fun ImmersiveHomeScreen(navController: NavController) {
         // draws again below, so nothing extra shows; it is there to be sampled, and not blitted
         // back over the page that already draws it (one full-screen pass per frame, saved).
         Box(Modifier.fillMaxSize().layerBackdrop(atmosphere, drawToScreen = false).drawBehind { drawHomeWash(wash) })
-        LazyColumn(
-            state = listState,
-            // The greeting is the floating header's own title and the facets have a bar of their
-            // own, so the feed starts clear of both.
-            contentPadding = PaddingValues(
-                top = immersiveHeaderContentPadding() + HomeFacetsBarHeight + HomeFacetsBarGap,
-                bottom = Immersive.BottomChrome,
-            ),
-            // The wash is drawn after immersiveHazeSource, i.e. inside the recorded page, so the
-            // bars' glass refracts the same light the cards' glass does.
-            modifier = Modifier.fillMaxSize().immersiveHazeSource()
-                .drawBehind { drawHomeWash(wash) }
-                .immersiveChromeScroll(),
-        ) {
-            when {
-                feed != null && feed.sections.isNotEmpty() -> {
-                    shortcuts?.let { tiles ->
-                        item(key = "home:shortcuts", contentType = "home:shortcuts") {
-                            // The feed fades in over its placeholder (see immersiveFeedSkeleton).
-                            Box(arrivingRow()) {
-                                HomeCardGlass(atmosphere) { ShortcutGrid(navController, tiles, playingContext) }
-                            }
-                        }
-                    }
-                    carousels.forEachIndexed { index, section ->
-                        item(key = "home:section:$index:${section.title}", contentType = "home:section") {
-                            // The lead carousel gets the big cards, unless it is a row of artists.
-                            val hero = index == 0 && section.items.none { it is HomeItem.Artist }
-                            Box(arrivingRow()) {
-                                HomeCardGlass(atmosphere) {
-                                    if (hero) HeroSection(navController, section, playingContext) else ShelfSection(navController, section, playingContext)
+        // One sweep for every placeholder the feed draws while it loads (see ImmersiveSkeletonSweep).
+        ImmersiveSkeletonSweep(active = home is Response.Loading) {
+            LazyColumn(
+                state = listState,
+                // The greeting is the floating header's own title and the facets have a bar of their
+                // own, so the feed starts clear of both.
+                contentPadding = PaddingValues(
+                    top = immersiveHeaderContentPadding() + HomeFacetsBarHeight + HomeFacetsBarGap,
+                    bottom = Immersive.BottomChrome,
+                ),
+                // The wash is drawn after immersiveHazeSource, i.e. inside the recorded page, so the
+                // bars' glass refracts the same light the cards' glass does.
+                modifier = Modifier.fillMaxSize().immersiveHazeSource()
+                    .drawBehind { drawHomeWash(wash) }
+                    .immersiveChromeScroll(),
+            ) {
+                when {
+                    feed != null && feed.sections.isNotEmpty() -> {
+                        shortcuts?.let { tiles ->
+                            item(key = "home:shortcuts", contentType = "home:shortcuts") {
+                                // The feed fades in over its placeholder (see immersiveFeedSkeleton).
+                                Box(arrivingRow()) {
+                                    HomeCardGlass(atmosphere) { ShortcutGrid(navController, tiles, playingContext) }
                                 }
                             }
                         }
+                        carousels.forEachIndexed { index, section ->
+                            item(key = "home:section:$index:${section.title}", contentType = "home:section") {
+                                // The lead carousel gets the big cards, unless it is a row of artists.
+                                val hero = index == 0 && section.items.none { it is HomeItem.Artist }
+                                Box(arrivingRow()) {
+                                    HomeCardGlass(atmosphere) {
+                                        if (hero) HeroSection(navController, section, playingContext) else ShelfSection(navController, section, playingContext)
+                                    }
+                                }
+                            }
+                        }
+                        // Sections from extensions (home.sections), after Spotify's own.
+                        item(key = "home:extensions", contentType = "home:extensions") {
+                            com.music.spotui.extensions.ExtensionBlocks(app.myspoti.extensions.Hook.HOME, app.myspoti.extensions.Surface.HOME, "{}")
+                        }
                     }
-                    // Sections from extensions (home.sections), after Spotify's own.
-                    item(key = "home:extensions", contentType = "home:extensions") {
-                        com.music.spotui.extensions.ExtensionBlocks(app.myspoti.extensions.Hook.HOME, app.myspoti.extensions.Surface.HOME, "{}")
+                    home is Response.Loading -> immersiveFeedSkeleton(firstIsHero = true)
+                    else -> item(key = "home:message", contentType = "home:message") {
+                        ImmersiveMessageState(
+                            message = stringResource(if (home is Response.Error) R.string.home_error else R.string.home_empty),
+                            actionLabel = if (home is Response.Error) stringResource(R.string.home_retry) else null,
+                            onAction = if (home is Response.Error) ({ homeViewModel.retry() }) else null,
+                        )
                     }
-                }
-                home is Response.Loading -> immersiveFeedSkeleton(firstIsHero = true)
-                else -> item(key = "home:message", contentType = "home:message") {
-                    ImmersiveMessageState(
-                        message = stringResource(if (home is Response.Error) R.string.home_error else R.string.home_empty),
-                        actionLabel = if (home is Response.Error) stringResource(R.string.home_retry) else null,
-                        onAction = if (home is Response.Error) ({ homeViewModel.retry() }) else null,
-                    )
                 }
             }
         }

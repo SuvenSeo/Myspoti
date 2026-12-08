@@ -65,6 +65,13 @@ private fun normalized(name: String): String {
 object Artwork {
     private const val TAG = "Artwork"
 
+    /**
+     * The size every list, queue, widget and the lock screen asks for. Spotify's own ceiling is
+     * 640, so this loses nothing against the worst case and turns an Apple master into a
+     * ~20 KB request.
+     */
+    const val LIST_PX = 640
+
     /** One recording to find a sleeve for. */
     data class Lookup(val id: String, val title: String, val artist: String, val album: String) {
         /** What a result is kept under: the track, else the three names as they are written. */
@@ -121,6 +128,25 @@ object Artwork {
             url.contains("mzstatic.com/image/thumb/") -> url.replace(APPLE_SIZE, APPLE_FULL)
             url.contains("dzcdn.net/images/cover/") -> url.replace(DEEZER_SIZE, DEEZER_FULL)
             url.contains("coverartarchive.org/") -> url.replace(ARCHIVE_THUMB, ".jpg")
+            else -> url
+        }
+    }
+
+    /**
+     * [url] at [px] on the same CDNs [larger] knows: the size the *lists* should ask for.
+     *
+     * A row, a queue line, a widget and the lock screen draw the same URL as the player, and
+     * [larger] would hand them the master (up to 10000 px, 1-3 MB for an mzstatic file) where
+     * 640 is already more than a 72 dp thumbnail or a 160 px widget can show. Glide downsamples
+     * the decode either way; what this saves is the download, the JPEG decode and the disk
+     * cache, which at master sizes holds a hundred covers instead of thousands.
+     */
+    fun thumb(url: String, px: Int): String {
+        if (url.isBlank()) return url
+        return when {
+            url.contains("mzstatic.com/image/thumb/") -> url.replace(APPLE_SIZE, "/${px}x${px}bb.jpg")
+            url.contains("dzcdn.net/images/cover/") -> url.replace(DEEZER_SIZE, "/${px}x${px}-000000-80-0-0.jpg")
+            url.contains("coverartarchive.org/") -> url.replace(ARCHIVE_THUMB, "-$px.jpg")
             else -> url
         }
     }

@@ -28,6 +28,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +62,36 @@ private val TitleWidths = listOf(0.68f, 0.46f, 0.58f, 0.74f, 0.52f)
 private val SubtitleWidths = listOf(0.34f, 0.44f, 0.27f, 0.38f, 0.31f)
 
 /**
+ * The sweep every box below a skeleton screen draws with, set by [ImmersiveSkeletonSweep]. Absent
+ * when no screen provides one, and then a box falls back to an animation of its own.
+ */
+private val LocalSkeletonSweep = compositionLocalOf<State<Float>?> { null }
+
+/** One sweep from 0 to 1, or none under "reduce motion". */
+@Composable
+private fun rememberSweep(): State<Float>? = if (rememberReduceMotion()) null else rememberInfiniteTransition(label = "immersive skeleton").animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(tween(SHIMMER_PERIOD_MS, easing = LinearEasing)),
+    label = "sweep",
+)
+
+/**
+ * Puts every placeholder below on one clock: a skeleton screen wraps the list that draws its
+ * skeleton items, so a screenful of boxes crosses its highlight together instead of each box
+ * running a frame callback and a phase of its own. [active] is false once the screen has its
+ * content, as an animation nothing reads is still a callback per frame.
+ */
+@Composable
+fun ImmersiveSkeletonSweep(active: Boolean = true, content: @Composable () -> Unit) {
+    // Under "reduce motion", and once the content is in, the band holds at 0 — parked off every
+    // block — so a placeholder still fading out does not start an animation of its own.
+    val still = remember { mutableStateOf(0f) }
+    val sweep = if (active) rememberSweep() ?: still else still
+    CompositionLocalProvider(LocalSkeletonSweep provides sweep, content = content)
+}
+
+/**
  * One placeholder block, with a highlight sweeping across it.
  *
  * The sweep is read inside the draw block rather than the composable body: a screenful of these
@@ -68,12 +103,7 @@ fun ImmersiveShimmerBox(modifier: Modifier = Modifier, shape: Shape = BlockShape
     val base = Immersive.Raised
     val highlight = Immersive.Text.copy(alpha = 0.10f).compositeOver(base)
     // Under "reduce motion" the band stays off the block: a flat placeholder, nothing endless running.
-    val sweep = if (rememberReduceMotion()) null else rememberInfiniteTransition(label = "immersive skeleton").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(SHIMMER_PERIOD_MS, easing = LinearEasing)),
-        label = "sweep",
-    )
+    val sweep = LocalSkeletonSweep.current ?: rememberSweep()
     Box(
         modifier
             .clip(shape)

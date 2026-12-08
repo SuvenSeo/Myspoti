@@ -86,6 +86,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.music.spotui.ui.components.pressScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -370,6 +371,10 @@ private fun ExpandedTabs(
             ) {
                 scope.tabs.forEach { tab ->
                     val isSelected = tab.key == selectedTabKey
+                    // The tab answers in the touch frame: a press shrink from the tap's own
+                    // interaction, and a tick the moment it is taken, rather than only when the
+                    // destination has committed and the pill moves.
+                    val tabPress = remember { MutableInteractionSource() }
                     val iconScale by animateFloatAsState(
                         targetValue = if (isSelected) 1.08f else 1f,
                         animationSpec = selectionSpec,
@@ -393,10 +398,11 @@ private fun ExpandedTabs(
                             // its label happens to be.
                             .weight(1f)
                             .clip(shapes.tabShape)
+                            .pressScale(tabPress, pressedScale = 0.94f)
                             .clickable(
-                                onClick = tab.onClick,
+                                onClick = { com.music.spotui.di.Haptics.click(); tab.onClick() },
                                 indication = null,
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = tabPress,
                             )
                             .padding(sizes.tabExpandedContentPadding),
                     )

@@ -87,6 +87,10 @@ class Api constructor(
         @Volatile var artists: List<ArtistsModel>? = null
         @Volatile var home: HomeFeedModel? = null
         val facets = java.util.concurrent.ConcurrentHashMap<String, HomeFeedModel>()
+
+        /** The feed already in memory for [facet], if any: Home draws it at once instead of a skeleton. */
+        fun cachedFeed(facet: String = ""): HomeFeedModel? = if (facet.isEmpty()) home else facets[facet]
+
         @Volatile var library: List<LibraryEntry>? = null
         /** Library as shown by the Library screen (root level, folders closed). */
         @Volatile var libraryRoot: List<LibraryEntry>? = null
@@ -205,7 +209,10 @@ class Api constructor(
             singer = singer,
             // The sleeve: 640 px is Spotify's ceiling, so a track whose larger art a catalogue
             // published is drawn from that instead (Artwork looks one up when the song plays).
-            coverUri = Artwork.cover(Artwork.lookup(id, t.name, singer, t.album?.name.orEmpty()), cover(t.album?.images.orEmpty())),
+            coverUri = Artwork.thumb(
+                Artwork.cover(Artwork.lookup(id, t.name, singer, t.album?.name.orEmpty()), cover(t.album?.images.orEmpty())),
+                Artwork.LIST_PX,
+            ),
             url = SongPlayer.buildSpotifyPlayQuery(id, t.name, singer),
             spotifyTrackId = id,
             explicit = t.explicit,
@@ -394,7 +401,7 @@ class Api constructor(
 
     /** [facet]: "" (all), "music-chip", "podcasts-chip", "audiobooks-chip", or a sub-chip Spotify sent (HomeSubChips). */
     suspend fun getHomeFeed(facet: String = ""): Flow<Response<HomeFeedModel>> = flow {
-        val cached = if (facet.isEmpty()) HomeCache.home ?: diskHome() else HomeCache.facets[facet]
+        val cached = HomeCache.cachedFeed(facet) ?: if (facet.isEmpty()) diskHome() else null
         cached?.let { emit(Response.Success(it)) } ?: emit(Response.Loading())
         if (!ready()) { if (cached == null) emit(Response.Error(notSignedIn())); return@flow }
         // Any facet Spotify offers: a top chip, or one opened beside it (Music > Following).
