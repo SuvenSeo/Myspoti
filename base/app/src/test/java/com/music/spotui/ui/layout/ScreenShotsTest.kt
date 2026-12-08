@@ -1,6 +1,9 @@
 package com.music.spotui.ui.layout
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,12 +52,16 @@ import com.music.spotui.ui.immersive.player.ImmersiveRepeat
 import com.music.spotui.ui.immersive.shell.ImmersiveLargeTitle
 import com.music.spotui.ui.immersive.shell.TabBarContent
 import com.music.spotui.ui.navigation.Routes
+import java.time.Duration
+import java.util.concurrent.TimeUnit
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -65,7 +72,10 @@ import org.robolectric.annotation.GraphicsMode
  * app/build/outputs/roborazzi/ as `immersive-<surface>-<dark|light>.png`.
  *
  * The shots are for looking at, not for comparing against a stored golden: dark is the look as it
- * always was, and the light ones are there to catch white-on-white or black-on-black.
+ * always was, and the light ones are there to catch white-on-white or black-on-black. The players'
+ * shots draw a made-up sleeve ([sleeve]) and one of them asserts that it reached the frame
+ * ([assertSleeveShown]): Glide decodes off the test's clock, so without [settleCovers] every player
+ * shot showed the loading tile (#282828) instead of the artwork and proved nothing.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -79,26 +89,68 @@ class ScreenShotsTest {
     fun setUp() {
         // The players' bridge is built from the graph outside App.onCreate: give it an Application.
         Graph::class.java.getDeclaredField("app").apply { isAccessible = true }.set(Graph, app)
+        // The sleeve decoded before anything is drawn, so the players' own requests find it instead
+        // of waiting on a thread the test clock never runs.
+        warmSleeve(sleeve())
     }
 
     @After
     fun tearDown() {
         ThemeModePref.set(app, ThemeMode.DARK)
         PlayerStylePref.set(app, PlayerStyle.ORIGINAL)
+        com.music.spotui.data.preferences.PlayerBackdropPref.setStyle(
+            app, com.music.spotui.data.preferences.PlayerBackdrop.MESH,
+        )
     }
 
-    private fun shoot(name: String, mode: ThemeMode, content: @Composable () -> Unit) {
+    /**
+     * Draws [content], lets its covers decode, shoots it to `immersive-<name>.png`, and hands the
+     * saved frame's pixels to [check], for the shots that must prove what is in them.
+     */
+    private fun shoot(
+        name: String,
+        mode: ThemeMode,
+        check: ((Bitmap) -> Unit)? = null,
+        content: @Composable () -> Unit,
+    ) {
         ThemeModePref.set(app, mode)
         // Nothing idles on its own (the player's clock, the marquee): time is moved by hand.
         rule.mainClock.autoAdvance = false
         rule.setContent(content)
         rule.mainClock.advanceTimeBy(1_000)
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/immersive-$name.png")
+        settleCovers()
+        val shot = java.io.File("build/outputs/roborazzi/immersive-$name.png")
+        rule.onRoot().captureRoboImage(shot)
+        // Read back as a stream, not `decodeFile`: that one closes through libcore's IoBridge,
+        // which Robolectric cannot reach without `--add-opens java.base/java.io`.
+        if (check != null) {
+            val frame = java.io.FileInputStream(shot).use { BitmapFactory.decodeStream(it) } ?: error("no frame in $shot")
+            check(frame)
+        }
     }
 
-    private fun dark(name: String, content: @Composable () -> Unit) = shoot("$name-dark", ThemeMode.DARK, content)
+    private fun dark(name: String, check: ((Bitmap) -> Unit)? = null, content: @Composable () -> Unit) =
+        shoot("$name-dark", ThemeMode.DARK, check, content)
 
-    private fun light(name: String, content: @Composable () -> Unit) = shoot("$name-light", ThemeMode.LIGHT, content)
+    private fun light(name: String, check: ((Bitmap) -> Unit)? = null, content: @Composable () -> Unit) =
+        shoot("$name-light", ThemeMode.LIGHT, check, content)
+
+    /**
+     * Glide's work happens off the test's clock: the file is decoded on Glide's own threads and the
+     * answer is posted to the main thread's handler, and with `autoAdvance` off nothing here runs
+     * either, so the arriving drawable never reached a frame. Idle the looper (real time for the
+     * decode, the looper's clock for Glide's crossfade) and step the frame the recomposition needs,
+     * then run the animations that the cover started (the Cover ground's dissolve) out to their end.
+     */
+    private fun settleCovers() {
+        val looper = shadowOf(Looper.getMainLooper())
+        repeat(40) {
+            Thread.sleep(10)
+            looper.idleFor(Duration.ofMillis(24))
+            rule.mainClock.advanceTimeByFrame()
+        }
+        rule.mainClock.advanceTimeBy(1_500)
+    }
 
     @Composable
     private fun page(content: @Composable BoxScope.() -> Unit) {
@@ -197,9 +249,96 @@ class ScreenShotsTest {
     )
 
     @Composable
-    private fun player(style: PlayerStyle) {
+    private fun player(style: PlayerStyle, cover: Boolean = false) {
         PlayerStylePref.set(app, style)
-        ImmersivePlayer(songState(), ImmersivePlayerActions(), Modifier.fillMaxSize())
+        com.music.spotui.data.preferences.PlayerBackdropPref.setStyle(
+            app,
+            if (cover) com.music.spotui.data.preferences.PlayerBackdrop.COVER
+            else com.music.spotui.data.preferences.PlayerBackdrop.MESH,
+        )
+        ImmersivePlayer(
+            songState().copy(coverUrl = if (cover) sleeve() else ""),
+            ImmersivePlayerActions(),
+            Modifier.fillMaxSize(),
+        )
+    }
+
+    /**
+     * A sleeve to draw, as a file Glide can load: four colour fields with a hard edge through the
+     * middle, so a shot proves whether the artwork reaches the edges of the window or sits in a card.
+     */
+    private fun sleeve(): String {
+        val file = java.io.File(app.cacheDir, "shot-sleeve.png")
+        if (!file.exists()) {
+            val bmp = android.graphics.Bitmap.createBitmap(512, 512, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            val paint = android.graphics.Paint()
+            paint.color = android.graphics.Color.rgb(196, 30, 58)
+            canvas.drawRect(0f, 0f, 512f, 256f, paint)
+            paint.color = android.graphics.Color.rgb(24, 46, 110)
+            canvas.drawRect(0f, 256f, 512f, 512f, paint)
+            paint.color = android.graphics.Color.WHITE
+            paint.textSize = 96f
+            canvas.drawText("SLEEVE", 90f, 290f, paint)
+            file.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        return "file://" + file.absolutePath
+    }
+
+    /**
+     * The sleeve decoded into Glide's memory cache before any content is composed, at the three
+     * sizes the players ask for: the full-bleed page (`SleeveRequest`, 2048), the Original style's
+     * card (640) and the Cover ground's sharp copy (1024, a Bitmap). The composable's own request
+     * is then answered from the cache on the frame it is first drawn in, rather than on a thread
+     * that is only driven once the shot has been taken.
+     *
+     * `submit()` answers on the main thread's handler, so the wait for it idles the looper: asking
+     * on this thread would deadlock, and a miss here is not a failure (`settleCovers` waits for the
+     * real requests, and the players' shots assert on their pixels).
+     */
+    private fun warmSleeve(url: String) {
+        val drawer = com.bumptech.glide.Glide.with(app).asDrawable()
+        val bitmap = com.bumptech.glide.Glide.with(app).asBitmap()
+        val worker = Thread {
+            for (px in intArrayOf(2048, 640)) {
+                runCatching { drawer.load(url).override(px, px).submit().get(20, TimeUnit.SECONDS) }
+            }
+            runCatching {
+                bitmap.load(url).override(1024, 1024).disallowHardwareConfig().submit().get(20, TimeUnit.SECONDS)
+            }
+        }
+        val looper = shadowOf(Looper.getMainLooper())
+        val deadline = System.currentTimeMillis() + 20_000
+        worker.start()
+        while (worker.isAlive && System.currentTimeMillis() < deadline) {
+            looper.idle()
+            Thread.sleep(2)
+        }
+        worker.join(1_000)
+    }
+
+    /**
+     * What [sleeve] looks like once it reaches the frame: red (196, 30, 58) over its top half and
+     * navy (24, 46, 110) under its bottom one, so a page that draws it has red-dominant pixels
+     * across its top band — the full-bleed sleeve itself, or the Cover ground's crop of it. A
+     * player whose cover never decoded draws its own loading tile (#282828, every channel equal)
+     * or the page, which is what every player shot showed before: the channels still agree there.
+     */
+    private fun assertSleeveShown(shot: Bitmap) {
+        val points = listOf(0.5f, 0.33f, 0.67f).flatMap { fx ->
+            listOf(0.10f, 0.17f, 0.25f).map { fy ->
+                shot.getPixel((shot.width * fx).toInt(), (shot.height * fy).toInt())
+            }
+        }
+        val red = points.count { px ->
+            val r = android.graphics.Color.red(px)
+            r > 60 && r - maxOf(android.graphics.Color.green(px), android.graphics.Color.blue(px)) > 25
+        }
+        assertTrue(
+            "the sleeve never reached the frame (${points.size - red} of ${points.size} samples not red): " +
+                points.joinToString { "#%08x".format(it) },
+            red >= points.size * 2 / 3,
+        )
     }
 
     /**
@@ -264,6 +403,9 @@ class ScreenShotsTest {
     @Test fun playerOriginalLight() = light("player-original") { player(PlayerStyle.ORIGINAL) }
     @Test fun playerFullBleedDark() = dark("player-fullbleed") { player(PlayerStyle.FULL_BLEED) }
     @Test fun playerFullBleedLight() = light("player-fullbleed") { player(PlayerStyle.FULL_BLEED) }
+    @Test fun playerCoverOriginalDark() = dark("player-cover-original", ::assertSleeveShown) { player(PlayerStyle.ORIGINAL, cover = true) }
+    @Test fun playerCoverFullBleedDark() = dark("player-cover-fullbleed", ::assertSleeveShown) { player(PlayerStyle.FULL_BLEED, cover = true) }
+    @Test fun playerCoverOriginalMeshDark() = dark("player-mesh-original") { player(PlayerStyle.ORIGINAL, cover = false) }
     @Test fun playerGlassDark() = dark("player-glass") { player(PlayerStyle.GLASS) }
     @Test fun playerGlassLight() = light("player-glass") { player(PlayerStyle.GLASS) }
 }
