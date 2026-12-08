@@ -369,8 +369,7 @@ private fun AppleMusicPlayer(
     // A downward drag anywhere on it pulls the sheet, not only from the sleeve.
     // "Cover": the sleeve *is* the page, as a full-bleed player shows it — no card over a copy of
     // itself, the artwork to every edge and the words and controls laid on its lower third.
-    val coverPage = com.music.spotui.data.preferences.PlayerBackdropPref.style ==
-        com.music.spotui.data.preferences.PlayerBackdrop.COVER
+    val coverPage = com.music.spotui.data.preferences.PlayerBackdropPref.coverPage
     Box(modifier.fillMaxSize().background(Immersive.Page).dragToClose()) {
         // The wash: the cover's colours behind everything, dark enough for white words over it.
         PlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
@@ -1350,8 +1349,11 @@ fun OriginalImmersivePlayer(
         val sidePane = window.large && maxWidth >= ORIGINAL_SIDE_PANE_MIN_WIDTH
         OriginalPlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
         // The mesh is tuned to carry white words; in the light appearance it is washed pale so the
-        // near-black credits and controls can read on it.
-        if (Immersive.light) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.72f)))
+        // near-black credits and controls can read on it. A full-bleed sleeve is a picture, and
+        // washing it white would erase exactly what the Cover ground is for.
+        if (Immersive.light && !com.music.spotui.data.preferences.PlayerBackdropPref.coverPage) {
+            Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.72f)))
+        }
         if (canvasUrl != null) {
             com.music.spotui.ui.screens.CanvasVideo(
                 url = canvasUrl,
@@ -1445,7 +1447,9 @@ fun OriginalImmersivePlayer(
                     }
 
                     // ---- The cover: the whole sleeve, then the header's thumbnail ----
-                    Box(
+                    // On the Cover ground the sleeve is the page itself (PlayerBackdrop draws it edge
+                    // to edge), so the card is left out and the credits keep their place at the foot.
+                    if (!com.music.spotui.data.preferences.PlayerBackdropPref.coverPage) Box(
                         modifier = Modifier
                             .offset { IntOffset(artStart().roundToPx(), artTop().roundToPx()) }
                             .layout { measurable, _ ->
