@@ -334,6 +334,9 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Immersive.Page).dragToClose()) {
         // Wider than tall (a phone on its side, a tablet): the card beside the controls.
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
+        // "Cover": the sleeve is the page (PlayerBackdrop draws it edge to edge), so the card is
+        // left out on both arrangements and only its space is kept.
+        val coverPage = com.music.spotui.data.preferences.PlayerBackdropPref.coverPage
         PlayerBackdrop(palette, palette, blend = null, trackKey = state.coverUrl)
         CompositionLocalProvider(LocalPlayerTint provides tint) {
             if (landscape) Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -347,7 +350,10 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                 ) {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                         // Square, the shorter side of the pane: the sleeve keeps its shape here too.
-                        sleeve(Modifier.size(minOf(maxWidth, maxHeight)))
+                        // On the Cover ground the page already carries the artwork, so the square is
+                        // not drawn over it; the box keeps its place, so nothing beside it moves.
+                        if (coverPage) Spacer(Modifier.size(minOf(maxWidth, maxHeight)))
+                        else sleeve(Modifier.size(minOf(maxWidth, maxHeight)))
                     }
                     // Scrolls if a small window cannot hold the right-hand side: no control is out of reach.
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
@@ -382,7 +388,9 @@ private fun FullBleedPodcastPlayer(navController: NavController) {
                     val contentWidth = minOf(maxWidth - PLAYER_GUTTER * 2, PLAYER_MAX_WIDTH)
                     Box(Modifier.fillMaxSize()) {
                         // The sleeve is the top of the page, under both bars, as the song player's is.
-                        sleeve(Modifier.fillMaxSize())
+                        // On the Cover ground that picture is already the page itself: the words keep
+                        // their place at its foot and the sleeve is not drawn a second time.
+                        if (!coverPage) sleeve(Modifier.fillMaxSize())
                         // The sheet's handle, on the sleeve.
                         Box(
                             Modifier
@@ -753,7 +761,13 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Immersive.Page).dragToClose()) {
         // Wider than tall (a phone on its side, a tablet): the cover beside the controls.
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
-        MeshGradientBackground(palette = palette, trackKey = state.coverUrl)
+        // "Cover": the sleeve is the page (drawn edge to edge below), so the card is left out on
+        // both arrangements and only its space is kept.
+        val coverPage = com.music.spotui.data.preferences.PlayerBackdropPref.coverPage
+        // This player has always drawn the app's mesh; the Cover ground is the one choice it has to
+        // carry itself, or the page would be a wash with the sleeve taken out of it.
+        if (coverPage) PlayerBackdrop(palette, palette, blend = null, trackKey = state.coverUrl)
+        else MeshGradientBackground(palette = palette, trackKey = state.coverUrl)
         CompositionLocalProvider(LocalPlayerTint provides tint) {
             if (landscape) Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 // The handle: always hands its drags to the sheet.
@@ -770,7 +784,10 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        coverArt(minOf(maxWidth, maxHeight))
+                        // On the Cover ground the page already carries the artwork: the square's
+                        // room is kept so the words and controls beside it do not move.
+                        if (coverPage) Spacer(Modifier.size(minOf(maxWidth, maxHeight)))
+                        else coverArt(minOf(maxWidth, maxHeight))
                     }
                     // Scrolls if a small window cannot hold the right-hand side: no control is out of reach.
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
@@ -835,7 +852,9 @@ private fun OriginalImmersivePodcastPlayer(navController: NavController) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        coverArt(art)
+                        // On the Cover ground the page is the sleeve, so the card is left out and
+                        // its space kept: the credits stay at the foot where they were.
+                        if (coverPage) Spacer(Modifier.size(art)) else coverArt(art)
                         Spacer(Modifier.height(ORIGINAL_ART_TITLE_GAP))
                         // The episode and its show, the star of the saved episodes and the episode's menu.
                         Row(

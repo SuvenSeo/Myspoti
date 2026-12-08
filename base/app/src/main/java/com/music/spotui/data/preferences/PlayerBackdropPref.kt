@@ -62,6 +62,9 @@ object PlayerBackdropPref {
     var contextWash by mutableStateOf(prefs(com.music.spotui.di.Graph.app).getBoolean(KEY_CONTEXT, false))
         private set
 
+    /** Whether the player should draw the sleeve as the page and leave its card out. */
+    val coverPage: Boolean get() = style == PlayerBackdrop.COVER
+
     fun setStyle(c: Context, value: PlayerBackdrop) {
         style = value
         prefs(c).edit().putInt(KEY_STYLE, value.ordinal).apply()

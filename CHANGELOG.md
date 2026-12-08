@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 10.3.1
+
+- 🩹 **Cover works in every player style now.** 10.3.0 hid the sleeve card only in the Apple/full-bleed arrangement, so on the **Original** player — the default — nothing looked different: the card stayed, the artwork doubled behind it, and the setting read as broken. The card is now left out (its room kept, so the words and the transport do not move) in the Original player and in both podcast players, and the light appearance's white wash no longer erases the sleeve.
+- The Cover ground is drawn where a player already draws the sleeve as its page, and skipped where the card is the page.
+
 ## 10.3.0
 
 - 🖼️ **Cover is the full-bleed page now, the way Laya draws it.** Picking Settings → Display → Player background → **Cover** leaves the sleeve card out entirely: the artwork itself runs to every edge of the screen, sharp, and the words, the scrubber and the transport sit on its lower third over a gradient that goes to near-black under them. Nothing about the player's own layout, controls, order or sizes changes — the same credits row, the same scrubber, the same transport, the same foot buttons, in the same places; only the ground under them is the sleeve instead of a field of its colours.
