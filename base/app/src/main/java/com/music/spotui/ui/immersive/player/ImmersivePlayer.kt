@@ -367,14 +367,23 @@ private fun AppleMusicPlayer(
 
     // The shape was decided above: this is the portrait arrangement.
     // A downward drag anywhere on it pulls the sheet, not only from the sleeve.
+    // "Cover": the sleeve *is* the page, as a full-bleed player shows it — no card over a copy of
+    // itself, the artwork to every edge and the words and controls laid on its lower third.
+    val coverPage = com.music.spotui.data.preferences.PlayerBackdropPref.style ==
+        com.music.spotui.data.preferences.PlayerBackdrop.COVER
     Box(modifier.fillMaxSize().background(Immersive.Page).dragToClose()) {
         // The wash: the cover's colours behind everything, dark enough for white words over it.
         PlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
-        Box(Modifier.fillMaxSize().background(Immersive.Scrim.copy(alpha = 0.32f)))
+        // Over a sharp full-bleed sleeve the ground already carries its own scrim; a second heavy
+        // one would turn the artwork to mud.
+        Box(Modifier.fillMaxSize().background(Immersive.Scrim.copy(alpha = if (coverPage) 0.12f else 0.32f)))
         CompositionLocalProvider(LocalPlayerTint provides tint) {
             Column(Modifier.fillMaxSize()) {
                 // ---- The sleeve: the page's top, edge to edge under both bars ----
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                // On the Cover ground the space is kept as air (the words keep their place at the
+                // foot of the page) and nothing is drawn in it.
+                if (coverPage) Spacer(Modifier.weight(1f))
+                else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     Box(
                         Modifier
                             .fillMaxSize()

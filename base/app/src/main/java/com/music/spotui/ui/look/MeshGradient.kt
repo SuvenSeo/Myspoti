@@ -520,10 +520,21 @@ fun PlayerArtworkGround(imageUrl: String?, modifier: Modifier = Modifier, sharp:
         // player on it, so it carries the stronger of the two.
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    if (sharp) listOf(Color.Black.copy(alpha = 0.32f), Color.Black.copy(alpha = 0.66f))
-                    else listOf(Color.Black.copy(alpha = 0.18f), Color.Black.copy(alpha = 0.46f)),
-                ),
+                if (sharp) {
+                    // A full-bleed page: the artwork is left alone over its top half and taken down
+                    // to near-black under the words and the transport, which is what lets a sharp
+                    // sleeve sit under white type at all.
+                    Brush.verticalGradient(
+                        0.00f to Color.Black.copy(alpha = 0.16f),
+                        0.42f to Color.Black.copy(alpha = 0.26f),
+                        0.70f to Color.Black.copy(alpha = 0.62f),
+                        1.00f to Color.Black.copy(alpha = 0.88f),
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.18f), Color.Black.copy(alpha = 0.46f)),
+                    )
+                },
             ),
         )
     }
