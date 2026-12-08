@@ -23,6 +23,10 @@ class HomeViewModel constructor(private val repository: AppRepository = Graph.re
     private var fetchedAt = 0L
 
     init {
+        // A feed already in memory draws the first frame: the skeleton is for a cold Home, not a refresh.
+        repository.knownHomeFeed(facet.value)?.let {
+            _home.value = Response.Success(com.music.spotui.data.preferences.ContentFilters.apply(it))
+        }
         fetchHome()
         // A Home that failed (player still signing in, network back) loads again by itself:
         // when the player is ready again, then a few times with growing pauses.

@@ -304,7 +304,7 @@ private fun ArtistOverviewContent(
     // same extraction an album page tints its wash with, cached for the page to open in colour.
     var tintTarget by remember(artistImage) { mutableStateOf(Palette.cachedSecond(artistImage) ?: Color(0xFF3A3A3A)) }
     LaunchedEffect(artistImage) {
-        if (artistImage.isNotBlank()) Palette().extractSecondColorFromCoverUrl(context, artistImage) { tintTarget = it }
+        if (artistImage.isNotBlank()) Palette.secondColor(context, artistImage)?.let { tintTarget = it }
     }
     val washTint by animateColorAsState(tintTarget, tween(ImmersiveMotion.TINT_MS), label = "artist wash tint")
 

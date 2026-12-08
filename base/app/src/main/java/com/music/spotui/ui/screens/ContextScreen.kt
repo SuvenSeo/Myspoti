@@ -621,7 +621,7 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
 
     var tintTarget by remember { mutableStateOf(Palette.cachedSecond(p.coverUri) ?: tone(0xFF3A3A3A)) }
     LaunchedEffect(p.coverUri) {
-        if (p.coverUri.isNotBlank()) Palette().extractSecondColorFromCoverUrl(context, p.coverUri) { tintTarget = it }
+        if (p.coverUri.isNotBlank()) Palette.secondColor(context, p.coverUri)?.let { tintTarget = it }
     }
     val tint by androidx.compose.animation.animateColorAsState(tintTarget, androidx.compose.animation.core.tween(350), label = "tint")
     var menuSong by remember { mutableStateOf<SongsModel?>(null) }

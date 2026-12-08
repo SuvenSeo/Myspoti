@@ -183,10 +183,12 @@ object ImmersiveMotion {
         fun enter(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
             val tab = isTabSwitch()
             // A tab move is a slide, not a fade: the page stays opaque for the whole of it.
-            PageFade.enterMs = if (reduce) FADE_MS else if (tab) 1 else PAGE_MS / 2
+            PageFade.enterMs = if (reduce) 1 else if (tab) 1 else PAGE_MS / 2
             when {
-                // "Remove animations": nothing moves.
-                reduce -> fadeIn(tween(FADE_MS))
+                // "Remove animations": nothing moves, and nothing fades either — a 150 ms fade up
+                // from the page's own colour was a visible dip on every navigation for the people
+                // who asked for no motion.
+                reduce -> EnterTransition.None
                 // Tabs: the page moves with the bar. Without an enter transition Compose detaches
                 // the outgoing tab immediately (#172), so there is always one.
                 tab -> tabStep().let { step -> if (step == 0) fadeIn(tween(FADE_MS)) else tabIn(step) }
@@ -196,7 +198,7 @@ object ImmersiveMotion {
 
         fun exit(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
             val tab = isTabSwitch()
-            PageFade.exitMs = if (reduce) FADE_MS else if (tab) 1 else PAGE_MS
+            PageFade.exitMs = if (reduce) 1 else if (tab) 1 else PAGE_MS
             when {
                 reduce -> ExitTransition.None
                 tab -> tabStep().let { step -> if (step == 0) fadeOut(tween(FADE_MS)) else tabOut(step) }
@@ -206,9 +208,9 @@ object ImmersiveMotion {
 
         fun popEnter(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
             val tab = isTabSwitch()
-            PageFade.enterMs = if (reduce) FADE_MS else if (tab) 1 else PAGE_MS
+            PageFade.enterMs = if (reduce) 1 else if (tab) 1 else PAGE_MS
             when {
-                reduce -> fadeIn(tween(FADE_MS))
+                reduce -> EnterTransition.None
                 tab -> tabStep().let { step -> if (step == 0) fadeIn(tween(FADE_MS)) else tabIn(step) }
                 else -> slideInHorizontally(tween(PAGE_MS)) { -it / 3 }
             }
@@ -216,7 +218,7 @@ object ImmersiveMotion {
 
         fun popExit(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
             val tab = isTabSwitch()
-            PageFade.exitMs = if (reduce) FADE_MS else if (tab) 1 else PAGE_MS / 2
+            PageFade.exitMs = if (reduce) 1 else if (tab) 1 else PAGE_MS / 2
             when {
                 reduce -> ExitTransition.None
                 tab -> tabStep().let { step -> if (step == 0) fadeOut(tween(FADE_MS)) else tabOut(step) }
@@ -224,6 +226,16 @@ object ImmersiveMotion {
             }
         }
     }
+
+    /**
+     * A panel replacing another inside the player (lyrics <-> queue, artwork <-> lyrics): brisk,
+     * and a cut under "Remove animations" — the two panels it holds are the two heaviest lists in
+     * the app (a lyric clock and a reorderable queue), so a fade is also two of them composed.
+     */
+    @Composable
+    fun panelFadeSpec(): androidx.compose.animation.core.FiniteAnimationSpec<Float> =
+        if (rememberReduceMotion()) androidx.compose.animation.core.snap()
+        else tween(220, easing = FastOutSlowInEasing)
 
     /**
      * How long the page coming in fades in, and the one leaving fades out, in the transition

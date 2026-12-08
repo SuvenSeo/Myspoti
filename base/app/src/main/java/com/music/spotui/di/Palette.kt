@@ -9,6 +9,10 @@ import androidx.palette.graphics.Palette
 import com.bumptech.glide.Glide
 import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 
 /**
  * Side of the cover decode for colours and the mesh gradient. Glide keys its decodes on the size,
@@ -28,6 +32,93 @@ class Palette {
         /** The tint a screen opens on: the server's when already read, else the local colour, else none. */
         fun cachedSecond(imageUrl: String): Color? = ServerTints.cached(imageUrl)?.second ?: colors["2|$imageUrl"]
         fun cachedFirst(imageUrl: String): Color? = ServerTints.cached(imageUrl)?.first ?: colors["1|$imageUrl"]
+
+        /**
+         * [imageUrl]'s first colour: white text and icons read on it. Null when there is no cover
+         * to read.
+         *
+         * Suspends until the colour is answered for *this* cover. A caller waiting in a
+         * `LaunchedEffect(songCoverUri)` is cancelled the moment the song changes, which cancels
+         * the decode with it: the colour of a song skipped past can no longer land on the next
+         * one's screen.
+         */
+        suspend fun firstColor(context: Context, imageUrl: String): Color? =
+            coverColor(context, imageUrl, "1", null, Tint::first) { palette ->
+                palette.firstCoverSwatch()?.let { readableUnderWhite(Color(it or (0xFF shl 24))) }
+            }
+
+        /**
+         * [imageUrl]'s second colour: the page's own ground. Null when there is no cover to read.
+         * Suspends and cancels as [firstColor] does.
+         */
+        suspend fun secondColor(context: Context, imageUrl: String): Color? =
+            coverColor(context, imageUrl, "2", 50, Tint::second) { palette ->
+                palette.secondCoverSwatch()?.let { Color(it or (0xFF shl 24)) }
+            }
+
+        /**
+         * One slot's colour: the server's when it has answered, else the one already read, else the
+         * cover itself. The cover is decoded on the application context, so a screen closing
+         * mid-read no longer takes the colour with it: it still reaches the cache for the next
+         * screen that opens on it.
+         */
+        private suspend fun coverColor(
+            context: Context,
+            imageUrl: String,
+            slot: String,
+            scaleTo: Int?,
+            of: (Tint) -> Color,
+            swatch: (Palette) -> Color?,
+        ): Color? {
+            if (imageUrl.isBlank()) return null
+            val key = "$slot|$imageUrl"
+            ServerTints.cached(imageUrl)?.let { return of(it) }
+            // Asked alongside the read: the screen paints the local colour now, and the server's is
+            // in the cache for the next screen on this cover (a slow answer never leaves it grey).
+            if (!ServerTints.known(imageUrl)) ServerTints.request(imageUrl) { tint -> tint?.let { colors[key] = of(it) } }
+            colors[key]?.let { return it }
+            val bitmap = bitmapOf(context, imageUrl) ?: return NEUTRAL
+            // The page tint needs no detail: its 50 px copy keeps the scaling (and its allocation) small.
+            val sample = scaleTo?.let { Bitmap.createScaledBitmap(bitmap, it, it, true) } ?: bitmap
+            val color = withContext(Dispatchers.Default) { Palette.from(sample).generate().let(swatch) } ?: return null
+            // The server may have answered while the cover was read: its colour is the one the page
+            // will look like under a dark theme, and it is already the one in the cache.
+            colors[key]?.let { return it }
+            colors[key] = color
+            return color
+        }
+
+        /**
+         * The cover as a software bitmap at [COVER_DECODE_PX], the square both the colours and the
+         * mesh gradient read. Cancelling the caller drops the decode rather than letting it answer
+         * a question nobody is asking any more.
+         */
+        private suspend fun bitmapOf(context: Context, imageUrl: String): Bitmap? {
+            val app = context.applicationContext
+            return suspendCancellableCoroutine { continuation ->
+                val target = object : CustomTarget<Bitmap>() {
+                    override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
+                        continuation.resume(resource)
+                    }
+
+                    override fun onLoadCleared(placeholder: Drawable?) {}
+
+                    override fun onLoadFailed(errorDrawable: Drawable?) {
+                        continuation.resume(null)
+                    }
+                }
+                continuation.invokeOnCancellation { Glide.with(app).clear(target) }
+                Glide.with(app)
+                    .asBitmap()
+                    .load(imageUrl)
+                    .override(COVER_DECODE_PX, COVER_DECODE_PX)
+                    .disallowHardwareConfig()
+                    .into(target)
+                // Cancelled between the registration above and the request itself: nothing would
+                // clear what was just started.
+                if (!continuation.isActive) Glide.with(app).clear(target)
+            }
+        }
 
         /**
          * The first colour carries white text and icons (the mini player, the player's gradient). A
@@ -59,7 +150,9 @@ class Palette {
             onColorExtracted(color)
         }
         colors[key]?.let { onColorExtracted(it); return }
-        Glide.with(context)
+        // The application context, not the screen's: Glide cancels a request bound to an Activity
+        // when that screen closes, and the colour went with it instead of into the cache.
+        Glide.with(context.applicationContext)
             .asBitmap()
             .load(imageUrl)
             .override(COVER_DECODE_PX, COVER_DECODE_PX)
@@ -69,8 +162,7 @@ class Palette {
                     Palette.from(resource).generate { palette ->
                         // Not every cover has a dark vibrant swatch: without one the colour of the song
                         // before stayed (reported: the tint "doesn't change" between some songs).
-                        val dominantColor = palette?.let { it.darkVibrantSwatch ?: it.darkMutedSwatch ?: it.dominantSwatch ?: it.vibrantSwatch }?.rgb
-                        dominantColor?.let {
+                        palette?.firstCoverSwatch()?.let {
                             val argbColor = readableUnderWhite(Color(it or (0xFF shl 24)))
                             colors[key] = argbColor
                             resolver.onLocal(argbColor)?.let(onColorExtracted)
@@ -94,7 +186,7 @@ class Palette {
             onColorExtracted(color)
         }
         colors[key]?.let { onColorExtracted(it); return }
-        Glide.with(context)
+        Glide.with(context.applicationContext)
             .asBitmap()
             .load(imageUrl)
             .override(COVER_DECODE_PX, COVER_DECODE_PX)
@@ -107,8 +199,7 @@ class Palette {
                     Palette
                         .from(scaledBitmap)
                         .generate { palette ->
-                        val lightVibrantColor = palette?.let { it.mutedSwatch ?: it.darkMutedSwatch ?: it.dominantSwatch ?: it.vibrantSwatch }?.rgb
-                        lightVibrantColor?.let {
+                        palette?.secondCoverSwatch()?.let {
                             val argbColor = Color(it or (0xFF shl 24))
                             colors[key] = argbColor
                             resolver.onLocal(argbColor)?.let(onColorExtracted)
@@ -123,3 +214,14 @@ class Palette {
             })
     }
 }
+
+/**
+ * The swatch the first colour is read from: dark enough that white text and icons read on it,
+ * else whatever dominates.
+ */
+private fun androidx.palette.graphics.Palette.firstCoverSwatch(): Int? =
+    (darkVibrantSwatch ?: darkMutedSwatch ?: dominantSwatch ?: vibrantSwatch)?.rgb
+
+/** The swatch the second colour is read from: the page's ground, muted rather than vivid. */
+private fun androidx.palette.graphics.Palette.secondCoverSwatch(): Int? =
+    (mutedSwatch ?: darkMutedSwatch ?: dominantSwatch ?: vibrantSwatch)?.rgb

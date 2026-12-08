@@ -102,6 +102,7 @@ import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.ImmersiveMessageState
 import com.music.spotui.ui.immersive.components.ImmersiveMoreButton
 import com.music.spotui.ui.immersive.components.ImmersiveSearchField
+import com.music.spotui.ui.immersive.components.ImmersiveSkeletonSweep
 import com.music.spotui.ui.immersive.components.SectionHeader
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.immersiveLibrarySkeleton
@@ -263,21 +264,24 @@ fun ImmersiveLibraryScreen(navController: NavController) {
                 errorText = chipError,
             )
         } else {
-            LibraryList(
-                listState = listState,
-                header = header,
-                loading = loading || showsLoading,
-                entries = shownEntries,
-                artists = shownArtists,
-                loadFailed = !loading && (entries !is Response.Success || showsFailed),
-                onRetry = retry,
-                navController = navController,
-                reorderLevel = reorderLevel,
-                pinned = pinned,
-                onMenu = { itemMenu = it },
-                emptyText = chipEmpty,
-                errorText = chipError,
-            )
+            // The placeholders share one sweep while the library loads (see ImmersiveSkeletonSweep).
+            ImmersiveSkeletonSweep(active = loading || showsLoading) {
+                LibraryList(
+                    listState = listState,
+                    header = header,
+                    loading = loading || showsLoading,
+                    entries = shownEntries,
+                    artists = shownArtists,
+                    loadFailed = !loading && (entries !is Response.Success || showsFailed),
+                    onRetry = retry,
+                    navController = navController,
+                    reorderLevel = reorderLevel,
+                    pinned = pinned,
+                    onMenu = { itemMenu = it },
+                    emptyText = chipEmpty,
+                    errorText = chipError,
+                )
+            }
         }
       }
         val collapse = if (gridView && !loading) gridCollapse(gridState) else rememberTopBarCollapse(listState)

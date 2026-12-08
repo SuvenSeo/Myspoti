@@ -7,6 +7,9 @@ class AppRepository constructor(private val api: Api = Graph.api) {
 
     suspend fun provideHomeFeed(facet: String = "") = api.getHomeFeed(facet)
 
+    /** The feed of [facet] already in memory (nothing is read from disk, nothing is fetched). */
+    fun knownHomeFeed(facet: String = "") = Api.HomeCache.cachedFeed(facet)
+
     suspend fun searchEverything(query: String) = api.searchEverything(query)
 
     suspend fun provideArtistOverview(artistName: String, artistId: String = "") = api.getArtistOverview(artistName, artistId)

@@ -10,6 +10,7 @@ import app.myspoti.engine.R
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
@@ -68,6 +69,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -563,9 +566,10 @@ fun QueueSheet(contextName: String, onDismiss: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
     if (showTimer) SleepTimerSheet { showTimer = false }
 
-    // The queue rows are all ONE LazyColumn item, so a drag can only scroll the sheet
-    // through this state.
+    // The queue's rows are items of this list, so a drag scrolls the sheet through this state and
+    // the rows it moves are the list's own.
     val listState = rememberLazyListState()
+    val drag = rememberQueueDrag(q, listState)
 
     com.music.spotui.ui.components.LookSheet(
         onDismissRequest = onDismiss,
@@ -588,7 +592,7 @@ fun QueueSheet(contextName: String, onDismiss: () -> Unit) {
                 }
                 PillButton(if (editing) "OK" else stringResource(R.string.curation_actions_edit_button_title)) { editing = !editing }
             }
-            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f).then(drag.dropBar())) {
                 q.current?.let { cur ->
                     item(key = "current") {
                         QueueSheetRow(cur, current = true, trailing = {
@@ -609,7 +613,7 @@ fun QueueSheet(contextName: String, onDismiss: () -> Unit) {
                         }, onClick = {})
                     }
                 }
-                item(key = "queue") { QueueList(q, contextName, editing, listState) }
+                queueItems(contextName, editing, drag)
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -652,9 +656,10 @@ private val QueueEdgeSpeed = 360.dp
 
 /**
  * Top of the queue block in viewport pixels (negative once scrolled past the top).
- * The sheet's list holds the current track (optional) and the queue block, so
- * [queueContentTop] is that first item's height; [firstVisibleIndex] / [firstVisibleScrollOffset]
- * are [LazyListState]'s own numbers, which keeps this in step with the scroll.
+ * The sheet's list holds the current track (optional) above the queue's entries, so
+ * [queueContentTop] is that first item's measured height; [firstVisibleIndex] /
+ * [firstVisibleScrollOffset] are [LazyListState]'s own numbers, which keeps this in step with
+ * the scroll.
  */
 internal fun queueTopInViewport(
     totalItems: Int,
@@ -686,72 +691,131 @@ private fun dropLineY(
 
 private sealed class QEntry {
     data class Header(val queuedSection: Boolean) : QEntry()
-    data class Row(val item: SongPlayer.QueueItem, val queued: Boolean) : QEntry()
+    data class Row(val item: SongPlayer.QueueItem, val queued: Boolean, val key: String) : QEntry()
+}
+
+/** A row's key: the song it shows, told apart when the queue holds it twice (Spotify allows that). */
+private fun rowKey(item: SongPlayer.QueueItem, seen: MutableMap<String, Int>): String {
+    val id = item.uid + item.uri
+    return "$id#${seen.merge(id, 1, Int::plus)}"
+}
+
+@Composable
+private fun rememberQueueDrag(q: SongPlayer.EngineQueue, listState: LazyListState): QueueDrag {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val drag = remember(listState, density) {
+        QueueDrag(listState, density, haptic, scope).apply { adopt(q.queued, q.nextUp) }
+    }
+    // The list carries the current track before the queue's entries, which shifts every entry's
+    // index in it by one; the drag works in queue-local indexes and needs to know.
+    drag.currentRow = q.current != null
+    // The engine's queue is the truth: a track added, played or cleared elsewhere lands in the
+    // rows as soon as it is heard of. A drag's own moves are already there, so nothing changes.
+    SideEffect { drag.adopt(q.queued, q.nextUp) }
+    return drag
 }
 
 /**
- * The upcoming tracks as ONE draggable list: "Prochains titres dans la file d'attente"
- * then "Suivants de : …". Dragging a track above the "Suivants" header moves it into
- * the queue (official behaviour). Drag handle on every row; swipe right removes.
+ * The queue's entries as items of the sheet's own [LazyColumn], in the queue's own order: the
+ * drag works in those indexes, and [QueueGeometry] gives each one the top a hover or a drop is
+ * measured from. Composing every row instead (Spotify sends up to ~100 next tracks, each with its
+ * cover, three texts and a gesture) was the sheet's only unbounded composition.
  */
-@Composable
-private fun QueueList(
-    q: SongPlayer.EngineQueue,
-    contextName: String,
-    editing: Boolean,
-    listState: LazyListState,
-) {
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val scope = rememberCoroutineScope()
-    val rowPx = with(density) { QueueRowHeight.toPx() }
-    val headerPx = with(density) { QueueHeaderHeight.toPx() }
-    val edgePx = with(density) { QueueEdgeZone.toPx() }
-    val edgeSpeedPx = with(density) { QueueEdgeSpeed.toPx() }
-
-    var queued by remember(q.queued) { mutableStateOf(q.queued) }
-    var nextUp by remember(q.nextUp) { mutableStateOf(q.nextUp) }
-    var dragging by remember { mutableStateOf<SongPlayer.QueueItem?>(null) }
-    var dragOffset by remember { mutableStateOf(0f) }
-    var lastSlot by remember { mutableStateOf(-1) }
-    var autoScrollJob by remember { mutableStateOf<Job?>(null) }
-
-    // Kept across recompositions: a queue of 500 rows was rebuilt (and each row copied into a
-    // fresh list) on every state the sheet saw, dragging included.
-    val entries = remember(queued, nextUp) {
-        buildList {
-            if (queued.isNotEmpty()) add(QEntry.Header(true))
-            queued.forEach { add(QEntry.Row(it, true)) }
-            if (nextUp.isNotEmpty()) add(QEntry.Header(false))
-            nextUp.forEach { add(QEntry.Row(it, false)) }
+private fun LazyListScope.queueItems(contextName: String, editing: Boolean, drag: QueueDrag) {
+    drag.entries.forEachIndexed { index, entry ->
+        when (entry) {
+            is QEntry.Header -> item(
+                key = if (entry.queuedSection) "queue-header" else "next-header",
+                contentType = "queue-header",
+            ) { QueueHeaderItem(entry, contextName, drag) }
+            is QEntry.Row -> item(key = entry.key, contentType = "queue-row") {
+                QueueRowItem(entry, index, editing, drag)
+            }
         }
     }
-    // Where each row starts, summed once: [topOf] was a running sum over every row before it, so a
+}
+
+/**
+ * The queue's drag, held outside the rows' own compositions: the rows are items of the sheet's
+ * list, so the bar drawn between them and the auto-scroll that keeps a held row under the finger
+ * both need the state they are composed from.
+ */
+private class QueueDrag(
+    private val listState: LazyListState,
+    density: androidx.compose.ui.unit.Density,
+    private val haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
+    private val scope: kotlinx.coroutines.CoroutineScope,
+) {
+    private val rowPx = with(density) { QueueRowHeight.toPx() }
+    private val headerPx = with(density) { QueueHeaderHeight.toPx() }
+    private val edgePx = with(density) { QueueEdgeZone.toPx() }
+    private val edgeSpeedPx = with(density) { QueueEdgeSpeed.toPx() }
+
+    /** Whether the sheet's list carries the current track above the queue's entries. */
+    var currentRow = false
+
+    var queued by mutableStateOf(emptyList<SongPlayer.QueueItem>())
+        private set
+    var nextUp by mutableStateOf(emptyList<SongPlayer.QueueItem>())
+        private set
+
+    var dragging by mutableStateOf<SongPlayer.QueueItem?>(null)
+        private set
+    var dragOffset by mutableStateOf(0f)
+        private set
+    private var lastSlot = -1
+    private var autoScrollJob: Job? = null
+
+    // Kept across recompositions and drag frames alike: a queue of 500 rows was rebuilt (and each
+    // row copied into a fresh list) on every state the sheet saw.
+    val entries by derivedStateOf {
+        val seen = HashMap<String, Int>()
+        buildList {
+            if (queued.isNotEmpty()) add(QEntry.Header(true))
+            queued.forEach { add(QEntry.Row(it, true, rowKey(it, seen))) }
+            if (nextUp.isNotEmpty()) add(QEntry.Header(false))
+            nextUp.forEach { add(QEntry.Row(it, false, rowKey(it, seen))) }
+        }
+    }
+    // Where each entry starts, summed once: [topOf] was a running sum over every row before it, so a
     // drag frame over a long queue did hundreds of thousands of additions and as many list copies.
-    val tops = remember(entries, rowPx, headerPx) { QueueGeometry.tops(entries.map { it is QEntry.Header }, rowPx, headerPx) }
-    fun height(e: QEntry) = if (e is QEntry.Header) headerPx else rowPx
+    private val tops by derivedStateOf { QueueGeometry.tops(entries.map { it is QEntry.Header }, rowPx, headerPx) }
+
     fun topOf(index: Int) = QueueGeometry.top(tops, index)
 
     /** Entry under a y position (list coordinates). */
     fun entryAt(y: Float): Int = QueueGeometry.entryAt(tops, y)
 
+    /** The engine's queue, as it reports it. */
+    fun adopt(engineQueued: List<SongPlayer.QueueItem>, engineNextUp: List<SongPlayer.QueueItem>) {
+        if (engineQueued != queued) queued = engineQueued
+        if (engineNextUp != nextUp) nextUp = engineNextUp
+    }
+
     /**
      * Top of the queue block in viewport coordinates (negative once scrolled past the
      * top). Computing it from the scroll state instead of measuring the composable
-     * guarantees it matches the scroll the drag itself is doing.
+     * guarantees it matches the scroll the drag itself is doing: the first visible item is
+     * either the current track, one item above the block, or an entry already inside it.
      */
     fun queueBlockTop(): Float {
-        val total = listState.layoutInfo.totalItemsCount
-        return queueTopInViewport(
-            totalItems = total,
-            firstVisibleIndex = listState.firstVisibleItemIndex,
-            firstVisibleScrollOffset = listState.firstVisibleItemScrollOffset,
-            queueContentTop = if (total > 1) rowPx else 0f,
-        )
+        val info = listState.layoutInfo
+        if (info.totalItemsCount == 0) return 0f
+        val offset = listState.firstVisibleItemScrollOffset
+        val first = listState.firstVisibleItemIndex
+        if (first == 0) {
+            // Its measured height rather than a nominal row: the current track is the list's own item.
+            val current = info.visibleItemsInfo.firstOrNull { it.key == "current" }?.size ?: 0
+            return queueTopInViewport(info.totalItemsCount, first, offset, current.toFloat())
+        }
+        // Past the first item: the block has scrolled up by the top of the entry now at the top.
+        return -(offset + topOf(if (currentRow) first - 1 else first))
     }
 
     /** Pixels a second to scroll for the held row's top at [rowTop]: negative near the top edge, positive near the bottom. */
-    fun edgeScrollSpeed(rowTop: Float): Float {
+    private fun edgeScrollSpeed(rowTop: Float): Float {
         val info = listState.layoutInfo
         return com.music.spotui.ui.immersive.lyrics.QueueDragMath.edgeSpeed(
             rowTop, rowTop + rowPx,
@@ -761,8 +825,8 @@ private fun QueueList(
     }
 
     /** Recomputes the hovered entry after the list moved; ticks only when it changes. */
-    fun syncHoveredSlot(itemIndex: Int) {
-        val slot = entryAt(topOf(itemIndex) + dragOffset + rowPx / 2)
+    private fun syncHoveredSlot(index: Int) {
+        val slot = entryAt(topOf(index) + dragOffset + rowPx / 2)
         if (slot != lastSlot) {
             lastSlot = slot
             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
@@ -770,7 +834,7 @@ private fun QueueList(
     }
 
     /** Scrolls the list, paced by the clock rather than by frames, while the dragged row stays in an edge zone. */
-    fun startAutoScroll(itemIndex: Int) {
+    private fun startAutoScroll(index: Int) {
         autoScrollJob?.cancel()
         autoScrollJob = scope.launch {
             var previous = withFrameNanos { it }
@@ -779,7 +843,7 @@ private fun QueueList(
                 // A dropped frame paid back in full lands as a lurch, so it is not.
                 val seconds = ((now - previous) / 1_000_000_000f).coerceAtMost(1f / 30f)
                 previous = now
-                val rowTop = queueBlockTop() + topOf(itemIndex) + dragOffset
+                val rowTop = queueBlockTop() + topOf(index) + dragOffset
                 val step = edgeScrollSpeed(rowTop) * seconds
                 if (step != 0f) {
                     val moved = listState.scrollBy(step)
@@ -788,16 +852,51 @@ private fun QueueList(
                         // still finger, so the drag has to slide by the same amount or
                         // the row escapes the finger and the hovered slot stops matching.
                         dragOffset += moved
-                        syncHoveredSlot(itemIndex)
+                        syncHoveredSlot(index)
                     }
                 }
             }
         }
     }
 
-    fun stopAutoScroll() {
+    private fun stopAutoScroll() {
         autoScrollJob?.cancel()
         autoScrollJob = null
+    }
+
+    fun start(index: Int, item: SongPlayer.QueueItem) {
+        dragging = item; dragOffset = 0f; lastSlot = index
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        startAutoScroll(index)
+    }
+
+    fun move(index: Int, dy: Float) {
+        dragOffset += dy
+        syncHoveredSlot(index)
+    }
+
+    fun end(index: Int, item: SongPlayer.QueueItem, fromQueued: Boolean) {
+        stopAutoScroll()
+        drop(item, fromQueued, topOf(index) + dragOffset + rowPx / 2)
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
+        dragging = null; dragOffset = 0f
+    }
+
+    /** A drop the finger let go of: the row goes back where it was. */
+    fun cancel() {
+        stopAutoScroll()
+        dragging = null; dragOffset = 0f
+    }
+
+    /** Takes [item] out of its section and off the queue: a row swiped away or its remove button. */
+    fun remove(item: SongPlayer.QueueItem, fromQueued: Boolean) {
+        if (fromQueued) queued = queued - item else nextUp = nextUp - item
+        SongPlayer.removeFromQueue(item)
+    }
+
+    fun clearQueued() {
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+        queued = emptyList(); SongPlayer.clearQueue()
     }
 
     fun drop(item: SongPlayer.QueueItem, fromQueued: Boolean, centerY: Float) {
@@ -842,115 +941,104 @@ private fun QueueList(
         }
     }
 
-    // Where the dragged song would land if let go: a thin accent bar between two rows, worked
-    // out exactly as [drop] places it.
-    val accent = com.music.spotui.ui.theme.AppAccent
-    val dropBar = Modifier.drawWithContent {
-        drawContent()
-        val item = dragging ?: return@drawWithContent
-        val from = entries.indexOfFirst { it is QEntry.Row && it.item == item }
-        if (from < 0) return@drawWithContent
-        val y = dropLineY(entries, item, (entries[from] as QEntry.Row).queued, topOf(from) + dragOffset + rowPx / 2, headerPx, rowPx, ::topOf)
-            ?: return@drawWithContent
-        val inset = 20.dp.toPx()
-        val h = 1.5.dp.toPx()
-        drawRoundRect(androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.35f).copy(alpha = 0.8f), topLeft = androidx.compose.ui.geometry.Offset(inset, y - h / 2),
-            size = androidx.compose.ui.geometry.Size(size.width - inset * 2, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
+    /**
+     * Where the dragged song would land if let go: a thin accent bar between two rows, worked out
+     * exactly as [drop] places it. It is drawn over the sheet's list, so the queue-local y it is
+     * worked out at is moved down by the block's own top in the list.
+     */
+    fun dropBar(): Modifier {
+        val accent = com.music.spotui.ui.theme.AppAccent
+        return Modifier.drawWithContent {
+            drawContent()
+            val item = dragging ?: return@drawWithContent
+            val from = entries.indexOfFirst { it is QEntry.Row && it.item == item }
+            if (from < 0) return@drawWithContent
+            val y = dropLineY(entries, item, (entries[from] as QEntry.Row).queued, topOf(from) + dragOffset + rowPx / 2, headerPx, rowPx, ::topOf)
+                ?: return@drawWithContent
+            val lineY = y + queueBlockTop()
+            val inset = 20.dp.toPx()
+            val h = 1.5.dp.toPx()
+            drawRoundRect(androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.35f).copy(alpha = 0.8f), topLeft = androidx.compose.ui.geometry.Offset(inset, lineY - h / 2),
+                size = androidx.compose.ui.geometry.Size(size.width - inset * 2, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
+        }
     }
-    Column(dropBar) {
-        entries.forEachIndexed { index, e ->
-            when (e) {
-                is QEntry.Header -> Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().height(QueueHeaderHeight),
-                ) {
-                    Box(Modifier.weight(1f)) {
-                        SheetHeader(
-                            if (e.queuedSection) stringResource(R.string.next_in_queue)
-                            else if (contextName.isNotBlank()) stringResource(R.string.next_from, contextName) else stringResource(R.string.next_up)
-                        )
-                    }
-                    if (e.queuedSection) Text(
-                        stringResource(R.string.clear_queue),
-                        color = AppText, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .padding(end = 20.dp)
-                            .clickable {
-                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
-                                queued = emptyList(); SongPlayer.clearQueue()
-                            },
-                    )
-                }
-                is QEntry.Row -> {
-                    val item = e.item
-                    val isDragged = dragging == item
-                    // The gesture below outlives this composition (keyed by the song only): it calls the
-                    // latest of these, so it works on the rows as they are now, not as at its first frame.
-                    val onDragStartNow by androidx.compose.runtime.rememberUpdatedState {
-                        dragging = item; dragOffset = 0f; lastSlot = index
-                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                        startAutoScroll(index)
-                    }
-                    val onDragEndNow by androidx.compose.runtime.rememberUpdatedState {
-                        stopAutoScroll()
-                        val center = topOf(index) + dragOffset + rowPx / 2
-                        drop(item, e.queued, center)
-                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
-                        dragging = null; dragOffset = 0f
-                    }
-                    val onDragNow by androidx.compose.runtime.rememberUpdatedState { dy: Float ->
-                        dragOffset += dy
-                        syncHoveredSlot(index)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .graphicsLayer { translationY = if (isDragged) dragOffset else 0f }
-                            .zIndex(if (isDragged) 1f else 0f)
-                            .background(if (isDragged) tone(0xFF3A3A3A) else RowGround)
-                    ) {
-                        SwipeLeftToRemove(enabled = !editing && dragging == null, onRemove = {
-                            if (e.queued) queued = queued - item else nextUp = nextUp - item
-                            SongPlayer.removeFromQueue(item)
-                        }) {
-                            QueueSheetRow(item.song, current = false, leading = {
-                                if (editing) Icon(
-                                    Icons.Default.RemoveCircleOutline,
-                                    contentDescription = stringResource(R.string.aligned_curation_first_save_default_row_remove_action_description),
-                                    tint = AppText.copy(alpha = 0.8f),
-                                    modifier = Modifier
-                                        .padding(end = 12.dp)
-                                        .size(24.dp)
-                                        .clickable {
-                                            if (e.queued) queued = queued - item else nextUp = nextUp - item
-                                            SongPlayer.removeFromQueue(item)
-                                        },
-                                )
-                            }, trailing = {
-                                Icon(
-                                    Icons.Default.DragHandle,
-                                    contentDescription = stringResource(R.string.edit_playlist_items_move_chip),
-                                    tint = AppText.copy(alpha = 0.8f),
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .pointerInput(item.uid + item.uri) {
-                                            detectDragGestures(
-                                                onDragStart = { onDragStartNow() },
-                                                onDragEnd = { onDragEndNow() },
-                                                onDragCancel = {
-                                                    stopAutoScroll()
-                                                    dragging = null; dragOffset = 0f
-                                                },
-                                            ) { change, amount ->
-                                                change.consume()
-                                                onDragNow(amount.y)
-                                            }
-                                        },
-                                )
-                            }, onClick = { if (!editing) SongPlayer.skipTo(item) })
-                        }
-                    }
-                }
-            }
+}
+
+@Composable
+private fun QueueHeaderItem(entry: QEntry.Header, contextName: String, drag: QueueDrag) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().height(QueueHeaderHeight),
+    ) {
+        Box(Modifier.weight(1f)) {
+            SheetHeader(
+                if (entry.queuedSection) stringResource(R.string.next_in_queue)
+                else if (contextName.isNotBlank()) stringResource(R.string.next_from, contextName) else stringResource(R.string.next_up)
+            )
+        }
+        if (entry.queuedSection) Text(
+            stringResource(R.string.clear_queue),
+            color = AppText, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .padding(end = 20.dp)
+                .clickable { drag.clearQueued() },
+        )
+    }
+}
+
+/** One upcoming track: swiped left to remove, dragged by its handle, tapped to play it now. */
+@Composable
+private fun QueueRowItem(entry: QEntry.Row, index: Int, editing: Boolean, drag: QueueDrag) {
+    val item = entry.item
+    val isDragged = drag.dragging == item
+    // The gesture below outlives this composition (keyed by the song only): it calls the latest of
+    // these, so it works on the row as it is now, not as it was at its first frame.
+    val onDragStartNow by androidx.compose.runtime.rememberUpdatedState { drag.start(index, item) }
+    val onDragEndNow by androidx.compose.runtime.rememberUpdatedState { drag.end(index, item, entry.queued) }
+    val onDragNow by androidx.compose.runtime.rememberUpdatedState { dy: Float -> drag.move(index, dy) }
+    // A row scrolled out of the list is disposed, and the gesture with it: the drag ends here
+    // rather than leaving the sheet holding a row nothing will let go of.
+    androidx.compose.runtime.DisposableEffect(item) {
+        onDispose { if (drag.dragging == item) drag.cancel() }
+    }
+    Box(
+        modifier = Modifier
+            .graphicsLayer { translationY = if (isDragged) drag.dragOffset else 0f }
+            .zIndex(if (isDragged) 1f else 0f)
+            .background(if (isDragged) tone(0xFF3A3A3A) else RowGround),
+    ) {
+        SwipeLeftToRemove(enabled = !editing && drag.dragging == null, onRemove = {
+            drag.remove(item, entry.queued)
+        }) {
+            QueueSheetRow(item.song, current = false, leading = {
+                if (editing) Icon(
+                    Icons.Default.RemoveCircleOutline,
+                    contentDescription = stringResource(R.string.aligned_curation_first_save_default_row_remove_action_description),
+                    tint = AppText.copy(alpha = 0.8f),
+                    modifier = Modifier
+                        .padding(end = 12.dp)
+                        .size(24.dp)
+                        .clickable { drag.remove(item, entry.queued) },
+                )
+            }, trailing = {
+                Icon(
+                    Icons.Default.DragHandle,
+                    contentDescription = stringResource(R.string.edit_playlist_items_move_chip),
+                    tint = AppText.copy(alpha = 0.8f),
+                    modifier = Modifier
+                        .size(28.dp)
+                        .pointerInput(item.uid + item.uri) {
+                            detectDragGestures(
+                                onDragStart = { onDragStartNow() },
+                                onDragEnd = { onDragEndNow() },
+                                onDragCancel = { drag.cancel() },
+                            ) { change, amount ->
+                                change.consume()
+                                onDragNow(amount.y)
+                            }
+                        },
+                )
+            }, onClick = { if (!editing) SongPlayer.skipTo(item) })
         }
     }
 }

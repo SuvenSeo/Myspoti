@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -111,16 +112,18 @@ fun ThinSlider(
     /** The mix's beat, 0..1, read in the draw: the stretch thickens and glows with it. */
 ) {
     var dragging by remember { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // Where the last tick fired, on the 0..1 scale of the bar.
+    var lastTick by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     // The gesture loop below starts once; it calls the latest callbacks, not the first ones (a
     // seek computed with the song shown when the player opened went past a shorter song's end).
     val change by rememberUpdatedState(onValueChange)
     val finished by rememberUpdatedState(onValueChangeFinished)
+    // 1:1 with the finger, settled fast and without overshoot: the bar you are aiming at must not
+    // grow past the place you are aiming at (it used to overshoot by ~16% on a medium-bouncy spring).
     val height by animateDpAsState(
         targetValue = if (dragging) activeHeight else idleHeight,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 900f),
         label = "sliderHeight",
     )
     // The sheen gets a minimum beat even when the wait resolves instantly, so
@@ -159,7 +162,10 @@ fun ThinSlider(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     dragging = true
-                    change((down.position.x / size.width).coerceIn(0f, 1f))
+                    val start = (down.position.x / size.width).coerceIn(0f, 1f)
+                    change(start)
+                    lastTick = start
+                    haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
 
                     while (true) {
                         val event = awaitPointerEvent()
@@ -169,12 +175,20 @@ fun ThinSlider(
                             break
                         }
                         if (pointer.positionChanged()) {
-                            change((pointer.position.x / size.width).coerceIn(0f, 1f))
+                            val at = (pointer.position.x / size.width).coerceIn(0f, 1f)
+                            change(at)
+                            // A detent every 2% of the track: the finger feels the bar move, as the
+                            // clock and the EQ bands around it already do.
+                            if (kotlin.math.abs(at - lastTick) >= TICK_STEP) {
+                                lastTick = at
+                                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            }
                             pointer.consume()
                         }
                     }
 
                     dragging = false
+                    haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                     finished?.invoke()
                 }
             },
@@ -227,6 +241,9 @@ fun ThinSlider(
         }
     }
 }
+
+/** One haptic detent per 2% of the bar: a full sweep of a song is 50 ticks, ~10 s of a scrub. */
+private const val TICK_STEP = 0.02f
 
 private const val SHEEN_BAND_FRACTION = 0.34f
 

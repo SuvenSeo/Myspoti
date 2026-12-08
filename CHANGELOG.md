@@ -2,6 +2,24 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 9.0.1
+
+The audit release: everything between a finger and a frame, read and fixed. Nothing was restyled.
+
+- 🖼️ **Covers stop paying master prices.** A song whose bigger artwork a catalogue had published drew its *master* URL (up to 10000 px, 1–3 MB) on every surface a list draws — the 72 dp row, the queue line, the 160 px widget, the lock screen — where Glide only ever decoded it back down. Lists now ask the same CDNs for their 640 px copy (Spotify's own ceiling, so nothing is lost against the worst case): a thumbnail is tens of kilobytes instead of megabytes, and the disk cache holds thousands of covers instead of a hundred masters. The player still opens on the master.
+- 📜 **The queue is a lazy list.** It was one list item holding every row, so a 100-song "next up" built a hundred rows, a hundred image requests and two gesture detectors each in the frame the sheet opened. Rows are composed as they arrive now; drag-to-reorder, the accent drop line, the edge auto-scroll and swipe-to-remove behave as before.
+- 🎚️ **The seek bar answers the finger.** A detent tick every 2% of the track while dragging, a click on release — it was the one direct manipulation in the app with no haptics. Its thickness also stops overshooting: it grew ~16% past the mark under the finger, so the bar was widest where you were trying to aim.
+- 📱 **The tab bar answers on touch:** a press shrink and a tick the moment a tab is taken, rather than only once the destination had committed and the pill moved.
+- 🧊 **Sheets arrive with a tick**, and a confirm when they are dismissed by a swipe; the modal was the one surface that appeared in silence.
+- 👆 **Swipe-to-change-track says when it has armed**, with a tick at the threshold: the capsule never moves under the finger, so the tick is the gesture.
+- ⏱️ **Springs where tweens were.** The artwork-into-lyrics travel is a 0.32 s spring rather than a 420 ms tween (the credits, the cover and the lyric list re-measured on every frame of it), player panels crossfade on one 220 ms spec, and "Remove animations" now cuts a page change instead of fading the new page up from the page colour — a visible dip on every navigation for the people who asked for less motion.
+- 🏠 **Home draws the feed it already has.** A warm launch paints the cached feed on the first frame and refreshes behind it, instead of showing the skeleton for the length of an IO hop and a JSON decode.
+- 🎞️ **The skeleton sweeps as one**, one clock per screen instead of one per placeholder box — about sixty independent animations on Home, each with its own frame callback and phase.
+- 🖌️ **A cover's colour can no longer land on the wrong song.** Palette extraction answers only for the cover it was asked about and is cancelled when the song changes, so skipping quickly no longer paints the previous song's tint; it also reads on the application context, so a colour read while a screen closes still reaches the cache for the next one.
+- 🎨 **Pause steps back once, softly:** one overshoot of about 2% settling by 380 ms, instead of two wobbles over 570 ms — and it honours "Remove animations", as its own note always claimed.
+- ⚡ **Two recomposition leaks closed:** a swipe strip no longer recomposes its row at pointer rate, and a download's progress tick no longer invalidates every other row in flight.
+- 📄 **`docs/audit-2026-12-08.md`** — the audit this came from: 28 findings at their call sites, a ranked backlog with effort, the comparison against Spotify and Apple Music as they are this month, and the five-scenario script that turns the next one into numbers instead of estimates.
+
 ## 9.0.0
 
 Nine new things, all built on what the app already had on the phone — no account, no cloud, nothing sent anywhere.
