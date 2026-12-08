@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -125,8 +126,12 @@ fun SwipeRow(
                 customActions = actions.map { a -> CustomAccessibilityAction(a.label) { a.onAction(); true } }
             },
     ) {
-        if (offset.value != 0f) {
-            val forward = offset.value > 0
+        // The strip appears with the first pixel of travel and leaves with the last, but the value
+        // behind it is written on every pointer event: derived, so a drag recomposes the row twice
+        // (in, out) instead of once per frame.
+        val moving by remember { derivedStateOf { offset.value != 0f } }
+        val forward by remember { derivedStateOf { offset.value > 0f } }
+        if (moving) {
             val action = if (forward) start else end
             if (action != null) {
                 Row(

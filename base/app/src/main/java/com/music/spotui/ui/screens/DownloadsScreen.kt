@@ -257,10 +257,13 @@ fun DownloadsScreen(navController: NavController) {
             }
             // Songs still on their way (or that could not be downloaded).
             items(waiting, key = { "w:" + it.trackId }) { r ->
-                val status = OfflineStore.status[r.trackId]
+                // Per row, derived: a progress tick for one download invalidates the row whose
+                // key moved, not every row in flight (a SnapshotStateMap read plain records the
+                // whole map).
+                val status by remember(r.trackId) { derivedStateOf { OfflineStore.status[r.trackId] } }
                 // A download the phone has no room for: it says so, rather than reading as a source that is not answering.
-                val room = OfflineStore.needsSpace[r.trackId]
-                val problem = room != null || status == OfflineStatus.Failed || status == OfflineStatus.Unavailable
+                val space by remember(r.trackId) { derivedStateOf { OfflineStore.needsSpace[r.trackId] } }
+                val problem = space != null || status == OfflineStatus.Failed || status == OfflineStatus.Unavailable
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = animatedRow().fillMaxWidth()
@@ -275,8 +278,10 @@ fun DownloadsScreen(navController: NavController) {
                     )
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
                         Text(r.title, color = AppText.copy(alpha = 0.6f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // Read once: a delegated read is not smart-cast, and the message needs the number.
+                        val missing = space
                         val line = when {
-                            room != null -> stringResource(R.string.download_needs_space, Formatter.formatShortFileSize(context, room)) + " · " + stringResource(R.string.download_retry)
+                            missing != null -> stringResource(R.string.download_needs_space, Formatter.formatShortFileSize(context, missing)) + " · " + stringResource(R.string.download_retry)
                             status == OfflineStatus.Unavailable -> stringResource(R.string.download_unavailable)
                             status == OfflineStatus.Failed -> (OfflineStore.notAnswering[r.trackId]?.let { stringResource(R.string.download_source_not_answering, it) }
                                 ?: stringResource(R.string.download_badge_error_content_description)) + " · " + stringResource(R.string.download_retry)

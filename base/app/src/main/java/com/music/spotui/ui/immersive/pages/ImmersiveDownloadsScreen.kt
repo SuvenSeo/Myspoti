@@ -193,7 +193,9 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
                 }
                 // Songs still on their way (or that could not be downloaded).
                 items(waiting, key = { "w:" + it.trackId }) { r ->
-                    val status = OfflineStore.status[r.trackId]
+                    // Per row, derived: one download's progress tick invalidates its own row, not
+                    // every row in flight (a SnapshotStateMap read plain records the whole map).
+                    val status by remember(r.trackId) { derivedStateOf { OfflineStore.status[r.trackId] } }
                     val line = when (status) {
                         OfflineStatus.Unavailable -> stringResource(R.string.download_unavailable)
                         OfflineStatus.Failed ->
