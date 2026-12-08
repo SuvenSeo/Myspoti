@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 10.3.0
+
+- 🖼️ **Cover is the full-bleed page now, the way Laya draws it.** Picking Settings → Display → Player background → **Cover** leaves the sleeve card out entirely: the artwork itself runs to every edge of the screen, sharp, and the words, the scrubber and the transport sit on its lower third over a gradient that goes to near-black under them. Nothing about the player's own layout, controls, order or sizes changes — the same credits row, the same scrubber, the same transport, the same foot buttons, in the same places; only the ground under them is the sleeve instead of a field of its colours.
+- The ground's scrim is a four-stop gradient for Cover (0.16 at the top, 0.26 at 42%, 0.62 at 70%, 0.88 at the foot) rather than a uniform wash, so the artwork stays readable over its top half and the type over it stays legible at the bottom.
+- Mesh, Artwork and Both are untouched, and Mesh is still the default.
+
 ## 10.2.0
 
 - 🖼️ **A fourth player background: Cover.** Settings → Display → Player background gains **Cover** — the artwork sharp and edge to edge across the page, the way a full-bleed player shows it, with a heavier scrim than the soft ground carries so white words never land on a white sleeve. It crossfades between tracks like the other grounds and decodes at 1024 px, so a 10000 px master is never pulled in whole to be a background.
