@@ -2,6 +2,14 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 10.1.0
+
+- 🎨 **The player's background is yours to choose.** Settings → Display, under Player style, three controls — the app's own field stays the default, so nothing changes until you pick something.
+  - **Player background:** **Mesh** (the four-colour field the app has always drawn), **Artwork** (the cover itself, decoded at 96 px and drawn across the page — soft by construction, so the ground keeps the sleeve's own light instead of four averages of it, and no GPU blur is needed on any Android version), or **Artwork + mesh** (the field laid over that ground).
+  - **Cover colours:** **Swatches** (the four most telling colours of the cover, as before) or **Layout** (the same four read as the cover's corners, so each blob starts in the part of the picture its colour actually comes from and the field keeps the composition of the artwork).
+  - **Playlist colours in the player:** mixes a quarter of the colours of the page you played from into the field, so a playlist has an identity in the player rather than only the sleeve of whatever is playing. Off by default, read once per context from the page cache and kept for four.
+- The artwork ground crossfades with the track, carries the same scrim the mesh does (text contrast is unchanged), and the mesh keeps its eight-second settle — continuous drift is the most expensive thing you can leave running on a screen that stays open for an hour.
+
 ## 10.0.0
 
 The version where the app stops doing work nobody can see. No screen was restyled: every change below

@@ -20,7 +20,9 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -39,8 +41,11 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -92,6 +97,8 @@ fun MeshGradientBackground(
     palette: MeshPalette,
     modifier: Modifier = Modifier,
     trackKey: Any? = null,
+    /** Below 1 the field is laid over whatever is behind it (the player's artwork ground). */
+    alpha: Float = 1f,
     driftMillis: Int = 8_000,
     /**
      * Keep the blobs orbiting instead of letting them settle. Off wherever the
@@ -169,6 +176,8 @@ fun MeshGradientBackground(
             .graphicsLayer {
                 scaleX = 1.3f
                 scaleY = 1.3f
+                // Over the artwork ground the field is a tint on a picture, not a page of its own.
+                this.alpha = alpha
             }
             .background(baseColor)
             .blur(blurRadius)
@@ -250,14 +259,27 @@ fun cyclingMeshPalette(palettes: List<MeshPalette>, stepMillis: Int = MESH_CYCLE
  * 4-colour palette out of it. Recomputes when [imageUrl] changes.
  */
 @Composable
-fun rememberArtworkColors(imageUrl: String?): MeshPalette {
+fun rememberArtworkColors(imageUrl: String?): MeshPalette = rememberArtworkPalette(imageUrl, positional = false)
+
+/**
+ * The player's palette: the same colours, read as the cover's four corners when "Cover layout" is
+ * chosen in Settings > Display ([MeshPaletteMode.POSITIONAL]). Only the player reads it this way;
+ * every other surface keeps the swatches, so nothing else on screen changes with the setting.
+ */
+@Composable
+fun rememberPlayerColors(imageUrl: String?): MeshPalette =
+    rememberArtworkPalette(imageUrl, com.music.spotui.data.preferences.PlayerBackdropPref.palette ==
+        com.music.spotui.data.preferences.MeshPaletteMode.POSITIONAL)
+
+@Composable
+private fun rememberArtworkPalette(imageUrl: String?, positional: Boolean): MeshPalette {
     val context = LocalContext.current
     // Not reset when the url changes: the last cover's colours stay until the new ones are known,
     // so a song change goes straight from one palette to the next, not through the stock purple.
     var palette by remember { mutableStateOf(MeshPalette(FallbackColors)) }
 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    DisposableEffect(imageUrl) {
+    DisposableEffect(imageUrl, positional) {
         if (imageUrl == null) palette = MeshPalette(FallbackColors)
         var job: kotlinx.coroutines.Job? = null
         val target = if (imageUrl == null) null else loadArtwork(context, imageUrl) { bitmap ->
@@ -265,7 +287,7 @@ fun rememberArtworkColors(imageUrl: String?): MeshPalette {
             // small copy of its own: Glide may recycle its bitmap once the target is cleared.
             val small = Bitmap.createScaledBitmap(bitmap, PALETTE_PX, PALETTE_PX, true)
             job = scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-                val colors = artworkMeshColors(small)
+                val colors = if (positional) artworkCornerColors(small) else artworkMeshColors(small)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { palette = MeshPalette(colors) }
             }
         }
@@ -327,6 +349,45 @@ fun artworkMeshColors(bitmap: Bitmap): List<Color> {
     }
 }
 
+/**
+ * The four colours read as the cover's corners, in reading order: top left, top right, bottom
+ * left, bottom right.
+ *
+ * Four swatches describe what colours a sleeve *has*; this describes where they are. On a sleeve
+ * that is half sky and half field, the swatches can hand back four browns while this hands back
+ * the blue and the green in the half of the field they occupy, which is what makes the backdrop
+ * read as the artwork rather than as its average.
+ *
+ * Sampled from a handful of points per corner of the small copy the palette is already taken from,
+ * so it costs a few dozen `getPixel` calls on a worker thread, not a Bitmap allocation.
+ */
+fun artworkCornerColors(bitmap: Bitmap): List<Color> {
+    val w = bitmap.width
+    val h = bitmap.height
+    fun corner(x0: Int, y0: Int): Color {
+        var r = 0f
+        var g = 0f
+        var b = 0f
+        var n = 0
+        // Six points a side inside the corner's own quarter: enough to miss a lone logo, few
+        // enough that a 112 px copy is read in microseconds.
+        for (i in 0 until CORNER_STEPS) for (j in 0 until CORNER_STEPS) {
+            val x = (x0 + (w / 2) * (i + 0.5f) / CORNER_STEPS).toInt().coerceIn(0, w - 1)
+            val y = (y0 + (h / 2) * (j + 0.5f) / CORNER_STEPS).toInt().coerceIn(0, h - 1)
+            val c = bitmap.getPixel(x, y)
+            val a = android.graphics.Color.alpha(c) / 255f
+            r += android.graphics.Color.red(c) * a
+            g += android.graphics.Color.green(c) * a
+            b += android.graphics.Color.blue(c) * a
+            n++
+        }
+        return Color((r / n).toInt().coerceIn(0, 255), (g / n).toInt().coerceIn(0, 255), (b / n).toInt().coerceIn(0, 255))
+    }
+    return listOf(corner(0, 0), corner(w / 2, 0), corner(0, h / 2), corner(w / 2, h / 2))
+}
+
+private const val CORNER_STEPS = 6
+
 /** Drop near-duplicates, so the four blobs don't collapse into one wash. */
 private fun List<Color>.distinctEnough(): List<Color> {
     val kept = mutableListOf<Color>()
@@ -377,3 +438,140 @@ private fun Color.dimmed(): Color {
     hsl[2] = 0.12f
     return Color(ColorUtils.HSLToColor(hsl))
 }
+
+/**
+ * The player's artwork ground: the cover itself, decoded small and drawn large.
+ *
+ * A 96 px decode stretched over the page is soft by construction — every pixel is a bilinear mix
+ * of its neighbours — so the ground carries the artwork's own light and hue relationships at the
+ * cost of one small bitmap and one draw, with no RenderEffect (it works from API 29, where
+ * [androidx.compose.ui.draw.blur] does nothing at all and a blurred cover would come out sharp).
+ *
+ * The covers crossfade into each other, as the mesh's colours do, so a track change is one
+ * dissolve rather than a flash of the next sleeve.
+ */
+@Composable
+fun PlayerArtworkGround(imageUrl: String?, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    // Kept across a change: the sleeve going out stays until the new one is decoded, exactly as
+    // the mesh keeps the last palette (a song change never passes through the stock colours).
+    var shown by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var previous by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    val fade = remember { androidx.compose.animation.core.Animatable(1f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    DisposableEffect(imageUrl) {
+        var target: com.bumptech.glide.request.target.CustomTarget<Bitmap>? = null
+        if (!imageUrl.isNullOrBlank()) {
+            target = com.bumptech.glide.Glide.with(context.applicationContext)
+                .asBitmap()
+                .load(imageUrl)
+                .override(ARTWORK_GROUND_PX, ARTWORK_GROUND_PX)
+                // Upstream's own hoist: a hardware bitmap cannot be drawn through this path on
+                // every device, and the size is tiny anyway.
+                .disallowHardwareConfig()
+                .into(object : com.bumptech.glide.request.target.CustomTarget<Bitmap>() {
+                    override fun onResourceReady(resource: Bitmap, transition: com.bumptech.glide.request.transition.Transition<in Bitmap>?) {
+                        previous = shown
+                        shown = resource.asImageBitmap()
+                        // The dissolve, from the Glide callback's thread onto the animation clock.
+                        scope.launch {
+                            fade.snapTo(0f)
+                            fade.animateTo(1f, androidx.compose.animation.core.tween(ARTWORK_GROUND_FADE_MS))
+                            previous = null
+                        }
+                    }
+
+                    override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) = Unit
+                })
+        }
+        onDispose { target?.let { com.bumptech.glide.Glide.with(context.applicationContext).clear(it) } }
+    }
+
+    Box(modifier.fillMaxSize().clipToBounds().background(ImmersiveMeshBase)) {
+        // The cover going out, held under the incoming one for the length of the dissolve.
+        previous?.let { old ->
+            Image(
+                bitmap = old,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.Low,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        shown?.let { art ->
+            Image(
+                bitmap = art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                // The softness is the point: a low filter on a 96 px source reads as a wide blur
+                // and keeps the upscale cheap on the GPU.
+                filterQuality = FilterQuality.Low,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = fade.value },
+            )
+        }
+        // The same scrim the mesh carries, so the words and the controls keep their contrast
+        // whatever the sleeve's brightness is.
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0.18f), Color.Black.copy(alpha = 0.46f)),
+                ),
+            ),
+        )
+    }
+}
+
+/** Side of the cover decode the artwork ground draws (see [PlayerArtworkGround]). */
+private const val ARTWORK_GROUND_PX = 96
+
+private const val ARTWORK_GROUND_FADE_MS = 600
+
+/** The page colour the ground is laid on, so a cover that has not loaded is the page, not black. */
+private val ImmersiveMeshBase: Color get() = com.music.spotui.ui.immersive.Immersive.Page
+
+/**
+ * The colours of the page a song was played from, for "Playlist colours in the player".
+ *
+ * The player knows the *context* (a playlist, an album) but not its sleeve; the page cache does,
+ * and the app already wrote it there when that page was last opened. One lookup per context, kept
+ * for four, so moving through a queue does not re-read anything.
+ */
+object PlayerContextWash {
+    private val palettes = object : java.util.LinkedHashMap<String, MeshPalette>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MeshPalette>?) = size > 4
+    }
+
+    /** The context's colours, read off the page cache; null when the page was never opened. */
+    suspend fun palette(contextUri: String): MeshPalette? {
+        if (contextUri.isBlank()) return null
+        val id = contextUri.substringAfterLast(':')
+        if (id.isBlank()) return null
+        synchronized(palettes) { palettes[id]?.let { return it } }
+        val cover = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.music.spotui.data.api.ScreenCache.page(id).read()?.coverUri }.getOrNull()
+        } ?: return null
+        if (cover.isBlank()) return null
+        val bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                com.bumptech.glide.Glide.with(com.music.spotui.di.Graph.app)
+                    .asBitmap()
+                    .load(cover)
+                    .override(COVER_DECODE_PX, COVER_DECODE_PX)
+                    .disallowHardwareConfig()
+                    .submit()
+                    .get()
+            }.getOrNull()
+        } ?: return null
+        val mesh = MeshPalette(artworkMeshColors(bitmap))
+        synchronized(palettes) { palettes[id] = mesh }
+        return mesh
+    }
+
+    /** [song]'s colours with a quarter of the context's mixed in, so a playlist keeps an identity. */
+    fun blended(song: MeshPalette, context: MeshPalette?): MeshPalette =
+        if (context == null) song else lerp(song, context, CONTEXT_WASH)
+}
+
+/** How much of the context's colour goes into the player's field. */
+private const val CONTEXT_WASH = 0.25f

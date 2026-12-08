@@ -1168,6 +1168,12 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     onChecked = { com.music.spotui.data.preferences.PlayerButtonsPref.set(ctx, it) }, detail = stringResource(R.string.settings_player_buttons_detail))
             }
             row { PlayerStyleRow() }
+            row { PlayerBackdropRow() }
+            row { PlayerPaletteRow() }
+            row {
+                ImmersiveSwitchRow(stringResource(R.string.settings_player_context_wash), checked = com.music.spotui.data.preferences.PlayerBackdropPref.contextWash,
+                    onChecked = { com.music.spotui.data.preferences.PlayerBackdropPref.setContextWash(ctx, it) }, detail = stringResource(R.string.settings_player_context_wash_detail))
+            }
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
                 ImmersiveSwitchRow(stringResource(R.string.settings_apple_pages_title), checked = com.music.spotui.data.preferences.ApplePagesPref.on,
                     onChecked = { com.music.spotui.data.preferences.ApplePagesPref.set(ctx, it) }, detail = stringResource(R.string.settings_apple_pages_detail))
@@ -1605,6 +1611,124 @@ private fun PlayerStyleRow() {
         }
         Text(
             stringResource(R.string.settings_player_style_detail),
+            style = Immersive.Caption.copy(color = Immersive.TextTertiary),
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+// ---------------------------------------------------------------- Player background
+
+/**
+ * "Player background": what fills the player's page behind the sleeve, in the look's own segmented
+ * row (see [com.music.spotui.data.preferences.PlayerBackdrop]). The player reads it as state, so it
+ * is redrawn the moment a step is tapped.
+ */
+@Composable
+private fun PlayerBackdropRow() {
+    val ctx = LocalContext.current
+    val pref = com.music.spotui.data.preferences.PlayerBackdropPref
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(stringResource(R.string.settings_player_background_title), style = Immersive.Body)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Immersive.Separator),
+        ) {
+            for ((step, label) in listOf(
+                com.music.spotui.data.preferences.PlayerBackdrop.MESH to R.string.settings_player_background_mesh,
+                com.music.spotui.data.preferences.PlayerBackdrop.ARTWORK to R.string.settings_player_background_artwork,
+                com.music.spotui.data.preferences.PlayerBackdrop.ARTWORK_MESH to R.string.settings_player_background_both,
+            )) {
+                val selected = pref.style == step
+                val name = stringResource(label)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (selected) Immersive.Text.copy(alpha = 0.16f) else Color.Transparent)
+                        .clickable { pref.setStyle(ctx, step) }
+                        .heightIn(min = 40.dp),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    Text(
+                        name,
+                        style = Immersive.Subhead.copy(
+                            color = if (selected) Immersive.Text else Immersive.TextSecondary,
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Text(
+            stringResource(
+                when (pref.style) {
+                    com.music.spotui.data.preferences.PlayerBackdrop.MESH -> R.string.settings_player_background_mesh_detail
+                    com.music.spotui.data.preferences.PlayerBackdrop.ARTWORK -> R.string.settings_player_background_artwork_detail
+                    com.music.spotui.data.preferences.PlayerBackdrop.ARTWORK_MESH -> R.string.settings_player_background_both_detail
+                },
+            ),
+            style = Immersive.Caption.copy(color = Immersive.TextTertiary),
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+/**
+ * "Cover colours": where the mesh's colours come from, in the look's own segmented row (see
+ * [com.music.spotui.data.preferences.MeshPaletteMode]). Swatches lets them drift; Layout keeps the
+ * composition of the cover.
+ */
+@Composable
+private fun PlayerPaletteRow() {
+    val ctx = LocalContext.current
+    val pref = com.music.spotui.data.preferences.PlayerBackdropPref
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(stringResource(R.string.settings_player_palette_title), style = Immersive.Body)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Immersive.Separator),
+        ) {
+            for ((step, label) in listOf(
+                com.music.spotui.data.preferences.MeshPaletteMode.SWATCHES to R.string.settings_player_palette_swatches,
+                com.music.spotui.data.preferences.MeshPaletteMode.POSITIONAL to R.string.settings_player_palette_positional,
+            )) {
+                val selected = pref.palette == step
+                val name = stringResource(label)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (selected) Immersive.Text.copy(alpha = 0.16f) else Color.Transparent)
+                        .clickable { pref.setPalette(ctx, step) }
+                        .heightIn(min = 40.dp),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    Text(
+                        name,
+                        style = Immersive.Subhead.copy(
+                            color = if (selected) Immersive.Text else Immersive.TextSecondary,
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Text(
+            stringResource(
+                when (pref.palette) {
+                    com.music.spotui.data.preferences.MeshPaletteMode.SWATCHES -> R.string.settings_player_palette_swatches_detail
+                    com.music.spotui.data.preferences.MeshPaletteMode.POSITIONAL -> R.string.settings_player_palette_positional_detail
+                },
+            ),
             style = Immersive.Caption.copy(color = Immersive.TextTertiary),
             modifier = Modifier.padding(top = 8.dp),
         )
