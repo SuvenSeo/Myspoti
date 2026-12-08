@@ -168,8 +168,17 @@ object SpotifySync {
         return out
     }
 
-    // Which playlists contain a track, cached per playlist for the session.
-    private val membershipCache = ConcurrentHashMap<String, MutableSet<String>>()
+    /**
+     * Which playlists contain a track, cached per playlist for the session. One answer is a whole
+     * playlist's track ids, and the "Saved in" sheet asks it of every playlist it lists, so the
+     * [KEPT] most recently asked are kept only: browsing many playlists must not hold them all for
+     * the rest of the session. One asked again after it went is read from Spotify, as the first time.
+     */
+    private const val KEPT = 64
+    private val membershipCache = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, MutableSet<String>>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MutableSet<String>>) = size > KEPT
+        })
 
     /** Track ids contained in [playlistId] (first call fetches, then cached). */
     suspend fun playlistTrackIds(context: Context, playlistId: String): Set<String> {

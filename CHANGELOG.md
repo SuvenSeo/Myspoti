@@ -2,6 +2,32 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 10.0.0
+
+The version where the app stops doing work nobody can see. No screen was restyled: every change below
+removes a computation, an allocation, a wake-up or a write that happened for nothing.
+
+**Frames**
+- 🔁 **Two swipe gestures stopped recomposing their row at pointer rate.** The swipe-to-remove strip and the queue row's own strip read their animated offset in composition, so a finger on a row re-ran that row at 120–240 Hz and inserted the strip's whole subtree on the first pixel of travel. Both read a derived boolean now, and the row's ground is painted in a draw pass, so a drag over a row invalidates drawing only.
+- 🎨 **Brushes and masks are built once, not every frame:** the pulse visualiser's fourteen gradients (and fourteen colour copies) per frame, the lyrics fade mask, and a two-element list allocated on every draw of the artist's play button.
+- 🕰️ **The player's clocks stopped formatting strings fifteen times a second.** The timeline derived a formatted pair on every tick for a pair that changes once a second; it derives two numbers now, and formats on the second. The speed note and the output glyph stopped reading an animated tint and an animated volume in the scrubber's own scope, where they recomposed the bar and both clocks on every frame of a fade or a drag.
+- 🥁 **The DJ disc's pulse no longer animates 1 → 1 forever.** With the DJ silent it was an infinite transition between two identical values, holding the frame clock at every vsync for as long as the player was open.
+
+**Lists**
+- 🔎 **Search results, artist rows and playlist rows follow only their own answer.** Each row derived "is this the playing song" from the player state in composition, so one track change recomposed every visible row; in the playlist, the hidden-song check re-ran for every row on every hide. All per row and derived now.
+- 📄 **The artist page's release filter is remembered** instead of re-lowercasing every release type up to twice per element on every chip tap.
+
+**Memory**
+- 🖼️ **The year deck's cover cache is bounded.** It was a process-wide map of 1000 px Bitmaps (4 MB each) that kept every cover of every deck ever opened — tens of megabytes after a few minutes of browsing. It holds twelve now, which is a deck's pages and a neighbour, so nothing re-fetches within a deck.
+- 📚 **The library index no longer copies itself once per changed row.** Marking play counts and download marks rebuilt the whole map for each row it touched — a gigabyte of map churn on the first launch after a week of listening at ten thousand rows. One copy, only if anything changed.
+
+**Battery**
+- 🔇 **Show mode's analyser stands down when nobody is looking.** With the phone in a pocket and beat haptics off, nothing reads the pulse, so the FFTs (a hundred a second) and the tempo fit are paused; the recorder keeps filling the ring, so the first frame back is live.
+- 🧩 **Writes left the frame thread:** the sleeve-lookup cache built its whole JSON document on the caller's thread (a screen's `LaunchedEffect`), messages, phone playlists and downloaded-list bookkeeping fsynced on the main thread from a tap, and each of them now writes on one background thread in the order the taps happened.
+
+**Files**
+- 🗂️ `docs/audit-2026-12-08.md` is the audit these came from: 28 findings at their call sites, the ranked backlog, and the measurement script.
+
 ## 9.0.2
 
 - 🧊 **A sheet over the player stopped re-running the glass on every frame.** The material a sheet is made of re-recorded the whole page behind it — colour matrix, blur and the AGSL lens over a full screen — on every draw, because its redraw window was zero. Dragging a finger through a sheet's rows invalidates the draw on every frame of the scroll, so scrolling one over the player paid for a full-screen effect chain per scroll frame, on top of its own rows: reported as "very very laggy" on the song menu. Every glass sampled from the page now keeps its recorded layer until the page itself changes or the surface moves 6 dp (the window bars already had), which is invisible under a blur.

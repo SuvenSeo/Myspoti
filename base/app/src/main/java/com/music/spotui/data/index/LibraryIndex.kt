@@ -167,14 +167,19 @@ object LibraryIndex {
             stats[listen.key] = (count + 1) to maxOf(last, listen.atMs)
         }
         if (stats.isEmpty()) return
-        var map = _items.value
+        // One copy of the index for the whole refresh: `map + (k to v)` copies every entry, so a
+        // thousand played tracks over ten thousand rows was a gigabyte of map churn on the first
+        // launch after a week of listening. The list is copied once, only if something changed.
+        val current = _items.value
+        var changed: MutableMap<String, IndexedItem>? = null
         for ((uri, s) in stats) {
-            val item = map[uri] ?: continue
+            val item = current[uri] ?: continue
             if (item.playCount == s.first && item.lastPlayed == s.second) continue
-            map = map + (uri to item.copy(playCount = s.first, lastPlayed = s.second))
+            val copy = changed ?: LinkedHashMap(current).also { changed = it }
+            copy[uri] = item.copy(playCount = s.first, lastPlayed = s.second)
         }
-        if (map !== _items.value) {
-            _items.value = map
+        changed?.let {
+            _items.value = it
             scheduleSave()
         }
     }
@@ -182,15 +187,19 @@ object LibraryIndex {
     /** The download marks, from the files on the phone (a rebuild may not know about them). */
     fun refreshDownloaded() {
         ensureLoaded()
-        var map = _items.value
-        for ((uri, item) in _items.value) {
+        val current = _items.value
+        var changed: MutableMap<String, IndexedItem>? = null
+        for ((uri, item) in current) {
             if (item.kind != IndexKind.TRACK) continue
             val id = IndexedItem.trackId(uri)
             val onPhone = id.isNotBlank() && OfflineStore.isDownloaded(id)
-            if (onPhone != item.downloaded) map = map + (uri to item.copy(downloaded = onPhone))
+            if (onPhone != item.downloaded) {
+                val copy = changed ?: LinkedHashMap(current).also { changed = it }
+                copy[uri] = item.copy(downloaded = onPhone)
+            }
         }
-        if (map !== _items.value) {
-            _items.value = map
+        changed?.let {
+            _items.value = it
             scheduleSave()
         }
     }

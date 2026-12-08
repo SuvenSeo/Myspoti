@@ -56,6 +56,14 @@ object LocalPlaylists {
 
     @Volatile private var loaded = false
 
+    /** The writes, one at a time and in the order they were asked for (see [update]). */
+    private val writes = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "local-playlists").apply { isDaemon = true }
+    }
+
+    /** Every write asked of [writes] so far has been made. */
+    private fun drain() { runCatching { writes.submit {}.get() } }
+
     fun init(context: Context) {
         if (::file.isInitialized) return
         file = File(context.filesDir, "local_playlists.json")
@@ -68,6 +76,9 @@ object LocalPlaylists {
         if (loaded) return
         synchronized(lock) {
             if (loaded || !::file.isInitialized) return
+            // A write still on its way is newer than the file: it is made before the file is read,
+            // or the change it carries would be read over.
+            drain()
             loaded = true
             runCatching { read(file.readText()) }
         }
@@ -104,8 +115,14 @@ object LocalPlaylists {
             ensureLoaded()
             change()
             if (::file.isInitialized) {
-                runCatching { com.music.spotui.data.writeTextSafely(file, write()) }
-                    .onFailure { app.myspoti.host.android.Logbook.log("local playlists not saved: ${it.message}") }
+                // Every list and every phone file in them, written off the thread that tapped: a
+                // file added to a local playlist is a tap, and the list has already changed there.
+                // One write at a time, in the order of the taps.
+                val text = write()
+                writes.execute {
+                    runCatching { com.music.spotui.data.writeTextSafely(file, text) }
+                        .onFailure { app.myspoti.host.android.Logbook.log("local playlists not saved: ${it.message}") }
+                }
             }
         }
     }

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,9 +55,13 @@ fun SwipeToRemove(key: Any, onRemove: () -> Unit, content: @Composable () -> Uni
     val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     val slideOut = if (reduce) snap<Float>() else tween(180)
     val springBack = if (reduce) snap<Float>() else spring<Float>()
+    // The strip appears with the first pixel of travel and leaves with the last, but the value
+    // behind it is written on every pointer event: derived, so a swipe recomposes the row twice
+    // (in, out) instead of once per event.
+    val sliding by remember(key) { derivedStateOf { offset.value < 0f } }
 
     Box(modifier = Modifier.fillMaxWidth().onSizeChanged { width = it.width.toFloat() }) {
-        if (offset.value < 0f) {
+        if (sliding) {
             Box(
                 contentAlignment = Alignment.CenterEnd,
                 modifier = Modifier.matchParentSize()

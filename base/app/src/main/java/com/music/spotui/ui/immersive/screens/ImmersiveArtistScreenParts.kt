@@ -241,6 +241,9 @@ internal fun ArtistBackdrop(
     }
 }
 
+/** The two pause bars' lefts, in the icon's own 24-unit space. Read while drawing. */
+private val PlayBarLefts = floatArrayOf(6.5f, 14f)
+
 /**
  * The artist page's Play: a filled circle with the triangle punched out of it, so the page shows
  * through (two bars while it plays).
@@ -267,7 +270,7 @@ internal fun ArtistPlayCircle(
                 val unit = box / 24f
                 val origin = Offset((this.size.width - box) / 2f, (this.size.height - box) / 2f)
                 if (playing) {
-                    for (x in listOf(6.5f, 14f)) {
+                    for (x in PlayBarLefts) {
                         drawRoundRect(
                             color = Color.Black,
                             topLeft = Offset(origin.x + x * unit, origin.y + 4.5f * unit),

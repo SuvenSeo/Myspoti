@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,12 +63,17 @@ fun ImmersiveArtistReleasesScreen(navController: NavController, artistName: Stri
     val data = (overview as? Response.Success)?.data
     val releases = data?.popularReleases ?: emptyList()
     val featuredOn = data?.appearsOn ?: emptyList()
-    // Releases grouped by kind. The catalogue names the kinds in capitals ("ALBUM", "SINGLE"…):
-    // compared without case.
-    val albums = releases.filter { it.type.lowercase() == "album" || it.type.lowercase() == "compilation" }
-    val singles = releases.filter { it.type.lowercase() == "single" || it.type.lowercase() == "ep" }
-    val untyped = releases.filter { it.type.lowercase() !in setOf("album", "compilation", "single", "ep") }
-    val latest = releases.maxByOrNull { it.time }
+    // Releases grouped by kind, split once per page load rather than at every recomposition of the
+    // page (the artist page splits the same list the same way). The catalogue names the kinds in
+    // capitals ("ALBUM", "SINGLE"…): compared without case.
+    val (albums, singles, untyped) = remember(releases) {
+        Triple(
+            releases.filter { it.type.lowercase() == "album" || it.type.lowercase() == "compilation" },
+            releases.filter { it.type.lowercase() == "single" || it.type.lowercase() == "ep" },
+            releases.filter { it.type.lowercase() !in setOf("album", "compilation", "single", "ep") },
+        )
+    }
+    val latest = remember(releases) { releases.maxByOrNull { it.time } }
     var filter by rememberSaveable { mutableStateOf("") } // "" | "albums" | "singles" | "featured"
     val listState = rememberLazyListState()
     val releasesTitle = stringResource(R.string.releases_title)

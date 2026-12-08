@@ -15,14 +15,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -52,18 +54,16 @@ internal fun DjFootDisc(onClick: () -> Unit) {
     val on = DjPref.strength != DjStrength.OFF
     val speaking = DjSpeaker.speaking
     val reduce = rememberReduceMotion()
-    val pulse = rememberInfiniteTransition(label = "dj")
-    val glow by pulse.animateFloat(
-        initialValue = if (speaking && !reduce) 0.86f else 1f,
-        targetValue = if (speaking && !reduce) 1.14f else 1f,
-        animationSpec = infiniteRepeatable(tween(620), RepeatMode.Reverse),
-        label = "dj glow",
-    )
+    val glow = djBeat(speaking && !reduce)
     val description = stringResource(if (on) R.string.dj_disc_description_on else R.string.dj_disc_description)
     Box(
         modifier = Modifier
             .size(40.dp)
-            .scale(glow)
+            // Read in the layer: a breath redraws the disc without recomposing it.
+            .graphicsLayer {
+                scaleX = glow.value
+                scaleY = glow.value
+            }
             .clip(CircleShape)
             .background(Immersive.OnArtwork.copy(alpha = if (speaking) 0.30f else if (on) 0.20f else 0.10f))
             .immersiveClickable(pressedScale = 0.9f, onClick = onClick)
@@ -81,6 +81,22 @@ internal fun DjFootDisc(onClick: () -> Unit) {
             modifier = Modifier.size(20.dp),
         )
     }
+}
+
+/**
+ * The disc's breath while a line is being said. With nothing to say there is no transition at
+ * all: one left running held the frame clock awake at every vsync for a value that never moved.
+ */
+@Composable
+private fun djBeat(beating: Boolean): State<Float> {
+    if (!beating) return remember { mutableFloatStateOf(1f) }
+    val pulse = rememberInfiniteTransition(label = "dj")
+    return pulse.animateFloat(
+        initialValue = 0.86f,
+        targetValue = 1.14f,
+        animationSpec = infiniteRepeatable(tween(620), RepeatMode.Reverse),
+        label = "dj glow",
+    )
 }
 
 /**

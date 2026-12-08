@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.CoroutineScope
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -597,6 +598,12 @@ internal fun AppleTrackRow(
         label = "apple row title",
     )
     val subtitle = if (song.album.isNotBlank() && song.singer.isNotBlank()) "${song.singer} · ${song.album}" else song.singer.ifBlank { song.album }
+    // Whether this song is marked "Not interested", for this song alone: the hidden list is a
+    // snapshot read, and a row that read it plainly redrew for every write of it (as
+    // ImmersiveSongRow's own rows do not).
+    val shown by remember(song.id) {
+        derivedStateOf { song.playable && !com.music.spotui.data.preferences.HiddenSongs.isHidden(song.spotifyTrackId) }
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -611,7 +618,7 @@ internal fun AppleTrackRow(
                 },
             )
             // Dimmed when marked "Not interested" or unplayable, as every other list of the look.
-            .alpha(if (song.playable && !com.music.spotui.data.preferences.HiddenSongs.isHidden(song.spotifyTrackId)) 1f else 0.45f)
+            .alpha(if (shown) 1f else 0.45f)
             .padding(horizontal = Immersive.Gutter, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
