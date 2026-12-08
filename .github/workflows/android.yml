@@ -113,9 +113,15 @@ jobs:
           # One build, every APK (ABI splits), same versionCode, named by :app:collectApks:
           # Myspoti-2.4.0-ARMv8.apk, -ARMv7.apk, -universal.apk, -TV.apk (betas: Myspoti-Beta-...).
           # The app's update check picks this phone's one (UpdateChecker.apkAsset).
+          # The versionCode comes from the version, not the run number: 9.0.1 is 9001, 9.0.0 was
+          # 9000. A run-number code (1000 + runs) is read by Android as a downgrade over a build
+          # numbered from its version, and the phone refuses it: INSTALL_FAILED_VERSION_DOWNGRADE.
+          IFS=. read -r MAJOR MINOR PATCH <<< "${VERSION%%-*}"
+          CODE=$(( 10#${MAJOR:-0} * 1000 + 10#${MINOR:-0} * 100 + 10#${PATCH:-0} ))
+          echo "versionCode $CODE for $VERSION"
           ./gradlew assembleRelease :app:collectApks \
             -PappVersionName="$VERSION" \
-            -PappVersionCode="$((1000 + GITHUB_RUN_NUMBER))" \
+            -PappVersionCode="$CODE" \
             -PupdateRepo="$GITHUB_REPOSITORY"
 
       # This version's section of CHANGELOG.md becomes the release description.
