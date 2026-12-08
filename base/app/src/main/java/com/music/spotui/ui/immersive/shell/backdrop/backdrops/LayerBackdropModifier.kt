@@ -97,6 +97,9 @@ private class LayerBackdropNode(
         bounds: androidx.compose.ui.unit.IntSize,
     ) {
         if (pass == androidx.compose.ui.input.pointer.PointerEventPass.Initial) {
+            // A sheet over the page: nothing it does is visible under the scrim, so nothing of it
+            // is followed (see GlassHold).
+            if (com.music.spotui.ui.immersive.shell.GlassHold.held) return
             activeUntil = android.os.SystemClock.uptimeMillis() + ACTIVE_MS
             // A finger down is what starts the page moving: moves and ups arrive dozens of times a
             // second and each woke the loop again for another four seconds.
@@ -140,7 +143,10 @@ private class LayerBackdropNode(
         // ticker's 5 Hz, and a blur that jumped every 200 ms under a bar read as a stutter of the
         // bar itself. Bounded to the same window as the ticker (a touch, or a page arriving), so an
         // idle page that redraws for its own reasons wakes nothing.
-        if (android.os.SystemClock.uptimeMillis() < activeUntil) backdrop.moves++
+        // Held: the sheet's glass keeps the layer it recorded (see GlassHold).
+        if (!com.music.spotui.ui.immersive.shell.GlassHold.held &&
+            android.os.SystemClock.uptimeMillis() < activeUntil
+        ) backdrop.moves++
     }
 
     private val source = LayerBackdrop.Source()
@@ -174,6 +180,7 @@ private class LayerBackdropNode(
      * app is in the background.
      */
     private fun wake(settle: Boolean) {
+        if (com.music.spotui.ui.immersive.shell.GlassHold.held) return
         if (ticker?.isActive == true) return
         ticker = coroutineScope.launch {
             val target = { (registeredIn ?: backdrop).moves++ }
@@ -185,6 +192,7 @@ private class LayerBackdropNode(
                 }
             }
             while (android.os.SystemClock.uptimeMillis() < activeUntil) {
+                if (com.music.spotui.ui.immersive.shell.GlassHold.held) break
                 kotlinx.coroutines.delay(REFRESH_MS)
                 androidx.compose.runtime.withFrameNanos { }
                 target()
