@@ -24,6 +24,7 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.rememberImmersiveOverscrollFactory
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
+import com.music.spotui.ui.immersive.shell.GlassHold
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
 import com.music.spotui.ui.look.rememberReduceMotion
 
@@ -90,6 +92,13 @@ internal fun ImmersiveSheetOnGlass(
     sheetState: SheetState = rememberModalBottomSheetState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // The page behind stops animating for the glass while a sheet covers it (see GlassHold): its
+    // playing bars and seek bar redrew it fifteen times a second, and every one of those frames
+    // re-ran the sheet's own blur and lens on top of whatever the sheet was scrolling.
+    DisposableEffect(Unit) {
+        GlassHold.enter()
+        onDispose { GlassHold.exit() }
+    }
     // A sheet that arrives without a sound reads as a glitch next to every other surface here:
     // every press, threshold and drop in the app ticks.
     LaunchedEffect(sheetState.currentValue) {

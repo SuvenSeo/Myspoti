@@ -56,6 +56,7 @@ import com.music.spotui.ui.components.NowPlayingActionRow
 import com.music.spotui.ui.components.NowPlayingVolume
 import com.music.spotui.ui.components.playerClock
 import com.music.spotui.ui.components.rememberFrameClock
+import com.music.spotui.ui.immersive.shell.GlassHold
 import com.music.spotui.ui.look.MeshPalette
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -177,7 +178,9 @@ internal fun PlayerScrubber(
 ) {
     val scrub = rememberPlayerScrub(state.title, state.positionMs, state.durationMs)
     // As many ticks as the bar has pixels to move, as the Classic player's: ~5 a second on a long song.
-    val frame = rememberFrameClock(state.playing && !state.buffering, fps = 15)
+    // Covered by a sheet: nothing of the bar is on screen, and the page is not the glass's source
+    // while one is up (see GlassHold), so the clock stops until the sheet goes.
+    val frame = rememberFrameClock(state.playing && !state.buffering && !GlassHold.held, fps = 15)
     // A crossfade: the times go from the outgoing song to the new one half way, with the
     // credits, dimmed through the switch rather than jumping at full strength.
     Column(
@@ -413,7 +416,9 @@ internal fun OriginalScrubber(
 ) {
     val scrub = rememberPlayerScrub(state.title, state.positionMs, state.durationMs)
     // As many ticks as the bar has pixels to move, as the Classic player's: ~5 a second on a long song.
-    val frame = rememberFrameClock(state.playing && !state.buffering, fps = 15)
+    // Covered by a sheet: nothing of the bar is on screen, and the page is not the glass's source
+    // while one is up (see GlassHold), so the clock stops until the sheet goes.
+    val frame = rememberFrameClock(state.playing && !state.buffering && !GlassHold.held, fps = 15)
     // A crossfade: the times go from the outgoing song to the new one half way, with the
     // credits, dimmed through the switch rather than jumping at full strength.
     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = state.blend?.let { 0.3f + 0.7f * it.wordsAlpha() } ?: 1f }) {

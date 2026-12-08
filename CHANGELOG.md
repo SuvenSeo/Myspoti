@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 9.0.2
+
+- 🧊 **A sheet over the player stopped re-running the glass on every frame.** The material a sheet is made of re-recorded the whole page behind it — colour matrix, blur and the AGSL lens over a full screen — on every draw, because its redraw window was zero. Dragging a finger through a sheet's rows invalidates the draw on every frame of the scroll, so scrolling one over the player paid for a full-screen effect chain per scroll frame, on top of its own rows: reported as "very very laggy" on the song menu. Every glass sampled from the page now keeps its recorded layer until the page itself changes or the surface moves 6 dp (the window bars already had), which is invisible under a blur.
+- ⏸️ **The page stops animating for the glass while a sheet covers it.** The player's playing bars and seek bar redrew it fifteen times a second, and each of those frames asked every glass on screen to run its effects again. A modal sheet now holds the page: its clocks stop, its recording stops reporting movement, and what is under the scrim is a still frame nobody is watching. Scrolling a sheet over a playing song costs what the same sheet costs over a silent one.
+
 ## 9.0.1
 
 The audit release: everything between a finger and a frame, read and fixed. Nothing was restyled.

@@ -242,7 +242,12 @@ internal fun Modifier.immersiveLiquidGlass(
     val backdrop = remember(page) { PageBackdrop(page) }
     // Over a backdrop that does not move, the recording is kept for a few pixels of scroll (see
     // LocalGlassStaticSource). Read in composition, so the modifier element stays the same one.
-    val shiftPx = if (LocalGlassStaticSource.current) with(androidx.compose.ui.platform.LocalDensity.current) { StaticSourceShift.toPx() } else 0f
+    // A redraw window for every glass over the page, not only the ones over a fixed wash: at 0 the
+    // surface re-records the whole page — colour matrix, blur and lens — on every draw, and a sheet
+    // invalidates its draw on every frame of its own scrolling, so scrolling a sheet over the player
+    // re-ran a full-screen AGSL chain per scroll frame. The page's own version (LayerBackdrop.moves)
+    // still re-records the instant the page actually changes, which is what the window was for.
+    val shiftPx = with(androidx.compose.ui.platform.LocalDensity.current) { StaticSourceShift.toPx() }
     // The lens only knows rounded rectangles (it throws on anything else).
     val bend = lens && shape is CornerBasedShape && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val adaptive = tint == GlassTint
@@ -323,7 +328,12 @@ internal fun Modifier.immersivePageFrost(page: LayerBackdrop, tint: Color, blur:
         val block: DrawScope.() -> Unit = { drawRect(color = tint, size = size) }
         block
     }
-    val shiftPx = if (LocalGlassStaticSource.current) with(androidx.compose.ui.platform.LocalDensity.current) { StaticSourceShift.toPx() } else 0f
+    // A redraw window for every glass over the page, not only the ones over a fixed wash: at 0 the
+    // surface re-records the whole page — colour matrix, blur and lens — on every draw, and a sheet
+    // invalidates its draw on every frame of its own scrolling, so scrolling a sheet over the player
+    // re-ran a full-screen AGSL chain per scroll frame. The page's own version (LayerBackdrop.moves)
+    // still re-records the instant the page actually changes, which is what the window was for.
+    val shiftPx = with(androidx.compose.ui.platform.LocalDensity.current) { StaticSourceShift.toPx() }
     return drawBackdrop(
         backdrop = backdrop,
         shape = { androidx.compose.ui.graphics.RectangleShape },
