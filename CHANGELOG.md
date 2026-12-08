@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 10.2.0
+
+- 🖼️ **A fourth player background: Cover.** Settings → Display → Player background gains **Cover** — the artwork sharp and edge to edge across the page, the way a full-bleed player shows it, with a heavier scrim than the soft ground carries so white words never land on a white sleeve. It crossfades between tracks like the other grounds and decodes at 1024 px, so a 10000 px master is never pulled in whole to be a background.
+- The three earlier grounds are unchanged and Mesh is still the default, so nothing about the player changes unless Cover is picked.
+
 ## 10.1.0
 
 - 🎨 **The player's background is yours to choose.** Settings → Display, under Player style, three controls — the app's own field stays the default, so nothing changes until you pick something.

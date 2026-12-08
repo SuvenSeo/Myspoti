@@ -1634,6 +1634,8 @@ private fun BackdropGround(palette: MeshPalette, outgoing: MeshPalette, blend: S
                 colorFadeMillis = fadeMillis,
             )
         }
+        com.music.spotui.data.preferences.PlayerBackdrop.COVER ->
+            com.music.spotui.ui.look.PlayerArtworkGround(trackKey.takeIf { it.isNotBlank() }, sharp = true)
         com.music.spotui.data.preferences.PlayerBackdrop.MESH -> MeshGradientBackground(
             palette = colors,
             trackKey = trackKey,

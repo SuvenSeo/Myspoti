@@ -451,7 +451,7 @@ private fun Color.dimmed(): Color {
  * dissolve rather than a flash of the next sleeve.
  */
 @Composable
-fun PlayerArtworkGround(imageUrl: String?, modifier: Modifier = Modifier) {
+fun PlayerArtworkGround(imageUrl: String?, modifier: Modifier = Modifier, sharp: Boolean = false) {
     val context = LocalContext.current
     // Kept across a change: the sleeve going out stays until the new one is decoded, exactly as
     // the mesh keeps the last palette (a song change never passes through the stock colours).
@@ -466,7 +466,12 @@ fun PlayerArtworkGround(imageUrl: String?, modifier: Modifier = Modifier) {
             target = com.bumptech.glide.Glide.with(context.applicationContext)
                 .asBitmap()
                 .load(imageUrl)
-                .override(ARTWORK_GROUND_PX, ARTWORK_GROUND_PX)
+                // Sharp is the full-bleed page: big enough for a phone's longest side, small
+                // enough that a 10000 px master is never decoded whole for a background.
+                .override(
+                    if (sharp) ARTWORK_COVER_PX else ARTWORK_GROUND_PX,
+                    if (sharp) ARTWORK_COVER_PX else ARTWORK_GROUND_PX,
+                )
                 // Upstream's own hoist: a hardware bitmap cannot be drawn through this path on
                 // every device, and the size is tiny anyway.
                 .disallowHardwareConfig()
@@ -506,16 +511,18 @@ fun PlayerArtworkGround(imageUrl: String?, modifier: Modifier = Modifier) {
                 contentScale = ContentScale.Crop,
                 // The softness is the point: a low filter on a 96 px source reads as a wide blur
                 // and keeps the upscale cheap on the GPU.
-                filterQuality = FilterQuality.Low,
+                filterQuality = if (sharp) FilterQuality.Medium else FilterQuality.Low,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = fade.value },
             )
         }
-        // The same scrim the mesh carries, so the words and the controls keep their contrast
-        // whatever the sleeve's brightness is.
+        // The scrim: the mesh's own weight under the soft ground, heavier under a sharp cover, where
+        // white words can land on a white sleeve. The full-bleed page is read as a picture with the
+        // player on it, so it carries the stronger of the two.
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    listOf(Color.Black.copy(alpha = 0.18f), Color.Black.copy(alpha = 0.46f)),
+                    if (sharp) listOf(Color.Black.copy(alpha = 0.32f), Color.Black.copy(alpha = 0.66f))
+                    else listOf(Color.Black.copy(alpha = 0.18f), Color.Black.copy(alpha = 0.46f)),
                 ),
             ),
         )
@@ -524,6 +531,9 @@ fun PlayerArtworkGround(imageUrl: String?, modifier: Modifier = Modifier) {
 
 /** Side of the cover decode the artwork ground draws (see [PlayerArtworkGround]). */
 private const val ARTWORK_GROUND_PX = 96
+
+/** The full-bleed page's decode: sharp enough to read as the sleeve, small enough to be cheap. */
+private const val ARTWORK_COVER_PX = 1024
 
 private const val ARTWORK_GROUND_FADE_MS = 600
 
