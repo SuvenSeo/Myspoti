@@ -203,10 +203,19 @@ internal fun PlayerScrubber(
         // The clocks at this player's own size (the look's caption), not a smaller one.
         PlayerScrubTimes(scrub, state, frame, format, Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 13.sp), 0.55f)
     }
+    TintedSpeedNote(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally))
+}
+
+/**
+ * The speed note under the bar, reading the page's tint in a scope of its own: a tint fade then
+ * recomposes this line alone, not the bar and its two clocks with it.
+ */
+@Composable
+private fun TintedSpeedNote(modifier: Modifier = Modifier) {
     com.music.spotui.ui.components.PlaybackSpeedNote(
         LocalPlayerTint.current.value.copy(alpha = 0.8f),
         com.music.spotui.ui.immersive.Immersive.Accent,
-        Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally),
+        modifier,
     )
 }
 
@@ -306,17 +315,22 @@ private fun PlayerScrubTimes(
     alpha: Float,
     lift: Dp = 8.dp,
 ) {
-    // The tick runs at the bar's rate (~15 a second); the two labels only change when a second
-    // turns over (or under a held thumb). Derived from the tick, they recompose only then.
-    val labels = remember(scrub, state, format) {
+    // The tick runs at the bar's rate (~15 a second) and this is read on every one of them; the
+    // two labels change only when a second turns over (or under a held thumb). The state carries
+    // the second itself and the words are built from it, so a tick that moved no second compared
+    // two numbers instead of formatting two clocks, a formatter and a buffer each.
+    val shownSeconds = remember(scrub, state) {
         derivedStateOf {
             frame.value
             val duration = state.durationMs.coerceAtLeast(0L)
             val elapsed = (scrub.shown(state.positionMs(), duration) * duration).toLong()
-            format(elapsed) to "-" + format((duration - elapsed).coerceAtLeast(0L))
+            elapsed / 1000L to (duration - elapsed).coerceAtLeast(0L) / 1000L
         }
     }
-    val (elapsedText, remainingText) = labels.value
+    val (elapsed, remaining) = shownSeconds.value
+    val (elapsedText, remainingText) = remember(elapsed, remaining, format) {
+        format(elapsed * 1000L) to "-" + format(remaining * 1000L)
+    }
     val color = LocalPlayerTint.current.value.copy(alpha = alpha)
     Row(
         modifier = Modifier
@@ -432,8 +446,7 @@ internal fun OriginalScrubber(
             mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
         )
         OriginalScrubTimes(frame, scrub, state)
-        com.music.spotui.ui.components.PlaybackSpeedNote(LocalPlayerTint.current.value.copy(alpha = 0.8f), com.music.spotui.ui.immersive.Immersive.Accent,
-            Modifier.align(Alignment.CenterHorizontally).offset(y = (-4).dp))
+        TintedSpeedNote(Modifier.align(Alignment.CenterHorizontally).offset(y = (-4).dp))
     }
 }
 

@@ -1778,6 +1778,9 @@ private fun OriginalPlayerScreen(navController: NavController) {
                 // The outgoing song's times until half way through a crossfade, as its words.
                 val duration = outgoing?.durationMs ?: mv.duration()
                 val outgoingAt = blend?.takeIf { outgoing != null }
+                // The whole length of the song, worded once for that length: a drag recomposes
+                // this block per pointer event, and the string had been built at each of them.
+                val durationLabel = remember(duration) { playerViewModel.formatDuration(duration.coerceAtLeast(0)) }
                 // The 48 dp touch band below takes the gap the 11 dp top padding used to give:
                 // the track still sits just under the title block, with no padding of its own.
                 SpotifySeekBar(
@@ -1811,7 +1814,7 @@ private fun OriginalPlayerScreen(navController: NavController) {
                         playerViewModel.formatDuration(it)
                     }
                     Text(
-                        text = playerViewModel.formatDuration(duration.coerceAtLeast(0)),
+                        text = durationLabel,
                         color = Color.White.copy(alpha = 0.7f),
                         fontSize = 13.sp,
                         lineHeight = 14.sp,
@@ -2162,7 +2165,10 @@ private fun ElapsedLabel(playing: Boolean, override: Long?, position: () -> Long
     }
     // Seek while paused: pick the new position up as soon as it changes.
     LaunchedEffect(override, position) { if (override == null) now = position() }
-    Text(text = format(override ?: now), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 14.sp)
+    // A drag moves this a few dozen times a second and the words of a clock change once a second:
+    // the string is built then and kept, instead of a formatter and a buffer per pointer event.
+    val shown = override ?: now
+    Text(text = remember(shown / 1000L) { format(shown) }, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 14.sp)
 }
 
 @Composable

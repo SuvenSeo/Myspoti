@@ -8,6 +8,8 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import app.myspoti.engine.R
@@ -21,6 +23,18 @@ import com.music.spotui.ui.components.rememberAudioRoute
  * their own; the volume at zero says it is muted rather than where it would go.
  */
 internal data class OutputGlyph(val icon: ImageVector, val description: String)
+
+/** At or under this the bar reads as silence to the ear, whatever the system's own scale says. */
+private const val MUTED_AT = 0.001f
+
+/**
+ * Whether the volume bar stands at silence, as the output glyph reads it. Derived: a drag or a
+ * glide through the bar moves its value on every frame, and the glyph changes only when the bar
+ * reaches the end — so the row that holds it is not recomposed for the whole of the movement.
+ */
+@Composable
+internal fun rememberMuted(volume: PlayerVolume): Boolean =
+    remember(volume) { derivedStateOf { volume.level.value <= MUTED_AT } }.value
 
 /**
  * What the output button shows. Read from what the app already knows: the cast session, the

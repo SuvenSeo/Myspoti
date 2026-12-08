@@ -66,10 +66,23 @@ object OfflineCollections {
     /** Held while the file is read, so [reopen]'s and the launch's reads never run into each other. */
     private val loadLock = Any()
 
+    /** The writes, one at a time and in the order they were asked for (see [save]). */
+    private val writes = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "offline-lists").apply { isDaemon = true }
+    }
+
+    /** Every write asked of [writes] so far has been made. */
+    private fun drain() { runCatching { writes.submit {}.get() } }
+
+    /** A write still on its way is made before the downloads folder goes to another account (see OfflineAccounts). */
+    internal fun flushWrites() = drain()
+
     /** Reads the lists if that has not happened yet. Blocks its caller, which is never the main thread. */
     private fun ensureLoaded() {
         synchronized(loadLock) {
             if (loaded) return
+            // A write still on its way is newer than the file: it is made before the file is read.
+            drain()
             loaded = true
             runCatching { read(file.readText()) }
         }
@@ -77,6 +90,9 @@ object OfflineCollections {
 
     /** Reads the downloaded lists again (main thread): another account's downloads were put in place. */
     fun reopen() {
+        // A write still on its way is the account that left: it is made before the file is read again,
+        // or this account's lists would be read over by it.
+        drain()
         synchronized(lock) { collections.clear(); singles.clear() }
         // Waits for a launch read still in flight, then reads the file now in place.
         synchronized(loadLock) {
@@ -264,8 +280,13 @@ object OfflineCollections {
             }
             JSONObject().put("version", 1).put("lists", lists).put("singles", JSONArray(singles.toList())).toString()
         }
-        runCatching { com.music.spotui.data.writeTextSafely(file, text) }
-            .onFailure { app.myspoti.host.android.Logbook.log("offline: downloaded lists not saved: ${it.message}") }
+        // Every list and its track ids, written off the thread that asked: a download is a tap, and a
+        // kept list's page is synced from the screen's effect, on the main thread. One write at a
+        // time, in the order asked; the lists have already changed there.
+        writes.execute {
+            runCatching { com.music.spotui.data.writeTextSafely(file, text) }
+                .onFailure { app.myspoti.host.android.Logbook.log("offline: downloaded lists not saved: ${it.message}") }
+        }
     }
 
     private fun read(text: String) {

@@ -703,12 +703,17 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
                     item(key = "local-header") { SectionHeader(stringResource(R.string.local_added_section), modifier = Modifier.padding(top = 14.dp)) }
                     itemsIndexed(additions, key = { _, item -> "local:${item.key}" }, contentType = { _, _ -> "song" }) { index, item ->
                         val track = item.toTrack()
+                        // Each row's own share of the player: a track change or a pause redraws the
+                        // rows whose answer flipped, not every phone file on the page.
+                        val playing by remember(item.key) {
+                            derivedStateOf { LocalPlayer.active.value && SongPlayer.nowPlaying.value.uri == "local:${track.id}" }
+                        }
                         ImmersiveListRow(
                             title = item.title,
                             subtitle = item.artist,
                             imageUrl = item.artUri,
                             round = false,
-                            playing = LocalPlayer.active.value && SongPlayer.nowPlaying.value.uri == "local:${track.id}",
+                            playing = playing,
                             onClick = { LocalPlayer.play(additions.map { it.toTrack() }, index, context = p.name) },
                             trailing = {
                                 Icon(
@@ -1365,10 +1370,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.immersiveRecommended(
         }
     }
     else items(recs.take(RECS_COUNT_SHOWN), key = { "rec-" + it.spotifyTrackId }) { song ->
+        // As in the list above: the player is followed for this suggestion alone.
+        val current by remember(song.spotifyTrackId) { derivedStateOf { song.id == playerVm.currentSongId.value } }
         ImmersiveSongRow(
             song = song,
             playing = false,
-            current = song.id == playerVm.currentSongId.value,
+            current = current,
             onClick = { SongPlayer.playSong(song.url, context, songs = listOf(song)) },
             onMore = null,
             modifier = immersiveItemPlacement(),

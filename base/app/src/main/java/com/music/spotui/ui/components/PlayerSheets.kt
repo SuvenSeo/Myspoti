@@ -80,6 +80,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -1051,8 +1052,13 @@ private fun SwipeLeftToRemove(enabled: Boolean, onRemove: () -> Unit, content: @
     val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 110.dp.toPx() }
     val offset = remember { androidx.compose.animation.core.Animatable(0f) }
     var armed by remember { mutableStateOf(false) }
+    // The strip appears with the first pixel of travel and leaves with the last, but the value
+    // behind it is written on every pointer event: derived, so a swipe recomposes the row twice
+    // (in, out) instead of once per event.
+    val sliding by remember { derivedStateOf { offset.value < 0f } }
+    val ground = RowGround
     Box(modifier = Modifier.fillMaxWidth()) {
-        if (offset.value < 0f) Box(
+        if (sliding) Box(
             contentAlignment = Alignment.CenterEnd,
             modifier = Modifier.matchParentSize().background(if (armed) Color(0xFFE22134) else Color(0xFF7A1F1F)),
         ) {
@@ -1061,8 +1067,9 @@ private fun SwipeLeftToRemove(enabled: Boolean, onRemove: () -> Unit, content: @
         Box(
             modifier = Modifier
                 .graphicsLayer { translationX = offset.value }
-                // Opaque once it slides, to cover the red strip it uncovers.
-                .background(if (offset.value == 0f) RowGround else SheetColor)
+                // Opaque once it slides, to cover the red strip it uncovers. Drawn rather than read
+                // in composition: the row's own content is not recomposed while the finger moves.
+                .drawBehind { drawRect(if (offset.value == 0f) ground else SheetColor) }
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     detectHorizontalDragGestures(

@@ -68,6 +68,14 @@ object MessageStore {
     private var file: File? = null
     private val lock = Any()
 
+    /** The writes, one at a time and in the order they were asked for (see [update]). */
+    private val writes = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "message-store").apply { isDaemon = true }
+    }
+
+    /** Every write asked of [writes] so far has been made. */
+    private fun drain() { runCatching { writes.submit {}.get() } }
+
     /** The list the screens read, in memory: a message added or read redraws the inbox and the bell. */
     private val items = mutableStateListOf<InboxMessage>()
 
@@ -134,8 +142,14 @@ object MessageStore {
             if (!loaded) loadLocked()
             change()
             val f = file ?: return@synchronized
-            runCatching { com.music.spotui.data.writeTextSafely(f, write()) }
-                .onFailure { app.myspoti.host.android.Logbook.log("messages not saved: ${it.message}") }
+            // The whole inbox (up to [MAX_MESSAGES]) is written off the thread that tapped: a message
+            // is marked read or swiped away on the main thread, and the list has already changed
+            // there, so the tap waits for no file. One write at a time, in the order of the taps.
+            val text = write()
+            writes.execute {
+                runCatching { com.music.spotui.data.writeTextSafely(f, text) }
+                    .onFailure { app.myspoti.host.android.Logbook.log("messages not saved: ${it.message}") }
+            }
         }
     }
 
@@ -175,6 +189,8 @@ object MessageStore {
         val f = file
         val owner = ownerKey()
         if (key != null && f != null && key != owner) {
+            // A write still on its way is this account's, and is made before its file moves away.
+            drain()
             runCatching {
                 if (owner != null && f.exists()) moveInto(f, parkedFile(owner)!!)
                 parkedFile(key)?.takeIf { it.exists() }?.let { moveInto(it, f) }

@@ -268,6 +268,11 @@ private fun LoadingSheen(height: Dp, color: Color) {
         ),
         label = "loadingSheenPhase",
     )
+    // The band's colours never change, only where it starts and ends: built once instead of once
+    // a frame for as long as the wait lasts.
+    val stops = remember(color) {
+        arrayOf(0f to Color.Transparent, 0.5f to color, 1f to Color.Transparent)
+    }
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -277,11 +282,7 @@ private fun LoadingSheen(height: Dp, color: Color) {
         val x = phase * size.width
         drawRoundRect(
             brush = Brush.horizontalGradient(
-                colorStops = arrayOf(
-                    0f to Color.Transparent,
-                    0.5f to color,
-                    1f to Color.Transparent,
-                ),
+                colorStops = stops,
                 startX = x,
                 endX = x + band,
             ),

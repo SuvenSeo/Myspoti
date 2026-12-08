@@ -349,15 +349,25 @@ object Artwork {
     }
 
     private fun remember(key: String, url: String) {
-        val text = synchronized(entries) {
+        synchronized(entries) {
             load()
             entries[key] = url
             while (entries.size > MAX_ENTRIES) entries.remove(entries.keys.first())
-            val o = JSONObject()
-            entries.forEach { (k, v) -> o.put(k, v) }
-            o.toString()
         }
-        io.launch { runCatching { writeTextSafely(file, text, sync = false) } }
+        // The whole cache is written as one document, and [resolve] asks for it from a screen's
+        // effect, on the main thread: the document is made on [io] like it is written there. One
+        // task at a time and in the order asked, each of the cache as it is then: the last one
+        // written holds every answer, as before.
+        io.launch {
+            runCatching {
+                val text = synchronized(entries) {
+                    val o = JSONObject()
+                    entries.forEach { (k, v) -> o.put(k, v) }
+                    o.toString()
+                }
+                writeTextSafely(file, text, sync = false)
+            }
+        }
     }
 
     /**

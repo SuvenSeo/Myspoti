@@ -701,6 +701,14 @@ private fun ImmersivePlayer(clock: DemoClock, phases: DemoPhases, still: Boolean
     }
 }
 
+/** Fades the lines out towards the top and the bottom of their area: built once, not once a frame. */
+private val LyricFade = Brush.verticalGradient(
+    0f to Color.Transparent,
+    0.12f to Color.Black,
+    0.82f to Color.Black,
+    1f to Color.Transparent,
+)
+
 /** Big bold lines swept word by word, the others tinted, blurred and set back, the edges faded. */
 @Composable
 private fun ImmersiveLyrics(clock: DemoClock, phases: DemoPhases, modifier: Modifier) {
@@ -713,14 +721,10 @@ private fun ImmersiveLyrics(clock: DemoClock, phases: DemoPhases, modifier: Modi
         modifier
             .fillMaxWidth()
             .clipToBounds()
-            // Fades the lines out towards the top and the bottom of their area.
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                drawRect(
-                    Brush.verticalGradient(0f to Color.Transparent, 0.12f to Color.Black, 0.82f to Color.Black, 1f to Color.Transparent),
-                    blendMode = BlendMode.DstIn,
-                )
+                drawRect(LyricFade, blendMode = BlendMode.DstIn)
             },
     ) {
         // The line being sung sits a little down, so the one before it stays in view above.

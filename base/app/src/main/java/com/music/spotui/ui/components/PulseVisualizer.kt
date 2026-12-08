@@ -34,25 +34,30 @@ import kotlin.math.pow
 @Composable
 fun PulseVisualizer(snapshot: PulseSnapshot, modifier: Modifier = Modifier, accent: Color = AppAccent) {
     val bands = PulseAnalyzer.BANDS
-    val barColors = remember(accent) {
+    // Each bar's gradient, its two colours fixed: a frame moves the gradient's end, not its
+    // colours, so building them again each frame was a list and a colour copy per bar for nothing.
+    val barStops = remember(accent) {
         Array(bands) { i ->
             val t = i.toFloat() / (bands - 1)
-            androidx.compose.ui.graphics.lerp(accent, Color(0xFF7BD4FF), t * 0.8f)
+            val colour = androidx.compose.ui.graphics.lerp(accent, Color(0xFF7BD4FF), t * 0.8f)
+            listOf(colour, colour.copy(alpha = 0.15f))
         }
     }
     val shown = remember { FloatArray(bands) }
     var lit by remember { mutableStateOf(0f) }
-    var frame by remember { mutableStateOf(0L) }
     var target by remember { mutableStateOf(snapshot) }
 
     LaunchedEffect(snapshot) { target = snapshot }
 
     // One update per drawn frame: bars ease up to the newest value and decay on their own.
     LaunchedEffect(Unit) {
+        // The last frame's stamp belongs to this loop, not to the composition: it is written every
+        // frame and read nowhere else, so it cost a snapshot write a frame to be kept there.
+        var previous = 0L
         while (true) {
             withFrameNanos { now ->
-                val dt = if (frame == 0L) 16f else ((now - frame) / 1_000_000f).coerceIn(4f, 64f)
-                frame = now
+                val dt = if (previous == 0L) 16f else ((now - previous) / 1_000_000f).coerceIn(4f, 64f)
+                previous = now
                 val t = target
                 for (i in 0 until bands) {
                     val want = t.bands.getOrElse(i) { 0f }
@@ -71,7 +76,7 @@ fun PulseVisualizer(snapshot: PulseSnapshot, modifier: Modifier = Modifier, acce
             for (i in 0 until bands) {
                 val h = (shown[i].pow(0.8f) * floor).coerceIn(2f, floor)
                 drawRoundRect(
-                    brush = Brush.verticalGradient(listOf(barColors[i], barColors[i].copy(alpha = 0.15f)), 0f, h),
+                    brush = Brush.verticalGradient(barStops[i], 0f, h),
                     topLeft = Offset(i * (barWidth + gap), floor - h),
                     size = Size(barWidth, h),
                     cornerRadius = CornerRadius(barWidth / 2.4f),

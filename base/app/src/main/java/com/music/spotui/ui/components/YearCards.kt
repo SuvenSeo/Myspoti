@@ -487,7 +487,19 @@ object YearCards {
 
     // ---------------------------------------------------------------- cover art
 
-    private val covers = HashMap<String, Bitmap?>()
+    /**
+     * The covers of the deck being read, at most [COVER_CACHE] of them.
+     *
+     * A deck's art is a 1000 px Bitmap (4 MB); the map this replaces kept every cover of every deck
+     * ever opened until the process died, which is tens of megabytes after a few minutes of
+     * browsing. Twelve is more than the pages of one deck (eight) plus a cover or two of its
+     * neighbour, so nothing re-fetches within a deck and the deck you left is not held forever.
+     */
+    private val covers = object : LinkedHashMap<String, Bitmap?>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap?>?) = size > COVER_CACHE
+    }
+
+    private const val COVER_CACHE = 12
 
     /** The cover for a page, fetched once per uri: five pages open on the same deck reuse the same art. */
     private fun art(uri: String): Bitmap? {

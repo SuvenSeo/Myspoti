@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -767,11 +768,14 @@ private fun SongResultRow(
     onClick: () -> Unit,
     onMore: () -> Unit,
 ) {
-    val current = song.id == currentSongId()
+    // Each row follows the player for itself: a track change or a pause redraws the two rows whose
+    // answer flipped, not every result on the page.
+    val current by remember(song.id) { derivedStateOf { song.id == currentSongId() } }
+    val playingNow by remember(song.id) { derivedStateOf { song.id == currentSongId() && playing() } }
     SwipeToQueue(song) {
         ImmersiveSongRow(
             song = song,
-            playing = current && playing(),
+            playing = playingNow,
             current = current,
             onClick = onClick,
             onMore = onMore,

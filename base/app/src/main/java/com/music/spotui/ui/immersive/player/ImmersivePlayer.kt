@@ -490,7 +490,7 @@ private fun AppleMusicPlayer(
                         // The DJ's disc: quiet while it is off, lit while a line is being said.
                         DjFootDisc { showDj = true }
                         // The output button says where the sound goes, and when it is muted.
-                        val output = rememberOutputGlyph(muted = volume.level.value <= 0.001f)
+                        val output = rememberOutputGlyph(muted = rememberMuted(volume))
                         AppleFootButton(
                             icon = output.icon,
                             contentDescription = output.description,
@@ -1760,7 +1760,7 @@ private fun OriginalControlsBlock(
         repeatMode = state.repeatMode,
         deviceActive = state.deviceName != null,
         // The output segment says where the sound goes, and when it is muted.
-        output = rememberOutputGlyph(muted = volume.level.value <= 0.001f),
+        output = rememberOutputGlyph(muted = rememberMuted(volume)),
         onToggleLyrics = onToggleLyrics,
         onToggleQueue = onToggleQueue,
         onToggleShuffle = actions.toggleShuffle,
@@ -2048,7 +2048,7 @@ private fun GlassImmersivePlayer(
                         highlighted = lyricsOpen,
                     ) { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS }
                     DjFootDisc { showDj = true }
-                    val output = rememberOutputGlyph(muted = volume.level.value <= 0.001f)
+                    val output = rememberOutputGlyph(muted = rememberMuted(volume))
                     AppleFootButton(icon = output.icon, contentDescription = output.description) { showDevices = true }
                     AppleFootButton(
                         icon = Icons.AutoMirrored.Rounded.QueueMusic,

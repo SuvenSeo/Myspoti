@@ -199,8 +199,22 @@ class CaptureSession(
     private fun watchPlayback() {
         val check = object : Runnable {
             private var quietSince = 0L
+            private var analysingPaused = false
             override fun run() {
                 if (finished.get()) return
+                // Nobody is looking and nothing wants to feel the beat: the analyser (an FFT every
+                // ten milliseconds plus a tempo fit every second and a half) then has no reader at
+                // all, so it stands down while the phone is in a pocket. The recorder keeps filling
+                // the ring, so nothing of the sound is lost and the first frame back is live.
+                val wanted = com.music.spotui.data.AppVisible.value ||
+                    com.music.spotui.data.preferences.ShowModePref.haptics
+                if (!wanted && !analysingPaused) {
+                    pulse.stop()
+                    analysingPaused = true
+                } else if (wanted && analysingPaused) {
+                    pulse.start(ring, lowRate)
+                    analysingPaused = false
+                }
                 val playing = audio?.isMusicActive == true
                 if (playing) quietSince = 0L
                 else if (quietSince == 0L) quietSince = SystemClock.elapsedRealtime()
