@@ -135,7 +135,7 @@ import com.music.spotui.ui.components.SongBlendCover
 import com.music.spotui.ui.components.mixSqueeze
 import com.music.spotui.ui.components.mixWave
 import com.music.spotui.ui.components.titleMarquee
-import com.music.spotui.ui.look.rememberArtworkColors
+import com.music.spotui.ui.look.rememberPlayerColors
 import com.music.spotui.ui.look.rememberPauseScale
 import com.music.spotui.ui.components.StarAction
 import com.music.spotui.ui.screens.PlayerCloseChevron
@@ -331,7 +331,7 @@ private fun AppleMusicPlayer(
     val sleeveUrl = com.music.spotui.ui.components.rememberSleeveUrl(
         trackId = state.trackId, title = state.title, artist = state.artist, album = state.album, coverUrl = state.coverUrl,
     )
-    val palette = rememberArtworkColors(state.coverUrl.takeIf { it.isNotBlank() })
+    val palette = rememberPlayerColors(state.coverUrl.takeIf { it.isNotBlank() })
     val blend = state.blend
     val outgoingPalette = remember(blend) { palette }
     val tintPalette = if (blend?.outgoingWords == true) outgoingPalette else palette
@@ -596,7 +596,7 @@ private fun FullBleedImmersivePlayer(
     val sleeveUrl = com.music.spotui.ui.components.rememberSleeveUrl(
         trackId = state.trackId, title = state.title, artist = state.artist, album = state.album, coverUrl = state.coverUrl,
     )
-    val palette = rememberArtworkColors(state.coverUrl.takeIf { it.isNotBlank() })
+    val palette = rememberPlayerColors(state.coverUrl.takeIf { it.isNotBlank() })
     // A crossfade: the colours of the song going out, as they were when it began (the new cover's
     // own come once it is loaded, and rememberArtworkColors keeps the old ones until then).
     val blend = state.blend
@@ -927,13 +927,7 @@ private fun rememberImmersiveCanvas(state: ImmersivePlayerState): String? {
  */
 @Composable
 internal fun PlayerBackdrop(palette: MeshPalette, outgoing: MeshPalette, blend: SongBlend?, trackKey: String) {
-    MeshGradientBackground(
-        palette = if (blend == null) palette else lerp(outgoing, palette, blend.progress()),
-        trackKey = trackKey,
-        // Following the fade, a short smoothing only: the new cover's colours, known a moment
-        // into it, do not jump in.
-        colorFadeMillis = if (blend == null) 1400 else 250,
-    )
+    BackdropGround(palette = palette, outgoing = outgoing, blend = blend, trackKey = trackKey)
 }
 
 /**
@@ -1278,7 +1272,7 @@ fun OriginalImmersivePlayer(
     navController: NavController? = null,
 ) {
     val context = LocalContext.current
-    val palette = rememberArtworkColors(state.coverUrl.takeIf { it.isNotBlank() })
+    val palette = rememberPlayerColors(state.coverUrl.takeIf { it.isNotBlank() })
     // A crossfade: the colours of the song going out, as they were when it began (the new cover's
     // own come once it is loaded, and rememberArtworkColors keeps the old ones until then).
     val blend = state.blend
@@ -1598,13 +1592,54 @@ private fun originalRememberImmersiveCanvas(state: ImmersivePlayerState): String
  */
 @Composable
 private fun OriginalPlayerBackdrop(palette: MeshPalette, outgoing: MeshPalette, blend: SongBlend?, trackKey: String) {
-    MeshGradientBackground(
-        palette = if (blend == null) palette else lerp(outgoing, palette, blend.progress()),
-        trackKey = trackKey,
-        // Following the fade, a short smoothing only: the new cover's colours, known a moment
-        // into it, do not jump in.
-        colorFadeMillis = if (blend == null) 1400 else 250,
-    )
+    BackdropGround(palette = palette, outgoing = outgoing, blend = blend, trackKey = trackKey)
+}
+
+/**
+ * The player's page behind the sleeve, in whichever of the three grounds Settings > Display asks
+ * for: the app's four-blob mesh (the default, and what every earlier version drew), the artwork
+ * itself seen through a 96 px decode, or the mesh laid over that artwork.
+ *
+ * The colours follow a crossfade when one is running (a short smoothing only), and with "Playlist
+ * colours" on they also carry a quarter of the colours of the page the song was played from, read
+ * once per context from the page cache — so a playlist has a colour of its own and not only the
+ * sleeve of whatever is playing.
+ */
+@Composable
+private fun BackdropGround(palette: MeshPalette, outgoing: MeshPalette, blend: SongBlend?, trackKey: String) {
+    val style = com.music.spotui.data.preferences.PlayerBackdropPref.style
+    val washOn = com.music.spotui.data.preferences.PlayerBackdropPref.contextWash
+    val shown = if (blend == null) palette else lerp(outgoing, palette, blend.progress())
+
+    // The context's colours: one read per context, and none at all while the wash is off.
+    val contextUri = com.music.spotui.di.SongPlayer.nowPlaying.value.contextUri
+    var contextPalette by remember { mutableStateOf<MeshPalette?>(null) }
+    LaunchedEffect(contextUri, washOn) {
+        contextPalette = if (washOn) com.music.spotui.ui.look.PlayerContextWash.palette(contextUri) else null
+    }
+    val colors = if (washOn) com.music.spotui.ui.look.PlayerContextWash.blended(shown, contextPalette) else shown
+
+    val fadeMillis = if (blend == null) 1400 else 250
+    when (style) {
+        com.music.spotui.data.preferences.PlayerBackdrop.ARTWORK ->
+            com.music.spotui.ui.look.PlayerArtworkGround(trackKey.takeIf { it.isNotBlank() })
+        com.music.spotui.data.preferences.PlayerBackdrop.ARTWORK_MESH -> androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier.fillMaxSize(),
+        ) {
+            com.music.spotui.ui.look.PlayerArtworkGround(trackKey.takeIf { it.isNotBlank() })
+            MeshGradientBackground(
+                palette = colors,
+                trackKey = trackKey,
+                alpha = 0.72f,
+                colorFadeMillis = fadeMillis,
+            )
+        }
+        com.music.spotui.data.preferences.PlayerBackdrop.MESH -> MeshGradientBackground(
+            palette = colors,
+            trackKey = trackKey,
+            colorFadeMillis = fadeMillis,
+        )
+    }
 }
 
 /**
@@ -1924,7 +1959,7 @@ private fun GlassImmersivePlayer(
     val sleeveUrl = com.music.spotui.ui.components.rememberSleeveUrl(
         trackId = state.trackId, title = state.title, artist = state.artist, album = state.album, coverUrl = state.coverUrl,
     )
-    val palette = rememberArtworkColors(state.coverUrl.takeIf { it.isNotBlank() })
+    val palette = rememberPlayerColors(state.coverUrl.takeIf { it.isNotBlank() })
     val blend = state.blend
     val outgoingPalette = remember(blend) { palette }
     val tintPalette = if (blend?.outgoingWords == true) outgoingPalette else palette

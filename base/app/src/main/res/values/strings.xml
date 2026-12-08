@@ -7,6 +7,21 @@
     <string name="settings_amoled_theme_subtitle">Every surface pure black, not just the background: cards, rows and sheets too, which keeps those pixels off on an OLED screen</string>
     <string name="main_update_available">A new update is available</string>
 
+    <string name="settings_player_background_title">Player background</string>
+    <string name="settings_player_background_mesh">Mesh</string>
+    <string name="settings_player_background_mesh_detail">four soft blobs of the cover\'s colours drifting across the page</string>
+    <string name="settings_player_background_artwork">Artwork</string>
+    <string name="settings_player_background_artwork_detail">the sleeve itself, blurred far past recognition, as the page</string>
+    <string name="settings_player_background_both">Both</string>
+    <string name="settings_player_background_both_detail">the blobs over the sleeve\'s blurred light, so the field has both</string>
+    <string name="settings_player_palette_title">Cover colours</string>
+    <string name="settings_player_palette_swatches">Swatches</string>
+    <string name="settings_player_palette_swatches_detail">Cover colours: four swatches of the cover, drifting wherever they like</string>
+    <string name="settings_player_palette_positional">Layout</string>
+    <string name="settings_player_palette_positional_detail">Cover layout: each blob starts in the corner of the cover its colour comes from</string>
+    <string name="settings_player_context_wash">Playlist colours in the player</string>
+    <string name="settings_player_context_wash_detail">blends the colours of the page you played from into the player\'s background</string>
+
     <string name="notif_action_play">Play</string>
     <string name="notif_action_pause">Pause</string>
     <string name="notif_shuffle_enable">Enable shuffle</string>
