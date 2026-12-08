@@ -14,6 +14,8 @@
     <string name="settings_player_background_artwork_detail">the sleeve itself, blurred far past recognition, as the page</string>
     <string name="settings_player_background_both">Both</string>
     <string name="settings_player_background_both_detail">the blobs over the sleeve\'s blurred light, so the field has both</string>
+    <string name="settings_player_background_cover">Cover</string>
+    <string name="settings_player_background_cover_detail">the artwork sharp and edge to edge, as a full-bleed player shows it</string>
     <string name="settings_player_palette_title">Cover colours</string>
     <string name="settings_player_palette_swatches">Swatches</string>
     <string name="settings_player_palette_swatches_detail">Cover colours: four swatches of the cover, drifting wherever they like</string>

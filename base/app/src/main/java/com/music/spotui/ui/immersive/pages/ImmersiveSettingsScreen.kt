@@ -1641,6 +1641,7 @@ private fun PlayerBackdropRow() {
                 com.music.spotui.data.preferences.PlayerBackdrop.MESH to R.string.settings_player_background_mesh,
                 com.music.spotui.data.preferences.PlayerBackdrop.ARTWORK to R.string.settings_player_background_artwork,
                 com.music.spotui.data.preferences.PlayerBackdrop.ARTWORK_MESH to R.string.settings_player_background_both,
+                com.music.spotui.data.preferences.PlayerBackdrop.COVER to R.string.settings_player_background_cover,
             )) {
                 val selected = pref.style == step
                 val name = stringResource(label)
@@ -1670,6 +1671,7 @@ private fun PlayerBackdropRow() {
                     com.music.spotui.data.preferences.PlayerBackdrop.MESH -> R.string.settings_player_background_mesh_detail
                     com.music.spotui.data.preferences.PlayerBackdrop.ARTWORK -> R.string.settings_player_background_artwork_detail
                     com.music.spotui.data.preferences.PlayerBackdrop.ARTWORK_MESH -> R.string.settings_player_background_both_detail
+                    com.music.spotui.data.preferences.PlayerBackdrop.COVER -> R.string.settings_player_background_cover_detail
                 },
             ),
             style = Immersive.Caption.copy(color = Immersive.TextTertiary),

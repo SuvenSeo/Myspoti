@@ -23,9 +23,11 @@ private const val KEY_CONTEXT = "player_backdrop_context"
  * [MESH] is the app's own: four soft blobs in the cover's colours. [ARTWORK] is the cover itself,
  * blurred far past recognition, which keeps the image's own light and hue relationships where four
  * swatches only keep its average. [ARTWORK_MESH] puts the blobs over that ground, so the field has
- * the image's light under it and its colours on top.
+ * the image's light under it and its colours on top. [COVER] is that artwork sharp and edge to edge
+ * across the page, the way a full-bleed player shows it, with the scrim that keeps the words
+ * legible over it.
  */
-enum class PlayerBackdrop { MESH, ARTWORK, ARTWORK_MESH }
+enum class PlayerBackdrop { MESH, ARTWORK, ARTWORK_MESH, COVER }
 
 /**
  * Where a mesh colour comes from. [SWATCHES] takes the four most telling colours of the cover and
