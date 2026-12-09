@@ -45,6 +45,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -60,6 +62,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -379,127 +382,134 @@ private fun AppleMusicPlayer(
     // No mesh, no card, no border, no shadow on the sleeve. The solid below
     // the cover is the V4 approved look: the fade ends at full solid alpha
     // 1.00 at the cover foot, as in the debug screenshot Suven approved.
-    BoxWithConstraints(modifier.fillMaxSize().dragToClose()) {
+    val sheetDrag = if (queueOpen) Modifier else Modifier.dragToClose()
+    BoxWithConstraints(modifier.fillMaxSize().then(sheetDrag)) {
         val pageHeight = maxHeight
-        AppleCoverBackground(palette, sleeveUrl, Modifier.fillMaxSize())
-        CompositionLocalProvider(LocalPlayerTint provides tint) {
-            Column(Modifier.fillMaxSize()) {
-                // ---- The sleeve: the page's top, edge to edge under both bars ----
-                // Cover height is 0.60 of the full page height, measured from
-                // the page itself, not from a weighted box. The old code took
-                // 0.60 of the top weighted box, which came out near 0.40 of
-                // the page and left a big empty gap below the cover.
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(pageHeight * APPLE_COVER_SHARE)
-                        .graphicsLayer { shadowElevation = 0f }
-                            .dragToClose()
-                            .swipeToChangeTrack(enabled = panel == Panel.NONE, actions = actions)
-                            .immersiveClickable(pressedScale = 0.97f, onClick = {
-                                if (panel != Panel.NONE) panel = Panel.NONE
-                            }),
-                    ) {
-                        GlideImage(
-                            model = sleeveUrl.takeIf { it.isNotBlank() },
-                            contentDescription = stringResource(R.string.fullbleed_artwork_description),
-                            contentScale = ContentScale.Crop,
-                            transition = CrossFade,
-                            loading = placeholder(R.drawable.placeholder),
-                            failure = placeholder(R.drawable.placeholder),
-                            modifier = Modifier.fillMaxSize().graphicsLayer {
-                                // Pause never shrinks the Apple cover: scale is
-                                // always 1, playing and paused alike. The play
-                                // pause icon is the only pause cue, no dim.
-                                // A Canvas opens over it.
-                                val shown = 1f - canvasOpen.value
-                                alpha = shown
-                                scaleX = 1f
-                                scaleY = 1f
-                            },
-                            requestBuilderTransform = SleeveRequest,
-                        )
-                        if (canvasUrl != null) com.music.spotui.ui.screens.CanvasVideo(
-                            url = canvasUrl,
-                            onFirstFrame = { canvasShown = true },
-                            playing = PlayerSheet.open.value && state.playing && !state.buffering && panel == Panel.NONE,
-                            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = canvasOpen.value },
-                        )
-                        com.music.spotui.ui.components.SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
-                        // A pale field under the status bar in light: its icons are dark there, and
-                        // a dark sleeve's top would swallow them.
-                        if (Immersive.light) Box(
-                            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(140.dp)
-                                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.65f), Color.Transparent))),
-                        )
-                        // The sleeve's foot dissolves into the solid sampled colour, so
-                        // the words below sit on one ground with it rather than on a
-                        // picture that stops at a line.
-                        Box(Modifier.fillMaxSize().appleCoverFade(solid))
-                        // The sheet's handle, on the sleeve, as the Apple Music app draws it.
-                        Box(
-                            Modifier
-                                .align(Alignment.TopCenter)
-                                .statusBarsPadding()
-                                .padding(top = 8.dp)
-                                .size(width = 36.dp, height = 5.dp)
-                                .clip(CircleShape)
-                                .background(Immersive.OnArtwork.copy(alpha = 0.32f)),
-                        )
-                    }
-
-                // ---- The words and the controls, under the sleeve, on the same wash ----
-                // This column takes the remaining 0.40 of the page, so the
-                // credits sit directly below the cover foot and the foot
-                // buttons sit at the foot of the page.
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .widthIn(max = PLAYER_MAX_WIDTH + PLAYER_GUTTER * 2)
-                        .fillMaxWidth()
-                        .padding(horizontal = PLAYER_GUTTER)
-                        .navigationBarsPadding(),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OriginalPlayerCredits(
-                            state = state, actions = actions, tint = tint, scrolls = true, collapse = { 0f },
-                            onMore = if (navController != null && state.song != null) ({ showMenu = true }) else null,
-                            onSource = { showQuality = true },
-                            onSourceLong = { showNerd = true },
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Spacer(Modifier.weight(1f))
-                    // The controls under the words are the ones the debug build showed and Suven
-                    // approved: the Original credits, scrubber, transport and capsule, under the
-                    // Apple cover above. The small Apple transport and the four circles at the
-                    // foot were never what the debug build showed, so they are gone here.
-                    OriginalControlsBlock(
-                        state = state, actions = actions, volume = volume, lyricsOpen = lyricsOpen, queueOpen = queueOpen,
-                        showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on,
-                        onToggleLyrics = { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS },
-                        onToggleQueue = { panel = if (queueOpen) Panel.NONE else Panel.QUEUE },
-                        onOpenDevices = { showDevices = true },
-                    )
-                }
-            }
-
-            // ---- The lyrics or the queue, over the card ----
-            androidx.compose.animation.Crossfade(
-                targetState = panel,
-                animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(),
-                modifier = Modifier.fillMaxSize(),
-                label = "applePanel",
-            ) { shown ->
-                if (shown == Panel.NONE) Box(Modifier.fillMaxSize())
-                else {
-                    Box(Modifier.fillMaxSize().background(Immersive.Page.copy(alpha = 0.94f))) {
-                        val inset = PaddingValues(start = PLAYER_GUTTER, end = PLAYER_GUTTER, top = 56.dp, bottom = 12.dp)
-                        when (shown) {
-                            Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), inset)
-                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), inset)
+        FullBleedQueueHost(
+            open = queueOpen,
+            onClose = { panel = Panel.NONE },
+            queue = {
+                val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                val inset = PaddingValues(start = PLAYER_GUTTER, end = PLAYER_GUTTER, top = statusBar + 48.dp, bottom = 12.dp)
+                ImmersiveQueuePanel(Modifier.fillMaxSize(), inset)
+            },
+        ) {
+            AppleCoverBackground(palette, sleeveUrl, Modifier.fillMaxSize())
+            CompositionLocalProvider(LocalPlayerTint provides tint) {
+                Column(Modifier.fillMaxSize()) {
+                    // ---- The sleeve: the page's top, edge to edge under both bars ----
+                    // Cover height is 0.60 of the full page height, measured from
+                    // the page itself, not from a weighted box. The old code took
+                    // 0.60 of the top weighted box, which came out near 0.40 of
+                    // the page and left a big empty gap below the cover.
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(pageHeight * APPLE_COVER_SHARE)
+                            .graphicsLayer { shadowElevation = 0f }
+                                .dragToClose()
+                                .swipeToChangeTrack(enabled = panel == Panel.NONE, actions = actions)
+                                .immersiveClickable(pressedScale = 0.97f, onClick = {
+                                    if (panel != Panel.NONE) panel = Panel.NONE
+                                }),
+                        ) {
+                            GlideImage(
+                                model = sleeveUrl.takeIf { it.isNotBlank() },
+                                contentDescription = stringResource(R.string.fullbleed_artwork_description),
+                                contentScale = ContentScale.Crop,
+                                transition = CrossFade,
+                                loading = placeholder(R.drawable.placeholder),
+                                failure = placeholder(R.drawable.placeholder),
+                                modifier = Modifier.fillMaxSize().graphicsLayer {
+                                    // Pause never shrinks the Apple cover: scale is
+                                    // always 1, playing and paused alike. The play
+                                    // pause icon is the only pause cue, no dim.
+                                    // A Canvas opens over it.
+                                    val shown = 1f - canvasOpen.value
+                                    alpha = shown
+                                    scaleX = 1f
+                                    scaleY = 1f
+                                },
+                                requestBuilderTransform = SleeveRequest,
+                            )
+                            if (canvasUrl != null) com.music.spotui.ui.screens.CanvasVideo(
+                                url = canvasUrl,
+                                onFirstFrame = { canvasShown = true },
+                                playing = PlayerSheet.open.value && state.playing && !state.buffering && panel == Panel.NONE,
+                                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = canvasOpen.value },
+                            )
+                            com.music.spotui.ui.components.SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
+                            // A pale field under the status bar in light: its icons are dark there, and
+                            // a dark sleeve's top would swallow them.
+                            if (Immersive.light) Box(
+                                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(140.dp)
+                                    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.65f), Color.Transparent))),
+                            )
+                            // The sleeve's foot dissolves into the solid sampled colour, so
+                            // the words below sit on one ground with it rather than on a
+                            // picture that stops at a line.
+                            Box(Modifier.fillMaxSize().appleCoverFade(solid))
+                            // The sheet's handle, on the sleeve, as the Apple Music app draws it.
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .statusBarsPadding()
+                                    .padding(top = 8.dp)
+                                    .size(width = 36.dp, height = 5.dp)
+                                    .clip(CircleShape)
+                                    .background(Immersive.OnArtwork.copy(alpha = 0.32f)),
+                            )
                         }
+
+                    // ---- The words and the controls, under the sleeve, on the same wash ----
+                    // This column takes the remaining 0.40 of the page, so the
+                    // credits sit directly below the cover foot and the foot
+                    // buttons sit at the foot of the page.
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .widthIn(max = PLAYER_MAX_WIDTH + PLAYER_GUTTER * 2)
+                            .fillMaxWidth()
+                            .padding(horizontal = PLAYER_GUTTER)
+                            .navigationBarsPadding(),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OriginalPlayerCredits(
+                                state = state, actions = actions, tint = tint, scrolls = true, collapse = { 0f },
+                                onMore = if (navController != null && state.song != null) ({ showMenu = true }) else null,
+                                onSource = { showQuality = true },
+                                onSourceLong = { showNerd = true },
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.weight(1f))
+                        // The controls under the words are the ones the debug build showed and Suven
+                        // approved: the Original credits, scrubber, transport and capsule, under the
+                        // Apple cover above. The small Apple transport and the four circles at the
+                        // foot were never what the debug build showed, so they are gone here.
+                        OriginalControlsBlock(
+                            state = state, actions = actions, volume = volume, lyricsOpen = lyricsOpen, queueOpen = queueOpen,
+                            showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on,
+                            onToggleLyrics = { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS },
+                            onToggleQueue = { panel = if (queueOpen) Panel.NONE else Panel.QUEUE },
+                            onOpenDevices = { showDevices = true },
+                        )
                     }
+                }
+
+                // Lyrics use the same crossfade and content as the previous Full Bleed release.
+                androidx.compose.animation.Crossfade(
+                    targetState = lyricsOpen,
+                    animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(),
+                    modifier = Modifier.fillMaxSize(),
+                    label = "applePanel",
+                ) { shown ->
+                    if (shown) {
+                        Box(Modifier.fillMaxSize().background(Immersive.Page.copy(alpha = 0.94f))) {
+                            val inset = PaddingValues(start = PLAYER_GUTTER, end = PLAYER_GUTTER, top = 56.dp, bottom = 12.dp)
+                            ImmersiveLyricsPanel(Modifier.fillMaxSize(), inset)
+                        }
+                    } else Box(Modifier.fillMaxSize())
                 }
             }
         }
