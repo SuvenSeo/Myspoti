@@ -352,7 +352,6 @@ private fun AppleMusicPlayer(
     var showDevices by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
     var showNerd by remember { mutableStateOf(false) }
-    var showDj by remember { mutableStateOf(false) }
     val lyricsOpen = panel == Panel.LYRICS
     val queueOpen = panel == Panel.QUEUE
 
@@ -376,9 +375,10 @@ private fun AppleMusicPlayer(
     // The shape was decided above: this is the portrait arrangement.
     // A downward drag anywhere on it pulls the sheet, not only from the sleeve.
     // Apple cover: the sleeve is the page's top, a full width crop at the
-    // shared share, fading into frosted glass below it. No mesh, no card,
-    // no border, no shadow on the sleeve. The frosted glass below the cover
-    // is the blurred artwork with a dark tint over it, in AppleCover.kt.
+    // shared share, fading into one solid colour sampled from the cover.
+    // No mesh, no card, no border, no shadow on the sleeve. The solid below
+    // the cover is the V4 approved look: the fade ends at full solid alpha
+    // 1.00 at the cover foot, as in the debug screenshot Suven approved.
     BoxWithConstraints(modifier.fillMaxSize().dragToClose()) {
         val pageHeight = maxHeight
         AppleCoverBackground(palette, sleeveUrl, Modifier.fillMaxSize())
@@ -461,7 +461,7 @@ private fun AppleMusicPlayer(
                         .navigationBarsPadding(),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        PlayerCredits(
+                        OriginalPlayerCredits(
                             state = state, actions = actions, tint = tint, scrolls = true, collapse = { 0f },
                             onMore = if (navController != null && state.song != null) ({ showMenu = true }) else null,
                             onSource = { showQuality = true },
@@ -469,51 +469,18 @@ private fun AppleMusicPlayer(
                         )
                     }
                     Spacer(Modifier.height(6.dp))
-                    PlayerScrubber(state = state, onSeek = actions.seekTo)
-                    // The transport: bare glyphs, the largest thing under the words, as the Apple
-                    // Music app has them. No disc behind the play button.
-                    ImmersiveTransportRow(
-                        state = state,
-                        actions = actions,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
-                        skipSize = 34.dp,
-                        playSize = 40.dp,
-                    )
-                    if (com.music.spotui.data.preferences.PlayerVolumePref.on) com.music.spotui.ui.components.NowPlayingVolume(
-                        value = { volume.level.value },
-                        onDrag = volume::drag,
-                        onRelease = volume::release,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
-                    )
                     Spacer(Modifier.weight(1f))
-                    if (com.music.spotui.data.preferences.PlayerButtonsPref.on) Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // Three round glass buttons at the foot of the page: the lyrics, the output
-                        // and the queue, each a circle with the page showing through it.
-                        AppleFootButton(
-                            icon = Icons.Rounded.Lyrics,
-                            contentDescription = stringResource(if (lyricsOpen) R.string.immersive_player_lyrics_close else R.string.immersive_player_lyrics),
-                            highlighted = lyricsOpen,
-                        ) { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS }
-                        // The DJ's disc: quiet while it is off, lit while a line is being said.
-                        DjFootDisc { showDj = true }
-                        // The output button says where the sound goes, and when it is muted.
-                        val output = rememberOutputGlyph(muted = rememberMuted(volume))
-                        AppleFootButton(
-                            icon = output.icon,
-                            contentDescription = output.description,
-                        ) { showDevices = true }
-                        AppleFootButton(
-                            icon = Icons.AutoMirrored.Rounded.QueueMusic,
-                            contentDescription = stringResource(if (queueOpen) R.string.immersive_player_queue_close else R.string.immersive_player_queue),
-                            highlighted = queueOpen,
-                        ) { panel = if (queueOpen) Panel.NONE else Panel.QUEUE }
-                    }
-                    com.music.spotui.extensions.MirrorIndicator()
-                    Spacer(Modifier.height(10.dp))
+                    // The controls under the words are the ones the debug build showed and Suven
+                    // approved: the Original credits, scrubber, transport and capsule, under the
+                    // Apple cover above. The small Apple transport and the four circles at the
+                    // foot were never what the debug build showed, so they are gone here.
+                    OriginalControlsBlock(
+                        state = state, actions = actions, volume = volume, lyricsOpen = lyricsOpen, queueOpen = queueOpen,
+                        showVolume = com.music.spotui.data.preferences.PlayerVolumePref.on,
+                        onToggleLyrics = { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS },
+                        onToggleQueue = { panel = if (queueOpen) Panel.NONE else Panel.QUEUE },
+                        onOpenDevices = { showDevices = true },
+                    )
                 }
             }
 
@@ -541,7 +508,6 @@ private fun AppleMusicPlayer(
     if (showDevices) DevicesSheet { showDevices = false }
     if (showQuality) com.music.spotui.ui.components.QualitySheet { showQuality = false }
     if (showNerd) com.music.spotui.ui.components.StatsForNerdsSheet { showNerd = false }
-    if (showDj) DjSettingsSheet { showDj = false }
     val song = state.song
     if (showMenu && song != null && navController != null) {
         ImmersiveSongOptionsSheet(
@@ -551,35 +517,6 @@ private fun AppleMusicPlayer(
             onOpenLyrics = { panel = Panel.LYRICS },
             lyricsOpen = lyricsOpen,
             nowPlaying = true,
-        )
-    }
-}
-
-/**
- * One of the three round buttons at the foot of the Full bleed player: a glass circle, the page
- * showing through it, lit while what it opens is open.
- */
-@Composable
-private fun AppleFootButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    highlighted: Boolean = false,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(52.dp)
-            .clip(CircleShape)
-            .background(Immersive.OnArtwork.copy(alpha = if (highlighted) 0.22f else 0.10f))
-            .immersiveClickable(pressedScale = 0.9f, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = Immersive.OnArtwork.copy(alpha = if (highlighted) 1f else 0.82f),
-            modifier = Modifier.size(22.dp),
         )
     }
 }
@@ -1306,7 +1243,12 @@ fun OriginalImmersivePlayer(
     val lyricsOpen = panel == OriginalPanel.LYRICS
     val queueOpen = panel == OriginalPanel.QUEUE
     // "Cover": the sleeve is a full-width crop of the page rather than a card (see the layout below).
-    val coverPage = com.music.spotui.data.preferences.PlayerBackdropPref.coverPage
+    // 10.4.1: always false here. The Settings row that set Player background is gone, but a phone
+    // that had Cover stored still carries that value, and it used to turn this restored Original
+    // into the cover crop variant. Original is the 10.3.2 card player, so the stored value is
+    // ignored in this player. The pref itself is left alone, so Classic, which this release does
+    // not touch, keeps reading it as it did in 10.4.0.
+    val coverPage = false
 
     // 0 with the full player, 1 with the cover in the header. Read at measure, placement and draw.
     val collapse = animateFloatAsState(
@@ -1361,8 +1303,9 @@ fun OriginalImmersivePlayer(
         OriginalPlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
         // The mesh is tuned to carry white words; in the light appearance it is washed pale so the
         // near-black credits and controls can read on it. A full-bleed sleeve is a picture, and
-        // washing it white would erase exactly what the Cover ground is for.
-        if (Immersive.light && !com.music.spotui.data.preferences.PlayerBackdropPref.coverPage) {
+        // washing it white would erase exactly what the Cover ground is for. The coverPage here
+        // is the local false above, never the stored Player background value, see above.
+        if (Immersive.light && !coverPage) {
             Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.72f)))
         }
         if (canvasUrl != null) {

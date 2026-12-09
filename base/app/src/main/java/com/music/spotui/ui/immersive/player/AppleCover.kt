@@ -15,14 +15,13 @@
  * model for the eased stops: 12 stops there, 16 stops here, EaseOutCubic.
  * V3 started the fade at 0.35 and washed out the cover. V4 keeps the cover
  * sharp down to 0.78 and fades only in the last 0.22 of the cover.
- * V5 frosted glass, 2026 12 09: the area below the cover is no longer a flat
- * solid. The blurred wash now runs the full page, and the tint over it ends
- * at 0.70 at the cover foot and rises gently to 0.85 at the page foot, so the
- * blurred artwork shows through as frosted glass and white text still reads.
- * Laya has no frosted layer below the cover in its phone player: its phone
- * player keeps the mesh, its full artwork blur is for tablets and for lyrics
- * and queue. This frosted layer is built from the same blurred wash with a
- * tint laid over the blur, the order Laya TopFadeBlur uses for its scrim.
+ * V5 added frosted glass below the cover, a blurred wash under a tint rising
+ * from 0.70 to 0.85. V6, 10.4.1, removes it again: the debug screenshot Suven
+ * approved shows a flat solid below the cover, no blurred texture, and for a
+ * dark cover like B.o.B the frosted tint read as flat brown anyway, so the
+ * approved look is the V4 fade ending at full solid alpha 1.00, with the wash
+ * ending at the cover foot. The frosted glass Suven asked for at 17:00 on
+ * 9 Dec was never shown to him in a debug build, so it does not ship here.
  */
 package com.music.spotui.ui.immersive.player
 
@@ -82,6 +81,9 @@ import kotlinx.coroutines.withContext
  */
 const val APPLE_COVER_SHARE = 0.60f
 
+/** The wash in the Laya background ends at the cover foot, not at 0.72. */
+const val LAYA_WASH_FRACTION = APPLE_COVER_SHARE
+
 /** The one fade starts here, as a fraction of the cover height. */
 const val COVER_FADE_START = 0.78f
 
@@ -91,15 +93,6 @@ const val COVER_FADE_STOPS = 16
 /** The bottom band of the cover, as fractions of its height, top to bottom. */
 const val BOTTOM_BAND_TOP = 0.82f
 const val BOTTOM_BAND_BOTTOM = 0.98f
-
-/** Tint alpha of the bottom band solid at the cover foot, where the frosted glass starts. */
-const val FROST_TINT_FOOT = 0.70f
-
-/** Tint alpha of the bottom band solid at the page foot, after the gentle darkening below the cover. */
-const val FROST_TINT_BOTTOM = 0.85f
-
-/** Tint alpha at 0.80 of the page, on the gentle rise from the foot to the bottom. */
-const val FROST_TINT_MID = 0.78f
 
 /** The wash blur, exactly as in Laya ArtworkBackdrop. */
 private val LAYA_WASH_BLUR = 72.dp
@@ -278,25 +271,24 @@ fun coverFadeAlpha(t: Float): Float = EaseOutCubic.transform(t.coerceIn(0f, 1f))
 
 /**
  * The 16 eased fade stops inside the cover box, fractions 0.78 to 1.00.
- * The alpha ends at the frosted tint, not at full solid, so the sharp cover
- * dissolves into the frosted blur below it with no hard edge at its foot.
+ * The alpha ends at full solid, so the sharp cover dissolves into the solid
+ * below it with no hard edge at its foot, as in the debug screenshot Suven
+ * approved.
  */
 fun appleCoverFadeStops(solid: Color): List<Pair<Float, Color>> =
     (0 until COVER_FADE_STOPS).map { i ->
         val t = i / (COVER_FADE_STOPS - 1f)
         val fraction = COVER_FADE_START + (1f - COVER_FADE_START) * t
-        fraction to solid.copy(alpha = coverFadeAlpha(t) * FROST_TINT_FOOT)
+        fraction to solid.copy(alpha = coverFadeAlpha(t))
     }
 
 /**
  * The fade at the foot of the top cover, one continuous eased fade, 16 stops,
- * starting at 0.78 of the cover, ending at the frosted tint at its foot.
- * Applied inside the cover box only, so it never darkens the credits below.
- * The V3 fade started at 0.35 and washed out the lower half of the cover.
- * The V4 fade keeps the cover sharp down to 0.78 and fades only in the last
- * 0.22, just above the title, as in the Apple references. V5 ends the fade
- * in frosted glass instead of flat solid, so the blur continues smoothly
- * through the cover foot into the area below.
+ * starting at 0.78 of the cover, ending fully solid at its foot. Applied
+ * inside the cover box only, so it never darkens the credits below. The V3
+ * fade started at 0.35 and washed out the lower half of the cover. The V4
+ * fade keeps the cover sharp down to 0.78 and fades only in the last 0.22,
+ * just above the title, as in the Apple references.
  */
 fun Modifier.appleCoverFade(solid: Color): Modifier = background(
     Brush.verticalGradient(*appleCoverFadeStops(solid).toTypedArray()),
@@ -308,10 +300,7 @@ fun Modifier.appleCoverFade(solid: Color): Modifier = background(
  * is the cover foot, 0.60 of the page. The cover fade and the wash fade are
  * the same function of page height, so at any height the solid alpha over
  * the sharp cover and over the blurred wash agree, and there is no second
- * seam at 0.72, where the old wash ended. Below the cover foot the tint
- * rises gently, 0.70 at 0.60, 0.78 at 0.80, 0.85 at 1.00, so the blurred
- * artwork keeps showing through as frosted glass while the page darkens
- * gently toward the bottom and white text stays readable.
+ * seam at 0.72, where the old wash ended.
  */
 fun washFadeStops(solid: Color): List<Pair<Float, Color>> {
     val startPage = COVER_FADE_START * APPLE_COVER_SHARE
@@ -321,10 +310,8 @@ fun washFadeStops(solid: Color): List<Pair<Float, Color>> {
     for (i in 0 until COVER_FADE_STOPS) {
         val t = i / (COVER_FADE_STOPS - 1f)
         val fraction = startPage + (endPage - startPage) * t
-        stops += fraction to solid.copy(alpha = coverFadeAlpha(t) * FROST_TINT_FOOT)
+        stops += fraction to solid.copy(alpha = coverFadeAlpha(t))
     }
-    stops += 0.80f to solid.copy(alpha = FROST_TINT_MID)
-    stops += 1.00f to solid.copy(alpha = FROST_TINT_BOTTOM)
     return stops
 }
 
@@ -340,21 +327,19 @@ private val WashRequest:
  * The Laya background, adapted to Myspoti Glide image loading and the
  * Myspoti palette code. No new image library is added for this.
  *
- * Stack, from Laya ArtworkBackdrop, with the V5 frosted glass below the
- * cover: one flat bottom band solid as the base, then a blurred copy of the
- * artwork filling the whole page, scaled 1.4 on both axes so blur edges
- * never show, blurred 72 dp, then the one unified eased fade over the blur,
- * the same stops as the cover fade, ending at the frosted tint at the cover
- * foot and rising gently to the page foot, so the blur shows through below
- * the cover as frosted glass, with no flat opaque layer and no hard line.
- * Below API 31, and when reduce motion is on, the flat tint carries the
- * page on its own. Myspoti has no reduce dynamic blur setting, so reduce
- * motion is the gate, as in ImmersiveLyricsPanel.
+ * Stack, exactly as in Laya ArtworkBackdrop, with the V3 unification: one
+ * flat bottom band solid, then a blurred copy of the artwork filling the top
+ * 0.60 of the page, scaled 1.4 on both axes so blur edges never show, blurred
+ * 72 dp, then the one unified eased fade over the blur, the same stops as the
+ * cover fade, so the blur dissolves into the solid with no hard line and no
+ * second seam. Below API 31, and when reduce motion is on, the flat tint
+ * carries the page on its own. Myspoti has no reduce dynamic blur setting,
+ * so reduce motion is the gate, as in ImmersiveLyricsPanel.
  *
  * The sharp Apple cover sits on top of this background, covering its top
  * 0.60, so the wash shows only through the cover fade, as the sharp texture
- * dissolves into the blurred texture, then into the frosted glass, in one
- * ramp. Only AppleMusicPlayer, the Full bleed portrait player, uses this
+ * dissolves into the blurred texture, then into the solid, in one ramp.
+ * Only AppleMusicPlayer, the Full bleed portrait player, uses this
  * background, so Original and the podcast players are untouched by it.
  */
 @OptIn(ExperimentalGlideComposeApi::class)
@@ -378,7 +363,7 @@ fun AppleCoverBackground(
                 failure = placeholder(R.drawable.placeholder),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(1.0f)
+                    .fillMaxHeight(LAYA_WASH_FRACTION)
                     .graphicsLayer {
                         scaleX = LAYA_WASH_SCALE
                         scaleY = LAYA_WASH_SCALE
