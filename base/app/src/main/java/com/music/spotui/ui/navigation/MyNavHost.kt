@@ -26,7 +26,9 @@ import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import com.music.spotui.ui.theme.AppBackground
+import com.music.spotui.data.preferences.ImmersiveTabSpringPref
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -62,6 +64,8 @@ fun MyNavHost(
     val immersiveState = androidx.compose.runtime.rememberUpdatedState(isImmersive())
     val reduceState = androidx.compose.runtime.rememberUpdatedState(com.music.spotui.ui.look.rememberReduceMotion())
 
+    val springTabsState = androidx.compose.runtime.rememberUpdatedState(ImmersiveTabSpringPref.on)
+
     com.music.spotui.ui.components.ArtistChooserHost()
     NavHost(
         navController = navHostController,
@@ -71,18 +75,18 @@ fun MyNavHost(
         // from the bottom (see navEnter). The fades put a page in an offscreen layer for
         // their 0.1-0.2 s: the owner's call, a page change read as a hard block without them.
         // The Immersive look pushes pages like a navigation stack (ImmersiveMotion.Pages).
-        enterTransition = { if (immersiveState.value) IPages.enter(reduceState.value)(this) else if (reduceState.value) EnterTransition.None else navEnter(initialState, targetState) },
-        exitTransition = { if (immersiveState.value) IPages.exit(reduceState.value)(this) else if (reduceState.value) ExitTransition.None else navExit(initialState, targetState) },
-        popEnterTransition = { if (immersiveState.value) IPages.popEnter(reduceState.value)(this) else if (reduceState.value) EnterTransition.None else navPopEnter(initialState, targetState) },
-        popExitTransition = { if (immersiveState.value) IPages.popExit(reduceState.value)(this) else if (reduceState.value) ExitTransition.None else navPopExit(initialState, targetState) },
+        enterTransition = { if (immersiveState.value) IPages.enter(reduceState.value, springTabsState.value)(this) else if (reduceState.value) EnterTransition.None else navEnter(initialState, targetState) },
+        exitTransition = { if (immersiveState.value) IPages.exit(reduceState.value, springTabsState.value)(this) else if (reduceState.value) ExitTransition.None else navExit(initialState, targetState) },
+        popEnterTransition = { if (immersiveState.value) IPages.popEnter(reduceState.value, springTabsState.value)(this) else if (reduceState.value) EnterTransition.None else navPopEnter(initialState, targetState) },
+        popExitTransition = { if (immersiveState.value) IPages.popExit(reduceState.value, springTabsState.value)(this) else if (reduceState.value) ExitTransition.None else navPopExit(initialState, targetState) },
     ){
-        page(Routes.Home.route){
+        page(Routes.Home.route, tabHost = navHostController){
             if (isImmersive()) com.music.spotui.ui.immersive.screens.ImmersiveHomeScreen(navHostController) else HomeScreen(navHostController)
         }
-        page(Routes.Search.route){
+        page(Routes.Search.route, tabHost = navHostController){
             if (isImmersive()) com.music.spotui.ui.immersive.screens.ImmersiveSearchScreen(navHostController) else SearchScreen(navHostController)
         }
-        page(Routes.Library.route) {
+        page(Routes.Library.route, tabHost = navHostController) {
             if (isImmersive()) com.music.spotui.ui.immersive.screens.ImmersiveLibraryScreen(navHostController) else LibraryScreen(navHostController)
         }
         // Older links to the player route open the player sheet over the page instead.
@@ -108,7 +112,7 @@ fun MyNavHost(
 
         // The Radio tab's own page (Apple Music's Radio): your stations, a station from an artist
         // you played, and the directory's picks. The Immersive look only: it is that bar's tab.
-        page(Routes.Radio.route){
+        page(Routes.Radio.route, tabHost = navHostController){
             RadioPage(navHostController)
         }
 
@@ -431,9 +435,10 @@ private fun navPopExit(from: NavBackStackEntry, to: NavBackStackEntry): ExitTran
 }
 
 /** A destination on an opaque background, so sliding pages never show through each other. */
-private fun NavGraphBuilder.page(
+internal fun NavGraphBuilder.page(
     route: String,
     arguments: List<NamedNavArgument> = emptyList(),
+    tabHost: NavHostController? = null,
     content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
 ) = composable(route, arguments = arguments) { entry ->
     val scope = this
@@ -445,22 +450,34 @@ private fun NavGraphBuilder.page(
     // Which tab this page is, and which one was on screen when it was composed: a tab page slides
     // in over the one it replaces. The nav host's own tab transition read as a fade whatever it was
     // given (the pages are opaque and full-screen), so the motion is the page's, driven here.
+    val immersive = isImmersive()
+    val reduced = immersive && com.music.spotui.ui.look.rememberReduceMotion()
+    val springTabPage = immersive && tabHost != null && ImmersiveTabSpringPref.on
     val tabIndex = TAB_ORDER.indexOf(route)
     val slide = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    val legacySlide = !reduced && !springTabPage
     if (tabIndex >= 0) {
         val fromTab = TabEntry.last
-        androidx.compose.runtime.LaunchedEffect(Unit) {
+        androidx.compose.runtime.LaunchedEffect(legacySlide) {
             TabEntry.last = tabIndex
-            if (fromTab >= 0 && fromTab != tabIndex) {
+            if (legacySlide && fromTab >= 0 && fromTab != tabIndex) {
                 slide.snapTo(if (tabIndex > fromTab) TAB_ENTRY else -TAB_ENTRY)
                 slide.animateTo(0f, tween(TAB_MOVE_MS, easing = Standard))
+            } else {
+                slide.snapTo(0f)
             }
         }
     }
-    val immersive = isImmersive()
-    // Immersive: the page runs its own fade (ImmersiveMotion.PageFade) and hands it to the Liquid
-    // Glass recording it, which then fades with it on every frame of the transition.
-    val fade = if (!immersive) null else scope.transition.animateFloat(
+    // The two sliding tabs must remain opaque, including the glass backdrop's recording.
+    // A tab paired with a detail page still uses that page's existing fade. The latest
+    // visible entries are the destination and the page directly underneath it.
+    val opaqueTabSlide = if (!springTabPage || tabHost == null) false else {
+        val visible by tabHost.visibleEntries.collectAsState()
+        val topTwo = visible.takeLast(2)
+        topTwo.size == 2 && topTwo.any { it.id == entry.id } &&
+            IPages.springTabStep(topTwo[0].destination.route, topTwo[1].destination.route) != 0
+    }
+    val fade = if (!immersive || reduced || opaqueTabSlide) null else scope.transition.animateFloat(
         transitionSpec = {
             val ms = if (targetState == androidx.compose.animation.EnterExitState.Visible) IFade.enterMs else IFade.exitMs
             tween(ms)
@@ -481,7 +498,7 @@ private fun NavGraphBuilder.page(
         Box(Modifier.fillMaxSize()
             .graphicsLayer {
                 // A fraction of this page's own width: the whole page moves, edges and all.
-                translationX = slide.value * size.width
+                translationX = if (legacySlide) slide.value * size.width else 0f
                 if (fade != null) this.alpha = fade.value
             }
             .background(if (immersive) com.music.spotui.ui.immersive.Immersive.Page else AppBackground)) {

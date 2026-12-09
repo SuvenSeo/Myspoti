@@ -7,4 +7,6 @@
     <string name="immersive_expand_tab_bar">Show all tabs</string>
     <string name="settings_immersive_glass_refresh_title">Immersive glass refresh</string>
     <string name="settings_immersive_glass_refresh_detail">Match the floating navigation and mini-player, lighten Home album shelves, and fade Full Bleed artwork closer to the song title.</string>
+    <string name="settings_immersive_tab_spring_title">Spring tab transitions</string>
+    <string name="settings_immersive_tab_spring_detail">Slide pages with a soft bounce when switching tabs. Follows the system motion setting.</string>
 </resources>
