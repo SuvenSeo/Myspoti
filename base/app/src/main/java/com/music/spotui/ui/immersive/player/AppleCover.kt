@@ -60,6 +60,8 @@ const val APPLE_COVER_SHARE = 0.60f
 /** Start the transparent fade in the last 22% of the sharp artwork crop. */
 const val COVER_FADE_START = 0.78f
 private const val COVER_FADE_STOPS = 16
+/** With the refresh, the art remains crisp almost to the song credits. */
+private const val EXTENDED_COVER_FADE_START = 0.86f
 
 /** Fallback solid when the palette has no colour yet. */
 private val APPLE_DARK_FALLBACK = Color(0xFF2A2A2A)
@@ -140,13 +142,19 @@ fun layaDarkLight(source: Color): Color {
  * Fade the artwork (and only the artwork) into the frost behind it. The mask belongs to
  * the artwork's own layer, so it never masks the handle, controls or background.
  */
-fun Modifier.appleCoverArtworkFade(strength: () -> Float = { 1f }): Modifier = graphicsLayer {
+fun Modifier.appleCoverArtworkFade(
+    extended: Boolean = false,
+    strength: () -> Float = { 1f },
+): Modifier = graphicsLayer {
     compositingStrategy = CompositingStrategy.Offscreen
 }.drawWithCache {
+    val start = if (extended) EXTENDED_COVER_FADE_START else COVER_FADE_START
     val stops = Array(COVER_FADE_STOPS) { i ->
         val t = i / (COVER_FADE_STOPS - 1f)
-        val y = COVER_FADE_START + (1f - COVER_FADE_START) * t
-        y to Color.Black.copy(alpha = EaseOutCubic.transform(t))
+        val y = start + (1f - start) * t
+        // Ease both ends of the shorter transition to avoid a visible seam.
+        val mix = if (extended) t * t * (3f - 2f * t) else EaseOutCubic.transform(t)
+        y to Color.Black.copy(alpha = mix)
     }
     val mask = Brush.verticalGradient(*stops)
     onDrawWithContent {
