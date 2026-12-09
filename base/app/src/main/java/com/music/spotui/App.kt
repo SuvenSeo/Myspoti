@@ -21,7 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
@@ -57,7 +57,7 @@ fun App() {
     LaunchedEffect(Unit) { com.music.spotui.data.api.PagePrefetch.start() }
 
     // A collaborative-playlist invitation was opened (see InviteLinks): its playlist page offers "Join".
-    val invite by com.music.spotui.data.api.InviteLinks.pending.collectAsState()
+    val invite by com.music.spotui.data.api.InviteLinks.pending.collectAsStateWithLifecycle()
     LaunchedEffect(invite) {
         val i = invite?.takeIf { !it.opened } ?: return@LaunchedEffect
         app.myspoti.host.android.MyspotiRuntime.api.ready.first { it }
@@ -66,7 +66,7 @@ fun App() {
     }
 
     // A Blend invitation was opened (see InviteLinks): who invites, and "Join", over the app.
-    val blendLink by com.music.spotui.data.api.InviteLinks.blend.collectAsState()
+    val blendLink by com.music.spotui.data.api.InviteLinks.blend.collectAsStateWithLifecycle()
     blendLink?.let { link ->
         com.music.spotui.ui.screens.BlendInviteSheet(link, navController) {
             if (com.music.spotui.data.api.InviteLinks.blend.value === link) com.music.spotui.data.api.InviteLinks.blend.value = null
@@ -87,7 +87,7 @@ fun App() {
             }
     }
     // A shared link to a list / artist / podcast: its page, over whatever was open.
-    val pageLink by com.music.spotui.data.api.InviteLinks.page.collectAsState()
+    val pageLink by com.music.spotui.data.api.InviteLinks.page.collectAsStateWithLifecycle()
     LaunchedEffect(pageLink) {
         val uri = pageLink ?: return@LaunchedEffect
         com.music.spotui.data.api.InviteLinks.page.value = null
@@ -103,14 +103,14 @@ fun App() {
         }
     }
     // A launcher shortcut (resume playlist, Liked Songs, downloads): the page it names, over what was open.
-    val shortcutRoute by com.music.spotui.shortcuts.HomeShortcuts.pending.collectAsState()
+    val shortcutRoute by com.music.spotui.shortcuts.HomeShortcuts.pending.collectAsStateWithLifecycle()
     LaunchedEffect(shortcutRoute) {
         val route = shortcutRoute ?: return@LaunchedEffect
         com.music.spotui.shortcuts.HomeShortcuts.pending.value = null
         com.music.spotui.ui.navigation.PlayerSheet.close()
         runCatching { navController.navigateSingleTop(route) }
     }
-    val shareTarget by com.music.spotui.ui.components.SpotifyCode.request.collectAsState()
+    val shareTarget by com.music.spotui.ui.components.SpotifyCode.request.collectAsStateWithLifecycle()
     shareTarget?.let { t -> com.music.spotui.ui.components.SpotifyCodeSheet(t) { com.music.spotui.ui.components.SpotifyCode.request.value = null } }
 
     // The look (Settings > Display) switches the shell live. The nav host keeps one place in the
@@ -325,7 +325,7 @@ private fun UpdatePrompt() {
     com.music.spotui.extensions.ProtectedSurfaceEffect(app.myspoti.extensions.ProtectedSurface.UPDATE)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val updater = com.music.spotui.data.api.AppUpdater
-    val state by updater.state.collectAsState()
+    val state by updater.state.collectAsStateWithLifecycle()
     val start = { scope.launch { updater.update(context, r) }; Unit }
     // Back from the "Install unknown apps" page with the switch on: carry on by itself.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle

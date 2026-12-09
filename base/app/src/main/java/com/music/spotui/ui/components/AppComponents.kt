@@ -208,6 +208,12 @@ fun MiniPlayer() {
         com.bumptech.glide.Glide.with(context).load(songCoverUri)
             .override(640, 640)
             .preload()
+        // The top cover decodes at 2048 px, so that size is warmed here too,
+        // when the track starts and the mini player first shows it, and the
+        // palette reads are already warmed by the tint loads above.
+        com.bumptech.glide.Glide.with(context).load(songCoverUri)
+            .override(2048, 2048)
+            .preload()
     }
 
     // A new song cross-fades the card's colour instead of snapping to it.

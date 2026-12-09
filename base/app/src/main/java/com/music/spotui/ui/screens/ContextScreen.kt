@@ -1274,7 +1274,6 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
         cover = {
             if (p.type == "liked" || p.type == "liked-artist") LikedCover(Modifier.size(34.dp), iconFraction = 0.5f)
             else GlideImage(
-                transition = CrossFade,
                 model = p.coverUri,
                 contentDescription = "",
                 contentScale = ContentScale.Crop,
@@ -1596,7 +1595,6 @@ private fun TrackRow(
     ) {
         if (showCover) {
             GlideImage(
-                transition = CrossFade,
                 model = song.coverUri,
                 contentDescription = "",
                 contentScale = ContentScale.Crop,
@@ -1924,7 +1922,7 @@ private fun SimilarAlbums(navController: NavController, firstTrackId: String, al
                     navController.navigate(com.music.spotui.ui.navigation.albumRoute(a.name, artists, a.uri.substringAfterLast(':')))
                 }) {
                     Box {
-                        GlideImage(transition = CrossFade, model = a.images.maxByOrNull { it.width ?: 0 }?.url, contentDescription = null, contentScale = ContentScale.Crop,
+                        GlideImage(model = a.images.maxByOrNull { it.width ?: 0 }?.url, contentDescription = null, contentScale = ContentScale.Crop,
                             modifier = Modifier.size(140.dp).clip(RoundedCornerShape(4.dp)))
                         com.music.spotui.ui.components.CollectionMoreButton(a.name, onClick = {
                             menuCollection = com.music.spotui.ui.components.collectionMenu(a.uri, a.name, a.images.maxByOrNull { it.width ?: 0 }?.url.orEmpty())

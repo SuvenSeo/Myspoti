@@ -59,7 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -117,7 +117,7 @@ import com.music.spotui.ui.viewmodel.LibraryViewModel
 fun LibraryScreen(navController: NavController) {
 
     val libraryViewModel: LibraryViewModel = viewModel()
-    val entries by libraryViewModel.entries.collectAsState()
+    val entries by libraryViewModel.entries.collectAsStateWithLifecycle()
     // The first lists of the library load in the background, ready before a tap.
     androidx.compose.runtime.LaunchedEffect((entries as? Response.Success)?.data?.take(8)?.map { it.spotifyId }) {
         val top = (entries as? Response.Success)?.data.orEmpty().take(8).mapNotNull { e ->
@@ -133,7 +133,7 @@ fun LibraryScreen(navController: NavController) {
         }
         if (top.isNotEmpty()) ContextViewModel.prefetchSoon(top)
     }
-    val account by libraryViewModel.account.collectAsState()
+    val account by libraryViewModel.account.collectAsStateWithLifecycle()
     var showAccount by remember { mutableStateOf(false) }
     val context = LocalContext.current
     androidx.compose.runtime.LaunchedEffect(Unit) { com.music.spotui.data.api.ProfileCache.ensure(context) }
@@ -341,14 +341,14 @@ fun LibraryScreen(navController: NavController) {
             }
         }
 
-        val followedArtists by libraryViewModel.followedArtists.collectAsState()
-        val showsLoad by libraryViewModel.followedShows.collectAsState()
+        val followedArtists by libraryViewModel.followedArtists.collectAsStateWithLifecycle()
+        val showsLoad by libraryViewModel.followedShows.collectAsStateWithLifecycle()
         val followedShows = (showsLoad as? Response.Success)?.data.orEmpty()
         // The shows are only read once the Podcasts chip is chosen.
         androidx.compose.runtime.LaunchedEffect(com.music.spotui.data.local.LibraryChip.PODCASTS in chips) {
             if (com.music.spotui.data.local.LibraryChip.PODCASTS in chips) libraryViewModel.loadFollowedShows()
         }
-        val refreshing by libraryViewModel.refreshing.collectAsState()
+        val refreshing by libraryViewModel.refreshing.collectAsStateWithLifecycle()
         when (entries) {
             is Response.Loading -> LibrarySkeleton(PaddingValues(0.dp))
             // Offline / error: the pinned folders (Local Files, Downloaded) stay reachable.
@@ -441,11 +441,13 @@ fun LibraryScreen(navController: NavController) {
                             followedArtists.filter { it.id in keptArtists }
                     }
                 }
-                val filteredEntries = if (searchQuery.isBlank()) chipEntries
+                val filteredEntries = remember(searchQuery, chipEntries) {
+                    if (searchQuery.isBlank()) chipEntries
                     else chipEntries.filter {
                         it.name.contains(searchQuery, ignoreCase = true) ||
                         it.subtitle.contains(searchQuery, ignoreCase = true)
                     }
+                }
                 // "Hide podcasts and audiobooks" (Settings): the shows leave the library list too.
                 val visibleEntries = if (com.music.spotui.data.preferences.ContentFilters.hidePodcasts)
                     filteredEntries.filterNot { it.uri.startsWith("spotify:show:") || it.spotifyId == Api.HomeCache.EPISODES_ID }

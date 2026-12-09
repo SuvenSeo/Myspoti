@@ -1,0 +1,87 @@
+# Apple cover preview: build the branch debug APK and run it on a cloud
+# emulator with hardware acceleration. One job, manual run or push to
+# this branch. No release, no tag, no version bump.
+# Honest limit: the app shows its Welcome screen until a Spotify account
+# signs in, and no account signs in here, so the cloud emulator cannot
+# open the player for a real song. This run proves the cloud build works,
+# the app launches, and it captures the launch screen plus the CLI status
+# and a play attempt, which is expected to fail without a sign in. The
+# real Apple cover preview for a song is the APK on a signed in phone.
+name: Apple cover preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [apple_cover_perf_2026_12_09]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: base
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug -Pabis=x86_64
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: myspoti-apple-cover-debug
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run on cloud emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            adb wait-for-device
+            adb install -r "$GITHUB_WORKSPACE/base/app/build/outputs/apk/debug/app-debug.apk"
+            adb shell am start -W -n app.myspoti.dev/app.myspoti.MainActivity
+            sleep 30
+            mkdir -p "$GITHUB_WORKSPACE/preview_shots"
+            adb exec-out screencap -p > "$GITHUB_WORKSPACE/preview_shots/01_launch.png"
+            bash "$GITHUB_WORKSPACE/tools/myspoti-cli" -p app.myspoti.dev status > "$GITHUB_WORKSPACE/preview_shots/cli_status.txt" 2>&1 || true
+            bash "$GITHUB_WORKSPACE/tools/myspoti-cli" -p app.myspoti.dev play spotify:track:69kOkLUCkxIZYexIgSG8rq > "$GITHUB_WORKSPACE/preview_shots/cli_play.txt" 2>&1 || true
+            sleep 15
+            adb exec-out screencap -p > "$GITHUB_WORKSPACE/preview_shots/02_after_play_attempt.png"
+            adb logcat -d -t 2000 > "$GITHUB_WORKSPACE/preview_shots/logcat.txt" || true
+
+      - name: Upload preview shots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-cover-preview-shots
+          path: preview_shots/
+          retention-days: 14
+          if-no-files-found: warn

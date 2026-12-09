@@ -43,7 +43,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -94,7 +94,7 @@ fun HomeScreen(navController: NavController){
     val homeViewModel : HomeViewModel = viewModel()
     // An old feed is read again when Home shows again (see HomeViewModel.refreshIfStale).
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { homeViewModel.refreshIfStale() }
-    val home by homeViewModel.home.collectAsState()
+    val home by homeViewModel.home.collectAsStateWithLifecycle()
 
     Surface(
         modifier = Modifier
@@ -103,6 +103,16 @@ fun HomeScreen(navController: NavController){
     ) {
         val feed = (home as? Response.Success)?.data
         val hasFeed = feed != null && feed.sections.isNotEmpty()
+        // Cold start mark: Home painted from disk cache, so the app can now
+        // say it is drawn instead of leaving the time unmeasured. Once only.
+        val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+        var fullyDrawn by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(hasFeed) {
+            if (hasFeed && !fullyDrawn) {
+                fullyDrawn = true
+                activity?.reportFullyDrawn()
+            }
+        }
         // The feed fades in over the placeholder instead of replacing it in one frame.
         com.music.spotui.ui.components.LoadedFade(!hasFeed) { waiting ->
         when {
@@ -630,7 +640,7 @@ private fun ProfileSheet(onOpen: (route: String) -> Unit = {}, onDismiss: () -> 
                 Text(stringResource(R.string.recents_detail), color = AppMuted, fontSize = 12.sp)
             }
             // Third-party extensions (lyrics, audio, scripts): installed, enabled, repositories.
-            val extRegistry by com.music.spotui.extensions.Extensions.registry.collectAsState()
+            val extRegistry by com.music.spotui.extensions.Extensions.registry.collectAsStateWithLifecycle()
             Row(
                 Modifier.fillMaxWidth().clickable { onOpen(com.music.spotui.ui.navigation.Routes.Extensions.route) }
                     .padding(horizontal = 20.dp, vertical = 10.dp),

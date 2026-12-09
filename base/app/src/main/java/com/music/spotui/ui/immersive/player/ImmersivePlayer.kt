@@ -181,8 +181,6 @@ private val CLOSE_STRIP_HEIGHT = 44.dp
 private const val PANEL_TRAVEL_MS = com.music.spotui.ui.immersive.motion.ImmersiveMotion.LONG_MS
 
 private val ArtCorner = RoundedCornerShape(8.dp)
-/** How far the sleeve stands off the wash: a soft shadow under its foot, as a card's. */
-private val SLEEVE_SHADOW = 12.dp
 /** How much bigger the cover is on an AutoMix beat (the player draws in around it meanwhile). */
 private const val MIX_BEAT_GROW = 0.025f
 
@@ -298,11 +296,22 @@ fun ImmersivePlayer(
     // its volume receiver, its Canvas look-up) must not be built to be thrown away behind it.
     BoxWithConstraints(modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight || com.music.spotui.ui.components.windowSize().twoPane
-        if (com.music.spotui.data.preferences.PlayerStylePref.glass) {
-            GlassImmersivePlayer(state, actions, Modifier, navController)
-        } else if (com.music.spotui.data.preferences.PlayerStylePref.fullBleed) {
-            if (landscape) FullBleedImmersivePlayer(state, actions, Modifier, navController)
-            else AppleMusicPlayer(state, actions, Modifier, navController)
+        // Portrait phones: one shared Apple cover layout. Full bleed portrait
+        // already drew AppleMusicPlayer; Glass portrait now does too, so no
+        // portrait variant still draws a full screen sleeve behind the
+        // controls. Landscape keeps the layout it had, cover beside controls.
+        if (landscape) {
+            if (com.music.spotui.data.preferences.PlayerStylePref.glass) {
+                GlassImmersivePlayer(state, actions, Modifier, navController)
+            } else if (com.music.spotui.data.preferences.PlayerStylePref.fullBleed) {
+                FullBleedImmersivePlayer(state, actions, Modifier, navController)
+            } else {
+                OriginalImmersivePlayer(state, actions, Modifier, navController)
+            }
+        } else if (com.music.spotui.data.preferences.PlayerStylePref.glass ||
+            com.music.spotui.data.preferences.PlayerStylePref.fullBleed
+        ) {
+            AppleMusicPlayer(state, actions, Modifier, navController)
         } else {
             OriginalImmersivePlayer(state, actions, Modifier, navController)
         }
@@ -337,8 +346,14 @@ private fun AppleMusicPlayer(
     val outgoingPalette = remember(blend) { palette }
     val tintPalette = if (blend?.outgoingWords == true) outgoingPalette else palette
     val tint = animateColorAsState(playerTintOf(tintPalette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "appleTint")
+    // One solid colour sampled from the cover for the whole lower area.
+    val solid = appleCoverSolid(palette)
     val pauseScale = rememberPauseScale(state.playing)
     val volume = rememberPlayerVolume()
+
+    // Warm the 2048 px sleeve for this track as soon as the player knows it,
+    // so opening the player is not the first time that decode is asked for.
+    LaunchedEffect(sleeveUrl) { preloadAppleSleeve(context, sleeveUrl) }
 
     var panel by rememberSaveable { mutableIntStateOf(Panel.NONE) }
     var showMenu by remember { mutableStateOf(false) }
@@ -349,7 +364,7 @@ private fun AppleMusicPlayer(
     val lyricsOpen = panel == Panel.LYRICS
     val queueOpen = panel == Panel.QUEUE
 
-    // The song's Canvas, in the card: it opens into the sleeve as it does in the full-bleed player.
+    // The song's Canvas, in the top cover area only, never behind the credits.
     val canvasUrl = rememberImmersiveCanvas(state)
     var canvasShown by remember(canvasUrl) {
         mutableStateOf(canvasUrl != null && com.music.spotui.ui.components.CanvasPlayer.isReady(canvasUrl))
@@ -368,29 +383,18 @@ private fun AppleMusicPlayer(
 
     // The shape was decided above: this is the portrait arrangement.
     // A downward drag anywhere on it pulls the sheet, not only from the sleeve.
-    // "Cover": the sleeve *is* the page, as a full-bleed player shows it — no card over a copy of
-    // itself, the artwork to every edge and the words and controls laid on its lower third.
-    val coverPage = com.music.spotui.data.preferences.PlayerBackdropPref.coverPage
-    Box(modifier.fillMaxSize().background(Immersive.Page).dragToClose()) {
-        // The wash: the cover's colours behind everything, dark enough for white words over it.
-        PlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
-        // Over a sharp full-bleed sleeve the ground already carries its own scrim; a second heavy
-        // one would turn the artwork to mud.
-        Box(Modifier.fillMaxSize().background(Immersive.Scrim.copy(alpha = if (coverPage) 0.12f else 0.32f)))
+    // Apple cover: the sleeve is the page's top, a full width crop at the
+    // shared share, fading into one solid colour sampled from the cover.
+    // No mesh, no blurred copy, no card, no border, no shadow on the sleeve.
+    Box(modifier.fillMaxSize().background(solid).dragToClose()) {
         CompositionLocalProvider(LocalPlayerTint provides tint) {
             Column(Modifier.fillMaxSize()) {
                 // ---- The sleeve: the page's top, edge to edge under both bars ----
-                // On the Cover ground the space is kept as air (the words keep their place at the
-                // foot of the page) and nothing is drawn in it.
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     Box(
                         Modifier
-                            // Cover: the sleeve is the page's top, a full-width crop that fades into
-                            // the wash at its foot; otherwise it is a card lying on that wash.
-                            .then(if (coverPage) Modifier.fillMaxWidth().height(maxHeight * COVER_ART_SHARE) else Modifier.fillMaxSize())
-                            // The sleeve is a thing lying on the wash, not a hole in it: it casts a
-                            // soft shadow under its own foot, and answers the finger like a card.
-                            .graphicsLayer { shadowElevation = if (coverPage) 0f else SLEEVE_SHADOW.toPx() }
+                            .fillMaxWidth().height(maxHeight * APPLE_COVER_SHARE)
+                            .graphicsLayer { shadowElevation = 0f }
                             .dragToClose()
                             .swipeToChangeTrack(enabled = panel == Panel.NONE, actions = actions)
                             .immersiveClickable(pressedScale = 0.97f, onClick = {
@@ -427,18 +431,10 @@ private fun AppleMusicPlayer(
                             Modifier.align(Alignment.TopCenter).fillMaxWidth().height(140.dp)
                                 .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.65f), Color.Transparent))),
                         )
-                        // The sleeve's foot dissolves into the page's wash, so the words below sit on
-                        // one ground with it rather than on a picture that stops at a line.
-                        Box(
-                            Modifier.fillMaxSize().background(
-                                Brush.verticalGradient(
-                                    0.52f to Color.Transparent,
-                                    0.72f to Immersive.Scrim.copy(alpha = if (Immersive.light) 0.55f else 0.18f),
-                                    0.88f to Immersive.Scrim.copy(alpha = if (Immersive.light) 0.82f else 0.42f),
-                                    1.00f to Immersive.Scrim.copy(alpha = if (Immersive.light) 0.90f else 0.55f),
-                                ),
-                            ),
-                        )
+                        // The sleeve's foot dissolves into the solid sampled colour, so
+                        // the words below sit on one ground with it rather than on a
+                        // picture that stops at a line.
+                        Box(Modifier.fillMaxSize().appleCoverFade(solid))
                         // The sheet's handle, on the sleeve, as the Apple Music app draws it.
                         Box(
                             Modifier
@@ -1213,12 +1209,8 @@ internal val ORIGINAL_PLAYER_GUTTER = 30.dp
 /** How long the sleeve takes to travel between the full player and the header. */
 private const val ORIGINAL_PANEL_TRAVEL_MS = com.music.spotui.ui.immersive.motion.ImmersiveMotion.LONG_MS
 
-/** How much of the player's page the Cover ground's artwork takes: a crop across its top. */
-private const val ORIGINAL_COVER_ART_SHARE = 0.56f
-
-/** The same share in the Apple arrangement (the sleeve has the whole weighted box there). */
-private const val COVER_ART_SHARE = 0.62f
-
+/** The two old cover shares are gone: every portrait variant uses the one
+ * shared share in AppleCover.kt, so the layout is one layout. */
 private val OriginalArtCorner = RoundedCornerShape(8.dp)
 /** How much bigger the cover is on an AutoMix beat (the player draws in around it meanwhile). */
 private const val ORIGINAL_MIX_BEAT_GROW = 0.025f
@@ -1288,6 +1280,11 @@ fun OriginalImmersivePlayer(
     navController: NavController? = null,
 ) {
     val context = LocalContext.current
+    // The sleeve at the largest size found for this recording, at the
+    // 2048 px decode the Apple cover keeps, not the 640 px list cover.
+    val sleeveUrl = com.music.spotui.ui.components.rememberSleeveUrl(
+        trackId = state.trackId, title = state.title, artist = state.artist, album = state.album, coverUrl = state.coverUrl,
+    )
     val palette = rememberPlayerColors(state.coverUrl.takeIf { it.isNotBlank() })
     // A crossfade: the colours of the song going out, as they were when it began (the new cover's
     // own come once it is loaded, and rememberArtworkColors keeps the old ones until then).
@@ -1296,6 +1293,11 @@ fun OriginalImmersivePlayer(
     // The tint is the words' colour: it changes with them, half way.
     val tintPalette = if (blend?.outgoingWords == true) outgoingPalette else palette
     val tint = animateColorAsState(playerTintOf(tintPalette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "playerTint")
+    // One solid colour sampled from the cover for the whole lower area.
+    val solid = appleCoverSolid(palette)
+
+    // Warm the 2048 px sleeve for this track as soon as the player knows it.
+    LaunchedEffect(sleeveUrl) { preloadAppleSleeve(context, sleeveUrl) }
 
     var panel by rememberSaveable { mutableIntStateOf(OriginalPanel.NONE) }
     var showMenu by remember { mutableStateOf(false) }
@@ -1304,8 +1306,6 @@ fun OriginalImmersivePlayer(
     var showNerd by remember { mutableStateOf(false) }
     val lyricsOpen = panel == OriginalPanel.LYRICS
     val queueOpen = panel == OriginalPanel.QUEUE
-    // "Cover": the sleeve is a full-width crop of the page rather than a card (see the layout below).
-    val coverPage = com.music.spotui.data.preferences.PlayerBackdropPref.coverPage
 
     // 0 with the full player, 1 with the cover in the header. Read at measure, placement and draw.
     val collapse = animateFloatAsState(
@@ -1350,41 +1350,16 @@ fun OriginalImmersivePlayer(
     // the clip stays full screen, so the controls sprang about over it and the wave crossed the
     // video (reported as the end of the mix bugging on a Canvas).
     val mixMotion = state.mixPulse.takeIf { panel == OriginalPanel.NONE && !canvasOn }
-    BoxWithConstraints(modifier.fillMaxSize().background(Immersive.Page).mixWave(mixMotion, Immersive.OnArtwork).dragToClose()) {
+    // Apple cover: the page ground is one solid colour sampled from the
+    // cover, not the mesh. The Canvas now lives inside the top cover box
+    // only (see the cover Box below), never full screen behind the credits.
+    BoxWithConstraints(modifier.fillMaxSize().background(solid).mixWave(mixMotion, Immersive.OnArtwork).dragToClose()) {
         // Wider than tall (a phone on its side, a tablet), or a large portrait tablet: the cover
         // beside the controls. Very wide windows (DeX, large tablets): the lyrics and the queue
         // open in a third pane instead of over the cover.
         val window = com.music.spotui.ui.components.windowSize()
         val landscape = maxWidth > maxHeight || window.twoPane
         val sidePane = window.large && maxWidth >= ORIGINAL_SIDE_PANE_MIN_WIDTH
-        OriginalPlayerBackdrop(palette, outgoingPalette, blend, state.coverUrl)
-        // The mesh is tuned to carry white words; in the light appearance it is washed pale so the
-        // near-black credits and controls can read on it. A full-bleed sleeve is a picture, and
-        // washing it white would erase exactly what the Cover ground is for.
-        if (Immersive.light && !com.music.spotui.data.preferences.PlayerBackdropPref.coverPage) {
-            Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.72f)))
-        }
-        if (canvasUrl != null) {
-            com.music.spotui.ui.screens.CanvasVideo(
-                url = canvasUrl,
-                onFirstFrame = { canvasShown = true },
-                // Still while the sheet is closed, the song paused or a panel covers it.
-                playing = PlayerSheet.open.value && state.playing && !state.buffering && panel == OriginalPanel.NONE,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    val o = canvasOpen.value
-                    alpha = o
-                    // Settles from slightly closer as it opens.
-                    val s = 1f + ORIGINAL_CANVAS_OPEN_ZOOM * (1f - o)
-                    scaleX = s
-                    scaleY = s
-                },
-            )
-            // The words and the controls read over any clip; darker again under an open panel.
-            Box(
-                Modifier.fillMaxSize().graphicsLayer { alpha = canvasOpen.value * (0.55f + 0.45f * collapse.value) }
-                    .background(OriginalCanvasShade),
-            )
-        }
         // An AutoMix mix: the content draws in with it and springs back after it, the backdrop stays.
         Box(Modifier.fillMaxSize().mixSqueeze(mixMotion)) {
         CompositionLocalProvider(LocalPlayerTint provides tint) {
@@ -1429,16 +1404,18 @@ fun OriginalImmersivePlayer(
                     val groupTop = spare / 2
                     // Functions of the collapse, called at placement and measure: composition never reads them.
                     fun p() = collapse.value
-                    // The Cover ground is not a card: the artwork is a full-width crop across the top
-                    // of the page whose foot dissolves into the wash, the way a full-bleed player
-                    // shows it, so the words and the controls sit on the colour and never on the
-                    // picture. Its height is a share of the page rather than the sleeve's square.
-                    val coverArt = if (coverPage) maxHeight * ORIGINAL_COVER_ART_SHARE else fullArt
-                    fun artSize(): Dp = if (coverPage) maxWidth else lerp(fullArt, ORIGINAL_THUMB_SIZE, p())
-                    fun artHeight(): Dp = if (coverPage) coverArt else artSize()
-                    fun artTop(): Dp = if (coverPage) 0.dp else ORIGINAL_ART_BOX_TOP_PAD + lerp(groupTop, 0.dp, p())
-                    fun artStart(): Dp = if (coverPage) 0.dp else left + lerp((contentWidth - fullArt) / 2, 0.dp, p())
-                    fun titleTop(): Dp = if (coverPage) coverArt + ORIGINAL_ART_TITLE_GAP else ORIGINAL_ART_BOX_TOP_PAD + lerp(spare + fullArt + ORIGINAL_ART_TITLE_GAP, 0.dp, p())
+                    // The Apple cover is not a card: the artwork is a full-width crop across the top
+                    // of the page whose foot dissolves into the solid sampled colour, so the words
+                    // and the controls sit on the colour and never on the picture. Its height is
+                    // the one shared share of the page. With a panel open the cover travels to
+                    // the 54 dp header thumbnail, as the card did: at collapse 0 every lerp
+                    // below returns the whole cover values exactly.
+                    val coverArt = maxHeight * APPLE_COVER_SHARE
+                    fun artSize(): Dp = lerp(maxWidth, ORIGINAL_THUMB_SIZE, p())
+                    fun artHeight(): Dp = lerp(coverArt, ORIGINAL_THUMB_SIZE, p())
+                    fun artTop(): Dp = lerp(0.dp, ORIGINAL_ART_BOX_TOP_PAD, p())
+                    fun artStart(): Dp = lerp(0.dp, left, p())
+                    fun titleTop(): Dp = lerp(coverArt + ORIGINAL_ART_TITLE_GAP, ORIGINAL_ART_BOX_TOP_PAD, p())
                     fun titleStart(): Dp = lerp(0.dp, ORIGINAL_THUMB_SIZE + 12.dp, p())
                     // The credits only crawl while they are the screen: over a list they would pull the eye.
                     val scrolls by remember { derivedStateOf { collapse.value < 0.01f } }
@@ -1463,10 +1440,11 @@ fun OriginalImmersivePlayer(
                     }
 
                     // ---- The cover: the whole sleeve, then the header's thumbnail ----
-                    // On the Cover ground the sleeve is no longer a card: it runs the full width of
-                    // the page from its very top, square-cornered and without a shadow, and its foot
-                    // fades into the wash so the words below sit on colour rather than on a picture
-                    // that stops at a line.
+                    // The sleeve runs the full width of the page from its very top,
+                    // square-cornered and without a shadow, and its foot fades into
+                    // the solid sampled colour so the words below sit on colour
+                    // rather than on a picture that stops at a line. A Canvas plays
+                    // inside this box only, at the same height and fade.
                     Box(
                         modifier = Modifier
                             .offset { IntOffset(artStart().roundToPx(), artTop().roundToPx()) }
@@ -1486,8 +1464,8 @@ fun OriginalImmersivePlayer(
                                 scaleX = scale
                                 scaleY = scale
                                 alpha = 1f - opened
-                                shadowElevation = if (coverPage) 0f else 10.dp.toPx() * (1f - p()) * (1f - opened)
-                                shape = if (coverPage) RectangleShape else OriginalArtCorner
+                                shadowElevation = 0f
+                                shape = if (p() > 0.5f) OriginalArtCorner else RectangleShape
                                 clip = true
                             }
                             .background(Color.Black.copy(alpha = 0.18f))
@@ -1498,29 +1476,34 @@ fun OriginalImmersivePlayer(
                             },
                     ) {
                         GlideImage(
-                            model = state.coverUrl.takeIf { it.isNotBlank() },
+                            model = sleeveUrl.takeIf { it.isNotBlank() },
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             transition = CrossFade,
                             loading = placeholder(R.drawable.placeholder),
                             failure = placeholder(R.drawable.placeholder),
                             modifier = Modifier.fillMaxSize(),
-                            // The box shrinks to the 60dp header thumbnail and grows back: Glide sizes the
+                            // The box shrinks to the 54 dp header thumbnail and grows back: Glide sizes the
                             // request from the constraints it first sees, so without a fixed size a cover
                             // first measured (or reloaded) while collapsed stays a small bitmap.
-                            requestBuilderTransform = OriginalCoverRequest,
+                            requestBuilderTransform = SleeveRequest,
+                        )
+                        if (canvasUrl != null) com.music.spotui.ui.screens.CanvasVideo(
+                            url = canvasUrl,
+                            onFirstFrame = { canvasShown = true },
+                            playing = PlayerSheet.open.value && state.playing && !state.buffering && panel == OriginalPanel.NONE,
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                val o = canvasOpen.value
+                                alpha = o
+                                val s = 1f + ORIGINAL_CANVAS_OPEN_ZOOM * (1f - o)
+                                scaleX = s
+                                scaleY = s
+                            },
                         )
                         SongBlendCover(blend, Modifier.fillMaxSize()) { it.override(ORIGINAL_COVER_DECODE_PX) }
-                        if (coverPage) Box(
-                            Modifier.fillMaxSize().background(
-                                Brush.verticalGradient(
-                                    0.55f to Color.Transparent,
-                                    0.78f to Immersive.Page.copy(alpha = 0.55f),
-                                    0.92f to Immersive.Page.copy(alpha = 0.92f),
-                                    1.00f to Immersive.Page,
-                                ),
-                            ),
-                        )
+                        // The fade belongs to the whole cover only: it leaves with
+                        // the cover as the cover travels to the header thumbnail.
+                        Box(Modifier.fillMaxSize().appleCoverFade(solid).graphicsLayer { alpha = 1f - p() })
                     }
 
                     // ---- Title + round glyphs ----
@@ -1602,10 +1585,6 @@ private const val ORIGINAL_CANVAS_OPEN_MS = 720
 private const val ORIGINAL_CANVAS_OPEN_ZOOM = 0.08f
 /** How much the sleeve grows as it opens into the clip. */
 private const val ORIGINAL_CANVAS_COVER_GROW = 0.12f
-/** Over a Canvas: the handle and the credits at the top, the controls at the foot. */
-private val OriginalCanvasShade: Brush get() = Brush.verticalGradient(
-    listOf(Immersive.Scrim.copy(alpha = 0.45f), Immersive.Scrim.copy(alpha = 0.05f), Immersive.Scrim.copy(alpha = 0.35f), Immersive.Scrim.copy(alpha = 0.8f)),
-)
 
 /**
  * The Canvas of the song shown, as the Classic player finds it (same view model, cache and
@@ -1626,15 +1605,6 @@ private fun originalRememberImmersiveCanvas(state: ImmersivePlayerState): String
     // Known already (looked up when the song started): this very frame, not one later.
     val known = remember(trackId) { com.music.spotui.di.Graph.api.knownCanvas(trackId)?.getOrNull() }
     return (if (canvas.trackId == trackId) canvas.url else known).takeIf { allowed && trackId.isNotBlank() && !state.adPlaying }
-}
-
-/**
- * The mesh behind the player. During a crossfade its colours go from [outgoing] to [palette] with
- * the fade's progress, read here so only the backdrop follows it frame by frame, not the player.
- */
-@Composable
-private fun OriginalPlayerBackdrop(palette: MeshPalette, outgoing: MeshPalette, blend: SongBlend?, trackKey: String) {
-    BackdropGround(palette = palette, outgoing = outgoing, blend = blend, trackKey = trackKey)
 }
 
 /**
