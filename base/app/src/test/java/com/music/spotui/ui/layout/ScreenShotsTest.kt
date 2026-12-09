@@ -249,15 +249,15 @@ class ScreenShotsTest {
     )
 
     @Composable
-    private fun player(style: PlayerStyle, cover: Boolean = false) {
+    private fun player(style: PlayerStyle, cover: Boolean = false, artwork: String? = null) {
         PlayerStylePref.set(app, style)
         com.music.spotui.data.preferences.PlayerBackdropPref.setStyle(
             app,
-            if (cover) com.music.spotui.data.preferences.PlayerBackdrop.COVER
+            if (cover || artwork != null) com.music.spotui.data.preferences.PlayerBackdrop.COVER
             else com.music.spotui.data.preferences.PlayerBackdrop.MESH,
         )
         ImmersivePlayer(
-            songState().copy(coverUrl = if (cover) sleeve() else ""),
+            songState().copy(coverUrl = artwork ?: if (cover) sleeve() else ""),
             ImmersivePlayerActions(),
             Modifier.fillMaxSize(),
         )
@@ -268,7 +268,7 @@ class ScreenShotsTest {
      * middle, so a shot proves whether the artwork reaches the edges of the window or sits in a card.
      */
     private fun sleeve(): String {
-        val file = java.io.File(app.cacheDir, "shot-sleeve.png")
+        val file = java.io.File(app.cacheDir, "shot-sleeve-frost.png")
         if (!file.exists()) {
             val bmp = android.graphics.Bitmap.createBitmap(512, 512, android.graphics.Bitmap.Config.ARGB_8888)
             val canvas = android.graphics.Canvas(bmp)
@@ -277,6 +277,9 @@ class ScreenShotsTest {
             canvas.drawRect(0f, 0f, 512f, 256f, paint)
             paint.color = android.graphics.Color.rgb(24, 46, 110)
             canvas.drawRect(0f, 256f, 512f, 512f, paint)
+            // A second lower colour makes it possible to distinguish real blur from a flat tint.
+            paint.color = android.graphics.Color.rgb(45, 146, 123)
+            canvas.drawRect(256f, 256f, 512f, 512f, paint)
             paint.color = android.graphics.Color.WHITE
             paint.textSize = 96f
             canvas.drawText("SLEEVE", 90f, 290f, paint)
@@ -404,6 +407,79 @@ class ScreenShotsTest {
     @Test fun playerFullBleedDark() = dark("player-fullbleed") { player(PlayerStyle.FULL_BLEED) }
     @Test fun playerFullBleedLight() = light("player-fullbleed") { player(PlayerStyle.FULL_BLEED) }
     @Test fun playerCoverOriginalDark() = dark("player-cover-original", ::assertSleeveShown) { player(PlayerStyle.ORIGINAL, cover = true) }
-    @Test fun playerCoverFullBleedDark() = dark("player-cover-fullbleed", ::assertSleeveShown) { player(PlayerStyle.FULL_BLEED, cover = true) }
+    private fun frostArt(warm: Boolean): String {
+        val file = java.io.File(app.cacheDir, if (warm) "frost-art-warm.png" else "frost-art-cool.png")
+        if (!file.exists()) {
+            val scheme = (if (warm) listOf("#253721", "#9D9A61", "#BE9B72", "#654738")
+                else listOf("#071537", "#244E7E", "#619FA5", "#27475B")).map { android.graphics.Color.parseColor(it) }
+            val bitmap = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            paint.shader = android.graphics.LinearGradient(0f, 0f, 512f, 512f,
+                scheme.toIntArray(), null, android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, 512f, 512f, paint)
+            paint.shader = null
+            paint.color = android.graphics.Color.parseColor(if (warm) "#E7CB96" else "#BAD5D4")
+            canvas.drawCircle(288f, 157f, 71f, paint)
+            val horizon = android.graphics.Path().apply {
+                moveTo(0f, 345f); cubicTo(103f, 281f, 185f, 347f, 279f, 288f)
+                cubicTo(402f, 222f, 476f, 268f, 512f, 248f)
+                lineTo(512f, 512f); lineTo(0f, 512f); close()
+            }
+            paint.alpha = 255
+            paint.shader = android.graphics.LinearGradient(0f, 512f, 512f, 256f,
+                scheme[0], scheme[2], android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawPath(horizon, paint)
+            paint.shader = null
+            paint.color = scheme[0]
+            paint.alpha = 130
+            canvas.drawOval(-165f, 365f, 452f, 580f, paint)
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        return "file://" + file.absolutePath
+    }
+
+    private fun assertFrostJoin(shot: Bitmap, warm: Boolean) {
+        fun pixel(x: Float, y: Float) = shot.getPixel((shot.width * x).toInt(), (shot.height * y).toInt())
+        fun delta(a: Int, b: Int) = maxOf(
+            kotlin.math.abs(android.graphics.Color.red(a) - android.graphics.Color.red(b)),
+            kotlin.math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(b)),
+            kotlin.math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b)),
+        )
+        val lower = pixel(0.93f, 0.85f)
+        val namedHue = if (warm) android.graphics.Color.red(lower) - android.graphics.Color.blue(lower)
+            else android.graphics.Color.blue(lower) - android.graphics.Color.red(lower)
+        assertTrue("retain the album hue below the image", namedHue >= 8)
+        assertTrue("avoid a flat control background", delta(lower, pixel(0.04f, 0.85f)) >= 8)
+        for (edge in listOf(0.04f, 0.96f)) {
+            assertTrue("no hard seam at the artwork's foot, x=$edge",
+                delta(pixel(edge, 0.597f), pixel(edge, 0.603f)) <= 18)
+        }
+    }
+
+    @Test fun playerFullBleedWarmFrost() {
+        val cover = frostArt(warm = true)
+        warmSleeve(cover)
+        dark("player-fullbleed-warm-frost", { assertFrostJoin(it, warm = true) }) {
+            player(PlayerStyle.FULL_BLEED, artwork = cover)
+        }
+    }
+
+    @Test fun playerFullBleedCoolFrost() {
+        val cover = frostArt(warm = false)
+        warmSleeve(cover)
+        dark("player-fullbleed-cool-frost", { assertFrostJoin(it, warm = false) }) {
+            player(PlayerStyle.FULL_BLEED, artwork = cover)
+        }
+    }
+
+    @Test fun playerCoverFullBleedDark() = dark("player-cover-fullbleed", { shot ->
+        assertSleeveShown(shot)
+        val y = (shot.height * 0.85f).toInt()
+        val left = shot.getPixel((shot.width * 0.03f).toInt(), y)
+        val right = shot.getPixel((shot.width * 0.97f).toInt(), y)
+        assertTrue("the artwork must still reach behind the controls: left=$left right=$right",
+            android.graphics.Color.green(right) - android.graphics.Color.green(left) >= 15)
+    }) { player(PlayerStyle.FULL_BLEED, cover = true) }
     @Test fun playerCoverOriginalMeshDark() = dark("player-mesh-original") { player(PlayerStyle.ORIGINAL, cover = false) }
 }

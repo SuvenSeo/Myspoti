@@ -1,0 +1,214 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+package com.music.spotui.ui.immersive.player
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.os.Looper
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.myspoti.engine.R
+import com.bumptech.glide.Glide
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.music.spotui.data.entity.LyricLine
+import com.music.spotui.data.entity.Lyrics
+import com.music.spotui.data.entity.SongsModel
+import com.music.spotui.data.preferences.PlayerStyle
+import com.music.spotui.data.preferences.PlayerStylePref
+import com.music.spotui.di.SongPlayer
+import com.music.spotui.ui.look.LocalReduceMotion
+import com.music.spotui.ui.viewmodel.LyricsViewModel
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi", application = app.myspoti.MyspotiApplication::class)
+class FullBleedPanelEntryTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val title = "Evening Signal"
+    private val artist = "Coastline Static"
+    private var transportTaps = 0
+    private var savedQueue: SongPlayer.EngineQueue? = null
+    private val queueState get() = SongPlayer.engineQueue as MutableState<SongPlayer.EngineQueue>
+
+    @After fun restoreQueue() {
+        savedQueue?.let { queueState.value = it }
+        PlayerStylePref.set(RuntimeEnvironment.getApplication(), PlayerStyle.ORIGINAL)
+    }
+
+    private fun show(reduce: Boolean, screenshots: Boolean = false) {
+        PlayerStylePref.set(RuntimeEnvironment.getApplication(), PlayerStyle.FULL_BLEED)
+        val cover = if (screenshots) testSleeve() else ""
+        savedQueue = queueState.value
+        val fixture = listOf(title, "After the Rain", "Small Hours", "Quiet Coast", "Lights Across the Bay").mapIndexed { i, name ->
+            SongsModel(i + 1, name, "Blue Hour", artist, cover, "local:fixture-$i")
+        }
+        queueState.value = SongPlayer.EngineQueue(
+            current = fixture.first(),
+            queued = fixture.drop(1).map { SongPlayer.QueueItem(it, it.url, it.id.toString(), SongPlayer.LOCAL) },
+        )
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val lyricsVm: LyricsViewModel = viewModel()
+            // Populate the real lyric panel's view model with made-up lines. No network or account.
+            remember(lyricsVm) {
+                (lyricsVm.state as MutableStateFlow<LyricsViewModel.State>).value = LyricsViewModel.State.Loaded(
+                    Lyrics(
+                        listOf(
+                            LyricLine(0, "A little light across the water"),
+                            LyricLine(4_000, "We let the evening lead us home"),
+                            LyricLine(8_000, "The city fades into the harbor"),
+                            LyricLine(12_000, "And every window glows alone"),
+                            LyricLine(16_000, "Leave a signal in the silence"),
+                            LyricLine(20_000, "Let it carry through the blue"),
+                        ),
+                        synced = false,
+                        language = "en",
+                    ),
+                )
+            }
+            CompositionLocalProvider(LocalReduceMotion provides reduce) {
+                // The exact entry the music overlay renders, with deterministic track metadata.
+                ImmersivePlayer(
+                    state = ImmersivePlayerState(
+                        title = title,
+                        artist = artist,
+                        coverUrl = cover,
+                        playing = false,
+                        positionMs = { 15_000L },
+                        durationMs = 180_000L,
+                        shuffle = false,
+                        repeatMode = ImmersiveRepeat.OFF,
+                        liked = false,
+                    ),
+                    actions = ImmersivePlayerActions(playPause = { transportTaps++ }),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        draw(600)
+        if (screenshots) shot("closed")
+    }
+
+    private fun testSleeve(): String {
+        val app = RuntimeEnvironment.getApplication()
+        val file = File(app.cacheDir, "inline-panel-synthetic-sleeve.png")
+        val image = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(image)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, 512f, 512f, 0xff8a3559.toInt(), 0xff101a3f.toInt(), Shader.TileMode.CLAMP)
+        }
+        canvas.drawRect(0f, 0f, 512f, 512f, paint)
+        paint.shader = null
+        paint.color = 0xffffbe8e.toInt()
+        canvas.drawCircle(312f, 222f, 102f, paint)
+        paint.color = 0xff182644.toInt()
+        canvas.drawRect(0f, 272f, 512f, 512f, paint)
+        file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+        val url = "file://${file.absolutePath}"
+        val drawable = Glide.with(app).asDrawable()
+        val worker = Thread {
+            runCatching { drawable.load(url).override(2048, 2048).submit().get(8, TimeUnit.SECONDS) }
+        }.apply { start() }
+        val looper = shadowOf(Looper.getMainLooper())
+        val deadline = System.currentTimeMillis() + 9_000
+        while (worker.isAlive && System.currentTimeMillis() < deadline) {
+            looper.idle()
+            Thread.sleep(2)
+        }
+        return url
+    }
+
+    private fun shot(name: String) {
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/full-bleed-inline-$name.png")
+    }
+
+    private fun draw(ms: Long) {
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(ms)
+        rule.onRoot().captureToImage()
+    }
+
+    private fun control(id: Int) =
+        rule.onNodeWithContentDescription(RuntimeEnvironment.getApplication().getString(id))
+
+    private fun SemanticsNodeInteraction.bounds(): Rect = fetchSemanticsNode().boundsInRoot
+
+    private fun exercise(open: Int, close: Int, panelTag: String, motionMs: Long, screenshot: String? = null) {
+        val titleNode = rule.onNodeWithText(title)
+        val transport = control(R.string.immersive_player_play)
+        val oldTitleTop = titleNode.bounds().top
+        val oldTransportTop = transport.bounds().top
+        val panel = rule.onNodeWithTag(panelTag)
+        panel.assertDoesNotExist()
+
+        control(open).performClick()
+        if (screenshot != null) {
+            draw(150)
+            shot("$screenshot-transition")
+        }
+        draw(motionMs)
+        if (screenshot != null) shot(screenshot)
+        val header = titleNode.bounds()
+        val middle = panel.bounds()
+        panel.assertIsDisplayed()
+        assertTrue("now-playing title must collapse into the top of the same player", header.top < oldTitleTop)
+        assertTrue("the panel goes below the song credit", middle.top >= header.bottom)
+        assertTrue("the panel must not cover playback controls", middle.bottom <= oldTransportTop + 1f)
+        assertEquals("transport must retain its position", oldTransportTop, transport.bounds().top, 1f)
+        val taps = transportTaps
+        transport.performClick()
+        assertEquals(taps + 1, transportTaps)
+
+        control(close).performClick()
+        draw(motionMs)
+        panel.assertDoesNotExist()
+        assertEquals("title must return to its closed sleeve position", oldTitleTop, titleNode.bounds().top, 1f)
+        assertEquals("transport must still be in the same place", oldTransportTop, transport.bounds().top, 1f)
+    }
+
+    @Test fun footerLyricsAndQueueEachOpenInlineAndReturn() {
+        show(reduce = false, screenshots = true)
+        exercise(R.string.immersive_player_lyrics, R.string.immersive_player_lyrics_close, "fullBleedInlineLyrics", 600, "lyrics")
+        exercise(R.string.immersive_player_queue, R.string.immersive_player_queue_close, "fullBleedInlineQueue", 600, "queue")
+        shot("returned")
+    }
+
+    @Test fun footerLyricsAndQueueRemainInlineWithReducedMotion() {
+        show(reduce = true)
+        exercise(R.string.immersive_player_lyrics, R.string.immersive_player_lyrics_close, "fullBleedInlineLyrics", 64)
+        exercise(R.string.immersive_player_queue, R.string.immersive_player_queue_close, "fullBleedInlineQueue", 64)
+    }
+}
