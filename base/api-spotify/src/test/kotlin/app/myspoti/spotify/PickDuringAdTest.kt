@@ -10,6 +10,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -127,10 +131,10 @@ class PickDuringAdTest {
         host.post("""{"type":"refused"}""")
         waitFor("fallback play") { plays().size == 2 }
         val fallback = plays()[1]
-        val request = org.json.JSONObject(fallback)
-        assertEquals("spotify:track:P", request.getString("trackUri"), "a retry must not replace the picked track")
-        val order = request.getJSONArray("order")
-        assertEquals(listOf("spotify:track:P", "spotify:track:Q"), (0 until order.length()).map(order::getString))
+        val request = Json.parseToJsonElement(fallback).jsonObject
+        assertEquals("spotify:track:P", request["trackUri"]?.jsonPrimitive?.content, "a retry must keep the picked track")
+        val order = request.getValue("order").jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(listOf("spotify:track:P", "spotify:track:Q"), order)
         assertTrue(host.calls.none { it.first == "player.setShuffle" }, "a refused play must not change shuffle")
     }
 }
