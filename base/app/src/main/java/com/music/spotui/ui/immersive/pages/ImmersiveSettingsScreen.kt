@@ -413,6 +413,14 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
             }
             row {
                 ImmersiveSwitchRow(
+                    stringResource(R.string.strict_lossless_title),
+                    detail = stringResource(R.string.strict_lossless_detail),
+                    checked = com.music.spotui.data.preferences.StrictLosslessPref.enabled,
+                    onChecked = { com.music.spotui.data.preferences.StrictLosslessPref.set(ctx, it) },
+                )
+            }
+            row {
+                ImmersiveSwitchRow(
                     stringResource(R.string.settings_autoplay_title),
                     checked = com.music.spotui.data.preferences.AutoplayPref.on,
                     onChecked = { com.music.spotui.data.preferences.AutoplayPref.set(ctx, it) },

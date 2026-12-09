@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_queue_item_unavailable">This song can’t be added to the current playback queue.</string>
+</resources>

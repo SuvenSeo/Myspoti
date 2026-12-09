@@ -48,6 +48,35 @@ object LocalPlayer {
     private var listUri: String = ""
     private var exo: ExoPlayer? = null
     private val errors = StreamErrors()
+    private var streamRetry: kotlinx.coroutines.Job? = null
+    private var streamSteady: Runnable? = null
+    private const val STREAM_STEADY_MS = 10_000L
+
+    private fun cancelStreamWork() {
+        streamRetry?.cancel(); streamRetry = null
+        streamSteady?.let(handler::removeCallbacks); streamSteady = null
+    }
+
+    private fun invalidateStreamRetry() {
+        errors.invalidate()
+        cancelStreamWork()
+    }
+
+    private fun resetStreamErrors() {
+        errors.reset()
+        cancelStreamWork()
+    }
+
+    private fun watchSteadyPlayback(p: ExoPlayer) {
+        streamSteady?.let(handler::removeCallbacks); streamSteady = null
+        if (exo !== p || !p.isPlaying) return
+        val generation = errors.generation
+        val item = p.currentMediaItem
+        // A short successful read between failures must not reset the failure streak.
+        streamSteady = Runnable {
+            if (exo === p && errors.accepts(generation) && p.currentMediaItem === item && p.isPlaying) errors.played()
+        }.also { handler.postDelayed(it, STREAM_STEADY_MS) }
+    }
 
     private val audioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
 
@@ -156,9 +185,7 @@ object LocalPlayer {
      * where the app has no sound to measure). Read by "Stats for nerds" and the equalizer's pages.
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    fun currentLufs(): Float? = exo?.currentMediaItem?.localConfiguration?.uri?.let { uri ->
-        com.music.spotui.automix.AutoMix.analysis(uri)?.lufs?.takeUnless { it.isNaN() }?.toFloat()
-    }
+    fun currentLufs(): Float? = exo?.let { loudnessStages[it]?.measuredLufs() }
 
     /** The gain loudness normalisation applies to the song playing now, dB (0 when it is off or unmeasured). */
     fun currentLoudnessGainDb(): Float {
@@ -178,8 +205,8 @@ object LocalPlayer {
      * until an analysis exists, and a song nobody has analysed yet plays as it came.
      *
      * AutoMix analyses the songs it is about to mix; with it off nothing else would, so this asks
-     * for the one playing — once per song, on AutoMix's worker and cache — and the level follows
-     * when the analysis lands.
+     * for the one playing on AutoMix's worker. A late result is saved for a future playback;
+     * it must not change the level of a song already audible.
      */
     private fun followLoudness(p: ExoPlayer, uri: android.net.Uri?) {
         val stage = loudnessStages[p] ?: return
@@ -191,9 +218,7 @@ object LocalPlayer {
         if (current()?.isRadio == true) return
         if (loudnessAsked == uri.toString()) return
         loudnessAsked = uri.toString()
-        com.music.spotui.automix.AutoMix.request(listOf(uri)) {
-            handler.post { if (exo === p && p.currentMediaItem?.localConfiguration?.uri == uri) followLoudness(p, uri) }
-        }
+        com.music.spotui.automix.AutoMix.request(listOf(uri)) {}
     }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -222,7 +247,10 @@ object LocalPlayer {
             log("state ${stateName(state)} at ${p.currentPosition} ms, item ${p.currentMediaItemIndex + 1}/${p.mediaItemCount}")
             // Casting: this player keeps the queue only, stopped; the song plays on the device.
             if (CastPlayback.active && state != Player.STATE_IDLE) { p.stop(); return }
-            if (state == Player.STATE_READY) checkLength(p)
+            if (state == Player.STATE_READY) {
+                if (rejectNonFlac(p, p.currentTracks)) return
+                checkLength(p)
+            }
             // A station's server that closes the stream: a drop like any other, never "the end".
             val station = current()?.takeIf { it.isRadio }
             if (state == Player.STATE_ENDED && station != null) { reconnectRadio(p, station); return }
@@ -235,6 +263,7 @@ object LocalPlayer {
             // A pause (or a lost focus) during a fade stops the fading-out song too.
             outgoing?.playWhenReady = playWhenReady
             // A level ramp stops with the music, at the level the songs are heard at.
+            if (!playWhenReady && exo === p) invalidateStreamRetry()
             if (!playWhenReady) cancelLevel()
             if (!playWhenReady) mixPaused()
             if (playWhenReady && CastPlayback.active) { p.pause(); CastPlayback.play() }
@@ -250,12 +279,16 @@ object LocalPlayer {
         override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = applyRepeat(p)
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             log("isPlaying $isPlaying at ${p.currentPosition} ms")
-            if (isPlaying) errors.played()
+            if (exo === p) watchSteadyPlayback(p)
             if (isPlaying) tick.run()
             // A station that plays on for a while has its reconnect tries back (see reconnectRadio).
             handler.removeCallbacks(radioSteady)
             if (isPlaying && current()?.isRadio == true) handler.postDelayed(radioSteady, RADIO_STEADY_MS)
         }
+        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            rejectNonFlac(p, tracks)
+        }
+
         override fun onPlaybackSuppressionReasonChanged(reason: Int) =
             log("suppressed: ${if (reason == Player.PLAYBACK_SUPPRESSION_REASON_NONE) "no" else "reason $reason"}")
 
@@ -263,6 +296,11 @@ object LocalPlayer {
         // starts at once instead of waiting for the extension when this one ends.
         // The last one starting asks what goes on after it (see continueIfLast).
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            if (exo === p && reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                cancelStreamWork()
+                errors.newItem()
+                watchSteadyPlayback(p)
+            }
             // A pair that cannot overlap: its ramp out carries into the song coming on, which comes
             // up from silence over the same short window.
             if (levelOut > 0 && reason != Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) startLevel(p)
@@ -285,6 +323,7 @@ object LocalPlayer {
         // hook) is never skipped silently: asked again once if the stream itself failed,
         // then Spotify plays it, where it was, and goes on; a queue that keeps failing stops.
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            if (exo !== p || !active.value || CastPlayback.active) return
             log("error ${error.errorCodeName}: ${generic(error.cause?.toString() ?: error.message.orEmpty())}")
             val station = current()?.takeIf { it.isRadio }
             if (station != null) { radioError(p, station, error); return }
@@ -293,6 +332,7 @@ object LocalPlayer {
             // A file that is gone (a download deleted while the queue played): never left stopped on it.
             if (item.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME && DeletedDownloads.isMissingFile(error.errorCode, error.cause)) return fileGone(p, item)
             if (item.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME) return
+            if (!p.playWhenReady) return
             val t = current() ?: return
             val noAudio = com.music.spotui.extensions.AudioRoute.isNoAudio(error)
             // No extension had it (the data source already asked twice): Spotify, no new ask.
@@ -300,25 +340,81 @@ object LocalPlayer {
             if (!noAudio && !again) {
                 log("${t.title}: the stream failed, the extensions are asked again once")
                 val at = p.currentPosition
-                prefetch.launch {
-                    runCatching { com.music.spotui.extensions.ExtensionAudio.resolve(item, again = true) }
-                    handler.post { if (exo === p && p.currentMediaItem?.localConfiguration?.uri == item) { p.prepare(); p.seekTo(at); p.play() } }
+                val generation = errors.generation
+                streamRetry?.cancel()
+                streamRetry = prefetch.launch {
+                    if (!isActive) return@launch
+                    val reopened = try {
+                        kotlinx.coroutines.runInterruptible { com.music.spotui.extensions.ExtensionAudio.resolve(item, again = true) }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (!isActive) return@launch
+                    handler.post {
+                        if (!errors.accepts(generation) || exo !== p || !active.value || CastPlayback.active ||
+                            !p.playWhenReady || p.playerError !== error || current() !== t) return@post
+                        streamRetry = null
+                        if (reopened == null) finishStreamError(p, t, item)
+                        else {
+                            p.seekTo(at)
+                            // playWhenReady is already true. Never override a newer pause.
+                            p.prepare()
+                        }
+                    }
                 }
                 return
             }
-            if (SongPlayer.playUnavailableOnSpotify(t, p.currentPosition)) return
-            when (errors.failed(item.toString(), p.hasNextMediaItem())) {
-                StreamErrors.Step.SKIP -> {
-                    log("skipped ${t.title}: no extension had it and Spotify cannot play it now")
-                    android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable_skipped, t.title), android.widget.Toast.LENGTH_SHORT).show()
-                    p.seekToNextMediaItem()
-                    p.prepare()
-                    p.play()
-                }
-                else -> {
-                    log("stopped on ${t.title}: it cannot be played, and the songs after it failed too or none follows")
-                    android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), android.widget.Toast.LENGTH_LONG).show()
-                }
+            finishStreamError(p, t, item)
+        }
+    }
+
+    /** The declared extension format is checked again once Media3 has a selected audio track. */
+    private fun hasNonFlacExtensionTrack(p: ExoPlayer, tracks: androidx.media3.common.Tracks): Boolean {
+        if (!com.music.spotui.data.preferences.StrictLosslessPref.on ||
+            p.currentMediaItem?.localConfiguration?.uri?.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME) return false
+        return tracks.groups.asSequence().filter { it.type == C.TRACK_TYPE_AUDIO }.any { group ->
+            (0 until group.length).any { i ->
+                val mime = group.getTrackFormat(i).sampleMimeType
+                group.isTrackSelected(i) && !mime.isNullOrBlank() && !mime.equals("audio/flac", ignoreCase = true) &&
+                    !mime.equals("audio/x-flac", ignoreCase = true)
+            }
+        }
+    }
+
+    private fun rejectNonFlac(p: ExoPlayer, tracks: androidx.media3.common.Tracks): Boolean {
+        if (exo !== p || CastPlayback.active || !hasNonFlacExtensionTrack(p, tracks)) return false
+        if (p.playWhenReady) {
+            log("stopped: the extension media is not FLAC")
+            pauseUnavailableLossless(p)
+        }
+        return true
+    }
+
+    private fun pauseUnavailableLossless(p: ExoPlayer) {
+        p.pause()
+        android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.strict_lossless_unavailable), android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    private fun finishStreamError(p: ExoPlayer, t: LocalTrack, item: android.net.Uri) {
+        if (com.music.spotui.data.preferences.StrictLosslessPref.on) {
+            log("stopped on ${t.title}: no usable lossless stream; queue kept")
+            pauseUnavailableLossless(p)
+            return
+        }
+        if (SongPlayer.playUnavailableOnSpotify(t, p.currentPosition)) return
+        when (errors.failed(item.toString(), p.hasNextMediaItem())) {
+            StreamErrors.Step.SKIP -> {
+                log("skipped ${t.title}: no extension had it and Spotify cannot play it now")
+                android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable_skipped, t.title), android.widget.Toast.LENGTH_SHORT).show()
+                p.seekToNextMediaItem()
+                p.prepare()
+            }
+            else -> {
+                p.pause()
+                log("stopped on ${t.title}: it cannot be played, and the songs after it failed too or none follows")
+                android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), android.widget.Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -383,11 +479,11 @@ object LocalPlayer {
     fun sourcesChanged() {
         val p = exo ?: return
         if (CastPlayback.active) return
-        errors.played()
+        resetStreamErrors()
         val item = p.currentMediaItem?.localConfiguration?.uri
-        if (p.playerError != null && item?.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME) {
+        if (p.playWhenReady && p.playerError != null && item?.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME) {
             log("${current()?.title}: the audio sources changed, asked again")
-            p.prepare(); p.play()
+            p.prepare()
         }
         com.music.spotui.automix.AutoMix.sourcesChanged()
         autoMixSettingsChanged()
@@ -407,7 +503,7 @@ object LocalPlayer {
         autoMixSettingsChanged()
         val at = p.currentPosition
         log("${current()?.title}: another source picked, opened again at $at ms")
-        errors.played()
+        resetStreamErrors()
         p.stop()
         p.seekTo(p.currentMediaItemIndex, at)
         p.prepare()
@@ -502,8 +598,18 @@ object LocalPlayer {
      * queue, it goes on after its last song as Spotify's does (see continueIfLast). [paused]: the song
      * is put there paused (another source picked for it while it was paused), the user's play starts it.
      */
-    fun play(list: List<LocalTrack>, index: Int, shuffle: Boolean = false, context: String? = null, contextUri: String = "", startMs: Long = 0L, continues: Boolean = false, paused: Boolean = false) {
+    internal data class SavedOrder(val manualIndices: Set<Int>, val unshuffledIndices: List<Int>?)
+
+    internal fun originalQueueOrder(): List<LocalTrack>? = unshuffled
+
+    fun play(list: List<LocalTrack>, index: Int, shuffle: Boolean = false, context: String? = null, contextUri: String = "",
+        startMs: Long = 0L, continues: Boolean = false, paused: Boolean = false) =
+        play(list, index, shuffle, context, contextUri, startMs, continues, paused, savedOrder = null)
+
+    internal fun play(list: List<LocalTrack>, index: Int, shuffle: Boolean = false, context: String? = null,
+        contextUri: String = "", startMs: Long = 0L, continues: Boolean = false, paused: Boolean = false, savedOrder: SavedOrder?) {
         if (list.isEmpty()) return
+        resetStreamErrors()
         // Another song picked: repeat once was for the song left.
         val shown = SongPlayer.nowPlaying.value.uri.substringAfterLast(':')
         val picked = list.getOrNull(index.coerceIn(0, list.lastIndex))?.let(::spotifyId).orEmpty()
@@ -517,18 +623,22 @@ object LocalPlayer {
         val isStation = list.singleOrNull()?.isRadio == true
         radioRetries = 0; handler.removeCallbacks(radioSteady)
         // Spotify's queued songs (the account's: maybe queued on another device or install) play first.
-        val (all, fromSpotify) = if (isStation) list to emptyList<LocalTrack>() else QueueSync.withSpotifyQueue(list, index.coerceIn(0, list.lastIndex))
+        val (all, fromSpotify) = if (isStation || savedOrder != null) list to emptyList<LocalTrack>() else QueueSync.withSpotifyQueue(list, index.coerceIn(0, list.lastIndex))
         tracks.clear(); tracks.addAll(all); unshuffled = null
         // An index kept from fading belonged to the list before: this one fades from its first song.
         noFadeFor = -1
         queued.clear(); playingQueued = null; radioSongs.clear()
         queued += fromSpotify
+        if (savedOrder != null) {
+            savedOrder.manualIndices.mapNotNull(list::getOrNull).forEach { queued += it }
+            unshuffled = savedOrder.unshuffledIndices?.mapNotNull(list::getOrNull)
+        }
         // Shuffle on: the picked song, then every other song of the list shuffled, those above it
         // too, as Spotify's shuffle does. Shuffling only the songs after the pick left the rest of
         // the list out (B6: 5 to 10 songs of a 40-song playlist queued, the shuffle button picks
         // a random song first). The list's order is kept for shuffle off.
         val start = index.coerceIn(0, list.lastIndex)
-        val whole = shuffle && !isStation && all.size > 1
+        val whole = savedOrder == null && shuffle && !isStation && all.size > 1
         val order = if (whole) LocalQueueOrder.shuffledWhole(all, start, isQueued) { it.shuffled() } else all
         if (whole) { tracks.clear(); tracks.addAll(order); unshuffled = all.filterNot(isQueued) }
         listName = context ?: Graph.app.getString(app.myspoti.engine.R.string.local_files_title)
@@ -563,7 +673,7 @@ object LocalPlayer {
         val took = android.os.SystemClock.elapsedRealtime() - built
         if (took >= 50) log("setMediaItems: ${order.size} songs in $took ms")
         p.prepare()
-        if (shuffle && !whole) setShuffle(true)
+        if (savedOrder == null && shuffle && !whole) setShuffle(true)
         if (!paused) p.play()
         if (fromPage) { levelTo = 1f; p.volume = 0f; startLevel(p) }
         continueIfLast(p)
@@ -572,6 +682,7 @@ object LocalPlayer {
     /** Back to Spotify: stop and forget the local queue. */
     fun stop() {
         if (!active.value) return
+        resetStreamErrors()
         CastPlayback.stop(back = false)
         endFade()
         cancelLevel()
@@ -787,8 +898,6 @@ object LocalPlayer {
         }
         val ra = com.music.spotui.automix.AutoMix.analysis(a.uri)
         val rb = com.music.spotui.automix.AutoMix.analysis(b.uri)
-        // An analysis that has just landed: the level of what is playing follows it.
-        followLoudness(p, a.uri)
         val old = planned?.takeIf { it.fromIndex == cur && it.toId == nextId }
         val enoughLead = old != null && old.plan.exitA * 1000 > p.currentPosition + MixPreparation.MIN_LEAD_MS
         val upgraded = preparationFailures < 2 && old != null && MixPreparation.mayReplacePlan(mix?.state?.let { it >= MixState.PREROLL } == true, old.provisional, ra != null && rb != null)
@@ -1019,6 +1128,10 @@ object LocalPlayer {
             }
             override fun onPlaybackStateChanged(state: Int) {
                 if (mix === run && state == Player.STATE_READY && run.state == MixState.PREPARING) {
+                    if (hasNonFlacExtensionTrack(deck, deck.currentTracks)) {
+                        cancelMix("deck source is not FLAC")
+                        return
+                    }
                     run.state = MixState.READY
                     com.music.spotui.automix.AutoMix.journal("deck ready on ${t.title} at $start ms")
                 }
@@ -1127,6 +1240,9 @@ object LocalPlayer {
         d.setAudioAttributes(audioAttributes, !mirrorActive); d.setHandleAudioBecomingNoisy(true)
         mainListener = listenerFor(d).also(d::addListener)
         exo = d
+        cancelStreamWork()
+        errors.newItem()
+        watchSteadyPlayback(d)
         outgoing = a
         run.eqA = deckEq
         // A later plain plan still needs the main player's EQ.
@@ -1565,7 +1681,7 @@ object LocalPlayer {
         // The copy starts a little ahead of the main player: it is heard once it is ready. It plays
         // the same song as the main player, so it takes the same level.
         out.setMediaItem(item, p.currentPosition + if (skip) SKIP_LEAD_MS else 300)
-        followLoudness(out, item.localConfiguration?.uri)
+        loudnessStages[out]?.follow(loudnessStages[p]?.measuredLufs())
         fadeCopy = out
         out.addListener(object : Player.Listener {
             private var aligned = false
@@ -1639,7 +1755,7 @@ object LocalPlayer {
      */
     private fun startSkipFade(p: ExoPlayer, move: (ExoPlayer) -> Unit): Boolean {
         if (TransitionPolicy.skip(CrossfadePref.seconds) != TransitionPolicy.Kind.SKIP) return false
-        if (CastPlayback.active || !p.playWhenReady) return false
+        if (CastPlayback.active || !p.playWhenReady || p.playbackState == Player.STATE_IDLE) return false
         // A station's stream is not seekable: a copy of it would play from its live edge, not its place.
         if (current()?.isRadio == true) return false
         val left = (p.duration - p.currentPosition).coerceAtLeast(0)
@@ -1726,8 +1842,13 @@ object LocalPlayer {
 
     /** A player stopped by an error (idle) is prepared again first: a play alone does nothing there. */
     fun resume() {
+        invalidateStreamRetry()
         if (CastPlayback.active) return CastPlayback.play()
         val p = exo ?: return
+        if (p.playbackState == Player.STATE_READY && hasNonFlacExtensionTrack(p, p.currentTracks)) {
+            pauseUnavailableLossless(p)
+            return
+        }
         if (p.playbackState == Player.STATE_IDLE && p.mediaItemCount > 0) { log("resume after an error: preparing again"); p.prepare() }
         p.play()
     }
@@ -1740,8 +1861,12 @@ object LocalPlayer {
      * over the music unchanged — the line is still clear, just not louder than the mix.
      */
     fun setDjDuck(level: Float) { if (outgoing == null && mix == null && levelOut == 0L && levelIn == 0L) exo?.volume = level }
-    fun pause() { if (CastPlayback.active) CastPlayback.pause() else exo?.pause() }
+    fun pause() {
+        invalidateStreamRetry()
+        if (CastPlayback.active) CastPlayback.pause() else exo?.pause()
+    }
     fun next() {
+        invalidateStreamRetry()
         // In the first half of a crossfade the main player is on the next song already, while the
         // screens (and the ear) are still on the one going out: a skip there went two songs on.
         // It lands on the song coming in, at full volume. A skip's own fade is short: a second Next
@@ -1766,18 +1891,25 @@ object LocalPlayer {
             when {
                 p.hasNextMediaItem() -> {
                     com.music.spotui.extensions.Extensions.skipAsked("forward")
-                    if (pendingSkip || !startSkipFade(p) { it.seekToNextMediaItem() }) p.seekToNextMediaItem()
+                    if (pendingSkip || !startSkipFade(p) { it.seekToNextMediaItem() }) {
+                        p.seekToNextMediaItem()
+                        if (p.playbackState == Player.STATE_IDLE && p.playWhenReady) p.prepare()
+                    }
                 }
                 // A queue of one song repeated (see LocalRepeat): Next plays it again, as the queue's wrap would.
                 repeat == LocalRepeat.ALL -> {
                     com.music.spotui.extensions.Extensions.skipAsked("forward")
-                    if (!startSkipFade(p) { it.seekTo(0, 0L) }) p.seekTo(0, 0L)
+                    if (!startSkipFade(p) { it.seekTo(0, 0L) }) {
+                        p.seekTo(0, 0L)
+                        if (p.playbackState == Player.STATE_IDLE && p.playWhenReady) p.prepare()
+                    }
                 }
                 else -> if (atEnd(p)) com.music.spotui.extensions.Extensions.skipAsked("forward")
             }
         }
     }
     fun previous() {
+        invalidateStreamRetry()
         // As in next(): a skip already being readied makes this press skip at once.
         val pendingSkip = fadeIsSkip && fadeCopy != null
         endFade()
@@ -1787,12 +1919,16 @@ object LocalPlayer {
             if (position() > 3000 || !p.hasPreviousMediaItem()) seekTo(0)
             else {
                 com.music.spotui.extensions.Extensions.skipAsked("backward")
-                if (pendingSkip || !startSkipFade(p) { it.seekToPreviousMediaItem() }) p.seekToPreviousMediaItem()
+                if (pendingSkip || !startSkipFade(p) { it.seekToPreviousMediaItem() }) {
+                    p.seekToPreviousMediaItem()
+                    if (p.playbackState == Player.STATE_IDLE && p.playWhenReady) p.prepare()
+                }
             }
         }
     }
     /** Back to the song before the current one, wherever this one is (a previous asked on another device). */
     fun previousItem() {
+        invalidateStreamRetry()
         endFade()
         cancelOnce("previous")
         exo?.let { if (it.hasPreviousMediaItem()) { com.music.spotui.extensions.Extensions.skipAsked("backward"); it.seekToPreviousMediaItem() } }
@@ -1805,6 +1941,7 @@ object LocalPlayer {
     }
 
     fun seekTo(ms: Long) {
+        invalidateStreamRetry()
         endFade()
         cancelLevel()
         exo?.let { p ->
@@ -1818,6 +1955,7 @@ object LocalPlayer {
             val to = LocalRepeat.seekTarget(ms, known)
             if (to != ms) log("seek to $ms ms kept within the audio's $known ms")
             p.seekTo(to)
+            if (p.playbackState == Player.STATE_IDLE && p.playWhenReady) p.prepare()
         }
     }
     /**
@@ -1863,12 +2001,15 @@ object LocalPlayer {
     fun skipTo(index: Int) {
         val p = exo ?: return
         if (index !in tracks.indices) return
+        invalidateStreamRetry()
         endFade()
         cancelLevel()
         if (index != p.currentMediaItemIndex) cancelOnce("another song picked in the queue")
         val (order, at) = LocalQueueOrder.skip(tracks.toList(), p.currentMediaItemIndex, index, isQueued)
         if (order != tracks) arrange(order)
-        p.seekTo(at, 0L); p.play()
+        p.seekTo(at, 0L)
+        if (p.playbackState == Player.STATE_IDLE) p.prepare()
+        p.play()
     }
 
     /**
@@ -2044,6 +2185,7 @@ object LocalPlayer {
 
     private fun spotifyContinues() {
         moveOnWhenReady = false
+        if (com.music.spotui.data.preferences.StrictLosslessPref.on) return
         val t = current() ?: return
         SongPlayer.continueOnSpotify(t, spotifyId(t))
     }
@@ -2379,6 +2521,7 @@ object LocalPlayer {
     /** A Cast device takes the songs: this player stops where it was and the device goes on from there. */
     internal fun castStarted() {
         val p = exo ?: return
+        invalidateStreamRetry()
         endFade()
         cancelLevel()
         val at = p.currentPosition
@@ -2431,7 +2574,7 @@ object LocalPlayer {
         if (t in queued) playingQueued = t
         exo?.currentMediaItemIndex?.let { cur -> for (i in 0..minOf(cur, tracks.lastIndex)) queued -= tracks[i] }
         if (CastPlayback.active) CastPlayback.follow(t, exo?.currentPosition ?: 0L)
-        SongPlayer.onLocalState(t, playWhenReady(), position(), duration())
+        SongPlayer.onLocalState(t, playWhenReady(), position(), duration(), buffering = isBuffering() && playWhenReady())
         SongPlayer.onLocalQueue(t, upcoming(), queuedCount())
         QueueSync.localChanged(queuedUris())
         updateCue()

@@ -131,6 +131,7 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
     @Volatile private var userMoveAt = 0L
     /** The last play sent was the user's: only its refusal walks [onRefused]'s steps. */
     @Volatile private var lastPlayRefusable = false
+    @Volatile private var lastPlayPositionMs: Long? = null
     /** How far down [onRefused]'s steps the current play went (0: not refused). */
     @Volatile private var refusalStep = 0
     @Volatile private var refusalTransferring = false
@@ -1125,8 +1126,8 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
         if (late && (pausedByUser || _adPlaying.value || remoteActive)) return
         // Reported (402 on free accounts in some countries): play, seek, shuffle and transfer all
         // refused from the first command of a session, after the host already sent each one again
-        // another way (see RelayRoutes). Two kinds refused: playing the list, transferring and
-        // shuffling would only be refused in turn. The page is loaded again once, the song asked
+        // another way (see RelayRoutes). Two kinds refused: further retries would only be refused
+        // in turn. The page is loaded again once, the song asked
         // again there, and the user is told.
         if (kind != null) {
             refusedKinds[kind] = now
@@ -1135,8 +1136,7 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
         }
         val last = lastPlay ?: return
         if (now - last.third > if (late) LATE_REFUSED_WINDOW_MS else REFUSED_WINDOW_MS) return
-        // A play of ours (an ad recovery, a reload restore): refused during an ad, and the steps
-        // below would replay the list from its start and turn shuffle on, which nobody asked for.
+        // A play of ours (an ad recovery, a reload restore): leave its refusal alone.
         if (!lastPlayRefusable) { bridge.logger?.invoke("play refused by Spotify: not the user's, left alone"); return }
         // The step's own transfer refused: the step is judged by the play that follows it.
         if (refusalTransferring) return
@@ -1150,19 +1150,21 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
         // The list as it was picked: a sorted list or a smart shuffle keeps its order.
         val order = lastOrder?.takeIf { it.first == ctx }?.second
         val index = lastIndex?.takeIf { last.second != null }
+        val position = lastPlayPositionMs
         suspend fun playCtx(track: Uri?, at: Int? = null) = bridge.call("player.play", buildJsonObject {
             put("contextUri", ctx)
             order?.let { uris -> putJsonArray("order") { uris.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } } }
             track?.let { put("trackUri", it) }
             at?.let { put("index", it) }
+            position?.let { put("positionMs", it) }
         }, timeoutMs = PLAY_TIMEOUT_MS, label = "refusal step")
         when (step) {
             1 -> if (index != null) {
                 bridge.logger?.invoke("play refused by Spotify: the song asked by its place in the list ($index)")
                 scope.launch { runCatching { playCtx(null, index) } }
             } else {
-                bridge.logger?.invoke("play refused by Spotify: playing the list without picking the song")
-                scope.launch { runCatching { playCtx(null) } }
+                bridge.logger?.invoke("play refused by Spotify: retrying the same song")
+                scope.launch { runCatching { playCtx(last.second) } }
             }
             2 -> {
                 bridge.logger?.invoke("play refused by Spotify: taking playback to this player first")
@@ -1179,14 +1181,7 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
                     runCatching { playCtx(last.second, index) }
                 }
             }
-            3 -> {
-                bridge.logger?.invoke("play refused by Spotify: playing the list on shuffle")
-                scope.launch {
-                    runCatching { setShuffle(true) }
-                    lastPlay = last.copy(third = System.currentTimeMillis())
-                    runCatching { playCtx(null) }
-                }
-            }
+            // Do not turn on shuffle or replace the queue to recover a refused play.
             else -> _refused.tryEmit(Unit)
         }
     }
@@ -1957,8 +1952,7 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
 
     /**
      * The user's play (a pick, a list started). The page refuses every play while an ad is on
-     * ("ad_disallow", measured 20/10), and each refusal walks [onRefused]'s steps, which play the
-     * list from its start and turn shuffle on: the pick is held instead and played, in the order it
+     * ("ad_disallow", measured 20/10). Instead of starting recovery, hold the pick and play it, in the order it
      * was given, when the ad is over (see [onState]) or when the ad recovery plays on ([playOn]).
      */
     override suspend fun play(contextUri: Uri, trackUri: Uri?, index: Int?, positionMs: Long?, order: List<Uri>?) {
@@ -2029,6 +2023,7 @@ class SpotifyPlayer(private val bridge: Bridge, private val scope: CoroutineScop
         lastOrder = order?.takeIf { keepsOrder }?.let { contextUri to it }
         lastPlay = Triple(contextUri, trackUri, System.currentTimeMillis())
         lastIndex = index
+        lastPlayPositionMs = positionMs
         lastPlayRefusable = refusable
         refusalStep = 0
         pausedByUser = false

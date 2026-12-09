@@ -10,8 +10,20 @@ class StreamErrors(private val maxSkips: Int = MAX_SKIPS) {
 
     private val retried = HashSet<String>()
     private var skips = 0
+    var generation = 0L
+        private set
 
-    /** True the first time a stream failure of [uri] is told: it is then asked again; false when it already was. */
+    /** Any transport action supersedes an in-flight retry without regranting its budget. */
+    fun invalidate() { generation++ }
+    fun accepts(retryGeneration: Long): Boolean = generation == retryGeneration
+
+    /** A distinct queue entry has a fresh retry, but failed entries still count toward the skip cap. */
+    fun newItem() { invalidate(); retried.clear() }
+
+    /** A new source or a fresh playback session has its own retry and consecutive-failure budgets. */
+    fun reset() { newItem(); skips = 0 }
+
+    /** False on the first failure of [uri]; true when its retry budget is already spent. */
     fun alreadyRetried(uri: String): Boolean = !retried.add(uri)
 
     /** A song failed: [uri] is its address, [hasNext] whether the queue goes on after it. */
@@ -21,8 +33,8 @@ class StreamErrors(private val maxSkips: Int = MAX_SKIPS) {
         else -> Step.STOP
     }
 
-    /** A song played: the failures before it are forgotten. */
-    fun played() { skips = 0; retried.clear() }
+    /** Sustained playback breaks the skip streak, but cannot regrant this item’s retry. */
+    fun played() { skips = 0 }
 
     companion object { const val MAX_SKIPS = 2 }
 }
