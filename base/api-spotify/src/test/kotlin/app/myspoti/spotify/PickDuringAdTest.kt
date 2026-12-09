@@ -127,6 +127,10 @@ class PickDuringAdTest {
         host.post("""{"type":"refused"}""")
         waitFor("fallback play") { plays().size == 2 }
         val fallback = plays()[1]
-        assertTrue("spotify:track:Q" in fallback && "trackUri" !in fallback, "the list from its start, same order: $fallback")
+        val request = org.json.JSONObject(fallback)
+        assertEquals("spotify:track:P", request.getString("trackUri"), "a retry must not replace the picked track")
+        val order = request.getJSONArray("order")
+        assertEquals(listOf("spotify:track:P", "spotify:track:Q"), (0 until order.length()).map(order::getString))
+        assertTrue(host.calls.none { it.first == "player.setShuffle" }, "a refused play must not change shuffle")
     }
 }
