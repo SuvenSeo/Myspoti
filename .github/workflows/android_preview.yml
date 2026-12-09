@@ -46,7 +46,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: myspoti-apple-cover-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: base/app/build/outputs/apk/debug/*.apk
           retention-days: 14
 
       - name: Enable KVM
@@ -71,8 +71,8 @@ jobs:
             sleep 30
             mkdir -p "$GITHUB_WORKSPACE/preview_shots"
             adb exec-out screencap -p > "$GITHUB_WORKSPACE/preview_shots/01_launch.png"
-            bash "$GITHUB_WORKSPACE/tools/myspoti-cli" -p app.myspoti.dev status > "$GITHUB_WORKSPACE/preview_shots/cli_status.txt" 2>&1 || true
-            bash "$GITHUB_WORKSPACE/tools/myspoti-cli" -p app.myspoti.dev play spotify:track:69kOkLUCkxIZYexIgSG8rq > "$GITHUB_WORKSPACE/preview_shots/cli_play.txt" 2>&1 || true
+            python3 "$GITHUB_WORKSPACE/tools/myspoti-cli" -p app.myspoti.dev status > "$GITHUB_WORKSPACE/preview_shots/cli_status.txt" 2>&1 || true
+            python3 "$GITHUB_WORKSPACE/tools/myspoti-cli" -p app.myspoti.dev play spotify:track:69kOkLUCkxIZYexIgSG8rq > "$GITHUB_WORKSPACE/preview_shots/cli_play.txt" 2>&1 || true
             sleep 15
             adb exec-out screencap -p > "$GITHUB_WORKSPACE/preview_shots/02_after_play_attempt.png"
             adb logcat -d -t 2000 > "$GITHUB_WORKSPACE/preview_shots/logcat.txt" || true
