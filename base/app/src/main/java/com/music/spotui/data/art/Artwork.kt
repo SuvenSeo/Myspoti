@@ -4,6 +4,7 @@ import android.util.Log
 import com.music.spotui.data.DataSaver
 import com.music.spotui.data.writeTextSafely
 import com.music.spotui.di.Graph
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,7 +19,6 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.util.concurrent.ConcurrentHashMap
 
 /** [a] and [b] as the same name: case, accents, punctuation and spacing do not count. */
 private fun same(a: String, b: String): Boolean =
@@ -95,13 +95,9 @@ object Artwork {
         same(title, lookup.title) && (lookup.album.isBlank() || same(album, lookup.album)) &&
             artistMatches(artist, lookup.artist)
 
-    /** The sleeve to draw now: the biggest size of [url], or the one found for [lookup] before. */
-    fun cover(lookup: Lookup?, url: String): String {
-        val base = larger(url)
-        if (lookup == null) return base
-        val known = cache.get(lookup.key) ?: return base
-        return known.ifBlank { base }
-    }
+    /** The sleeve to draw now: a display-sized cover or the one found for [lookup] before. */
+    fun cover(lookup: Lookup?, url: String): String =
+        displayUrl(lookup?.key?.let(cache::get)?.takeIf(String::isNotBlank) ?: url)
 
     // ── The biggest size of a url ──
 
@@ -112,6 +108,9 @@ object Artwork {
     private val DEEZER_SIZE = Regex("/\\d+x\\d+-000000-80-0-0\\.jpg$")
     private val ARCHIVE_THUMB = Regex("-\\d+\\.jpg$")
     private const val APPLE_FULL = "/10000x10000bb.jpg"
+    // Match the Immersive sleeve decode cap instead of downloading an Apple catalogue master
+    // to immediately downsample it. Keep the master URL for the candidate-size probe only.
+    private const val APPLE_PLAYER = "/2048x2048bb.jpg"
     private const val DEEZER_FULL = "/1920x1920-000000-80-0-0.jpg"
 
     /**
@@ -129,6 +128,13 @@ object Artwork {
             url.contains("coverartarchive.org/") -> url.replace(ARCHIVE_THUMB, ".jpg")
             else -> url
         }
+    }
+
+    /** Apple artwork at the player decode size; the other providers retain their supported tier. */
+    internal fun displayUrl(url: String): String {
+        val source = larger(url)
+        return if (source.contains("mzstatic.com/image/thumb/")) source.replace(APPLE_SIZE, APPLE_PLAYER)
+            else source
     }
 
     /**
@@ -153,32 +159,32 @@ object Artwork {
     // ── The lookup, once per track ──
 
     /**
-     * The largest sleeve for [lookup], asked of the catalogues and kept: null when nothing bigger
-     * than [from] is known, when the lookup failed, or while the data saver is on. Suspends on IO.
-     * A second call for the same track finds the first still running and does not ask again.
+     * Find the best candidate once per recording, deliver its size for the player. A second
+     * surface requesting the same recording follows the in-flight result without new network work.
      */
     suspend fun resolve(lookup: Lookup, from: String): String? {
         cache.awaitLoaded()
-        cache.get(lookup.key)?.let { return it.ifBlank { null } }
+        val key = lookup.key
+        cache.get(key)?.let { return it.takeIf(String::isNotBlank)?.let(::displayUrl) }
         if (DataSaver.active) return null
-        if (!running.add(lookup.key)) return null
         return try {
-            // The previous lookup may have finished between the cache read and acquiring this key.
-            cache.get(lookup.key)?.let { return it.ifBlank { null } }
-            // One slow catalogue may not hold the sleeve open: whatever has not answered by the
-            // budget leaves the app's own cover in place, which is what was drawn anyway.
-            val found = withTimeoutOrNull(BUDGET_MS) {
-                lookups.withPermit { withContext(Dispatchers.IO) { search(lookup) } }
-            }
-            cache.remember(lookup.key, found.orEmpty())
-            if (found == null) Log.d(TAG, "${lookup.title}: no bigger art than ${larger(from)}")
-            else Log.d(TAG, "${lookup.title}: art $found")
-            found
+            flights.resolve(key) fetch@ {
+                // The previous lookup may have completed since the first cache read.
+                cache.get(key)?.let { return@fetch it.takeIf(String::isNotBlank) }
+                if (DataSaver.active) return@fetch null
+                val found = withTimeoutOrNull(BUDGET_MS) {
+                    lookups.withPermit { withContext(Dispatchers.IO) { search(lookup) } }
+                }
+                cache.remember(key, found.orEmpty())
+                if (found == null) Log.d(TAG, "${lookup.title}: no bigger art than ${displayUrl(from)}")
+                else Log.d(TAG, "${lookup.title}: art ${displayUrl(found)}")
+                found
+            }?.let(::displayUrl)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.d(TAG, "${lookup.title}: art lookup failed: $e")
             null
-        } finally {
-            running.remove(lookup.key)
         }
     }
 
@@ -337,7 +343,7 @@ object Artwork {
     private const val FILE = "artwork_lookup.json"
     /** Tracks remembered before the least recently used are dropped: ~90 bytes each, under 1 MB. */
     private const val MAX_ENTRIES = 2000
-    private val running = ConcurrentHashMap.newKeySet<String>()
+    private val flights = ArtworkLookupFlights()
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val file: File by lazy { File(Graph.app.filesDir, FILE) }
     private val cache = ArtworkLookupCache(MAX_ENTRIES, io, read = {

@@ -155,8 +155,11 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
     // The full-screen sleeve: what the app has drawn at once, then the largest size a catalogue
     // publishes for this recording swapped in when it comes back (Artwork). Spotify's 640 px
     // filling a phone is an upscale; podcasts keep their own cover, no catalogue carries it.
-    val artLookup = remember(songId, title, singer, album, cover) {
-        if (episode) null else Artwork.lookup(songId.toString().takeIf { songId != 0 } ?: "", title, singer, album)
+    val confirmedTrackId = com.music.spotui.ui.viewmodel.confirmedTrackIdForDisplay(np.uri, songId)
+    val artLookup = remember(confirmedTrackId, title, singer, album, episode) {
+        // The full-screen sleeve uses this same Spotify identity. A hash of the UI song id
+        // gives the same song two lookup keys, and cannot be used for a catalogue ISRC query.
+        if (episode) null else Artwork.lookup(confirmedTrackId, title, singer, album)
     }
     var sleeve by remember(artLookup, cover) { mutableStateOf(Artwork.cover(artLookup, cover)) }
     LaunchedEffect(artLookup, cover) {
@@ -170,7 +173,7 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
     val state = ImmersivePlayerState(
         title = outgoing?.song?.title ?: title,
         artist = outgoing?.song?.artist ?: singer,
-        trackId = com.music.spotui.ui.viewmodel.confirmedTrackIdForDisplay(np.uri, songId),
+        trackId = confirmedTrackId,
         album = album,
         coverUrl = sleeve,
         playing = playing,

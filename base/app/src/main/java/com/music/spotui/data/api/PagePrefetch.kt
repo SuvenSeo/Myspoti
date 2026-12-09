@@ -1,11 +1,22 @@
 package com.music.spotui.data.api
 
+import android.os.SystemClock
+import androidx.compose.runtime.snapshotFlow
+import com.music.spotui.data.AppVisible
+import com.music.spotui.data.DataSaver
 import com.music.spotui.data.entity.LibraryEntry
 import com.music.spotui.di.Graph
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -16,7 +27,7 @@ import kotlinx.coroutines.launch
  * oldest deleted; nothing on mobile data or under the data saver.
  */
 object PagePrefetch {
-    private const val COUNT = 4
+    private const val COUNT = 2
     /** Pages kept on storage: the prefetched ones plus a few the user opened since. */
     const val KEEP = 8
     private const val IDLE_MS = 20_000L
@@ -24,9 +35,11 @@ object PagePrefetch {
     private const val MIN_GAP_MS = 10 * 60_000L
     /** A bigger playlist is left to the network: its file would be large for one open. */
     private const val MAX_TRACKS = 1_000
+    private const val MAX_RUN_MS = 35_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    @Volatile private var lastRun = 0L
+    private var scheduled: Job? = null
+    private var lastRun: Long? = null
 
     /**
      * At startup, once the player is ready: the library as last saved, so the prefetch does not
@@ -40,37 +53,56 @@ object PagePrefetch {
         }
     }
 
-    /** Called with the library's first level each time it is read; runs at most every 10 minutes. */
+    /** Background warmup keeps only complete, first-page-size playlists. Never page through
+     * a large collection just to throw it away; the user's own open still fetches the full list. */
+    @Synchronized
     fun schedule(entries: List<LibraryEntry>) {
-        val now = System.currentTimeMillis()
-        if (now - lastRun < MIN_GAP_MS) return
-        lastRun = now
+        val now = SystemClock.elapsedRealtime()
+        if (scheduled?.isActive == true || lastRun?.let { now - it < MIN_GAP_MS } == true) return
+        if (DataSaver.metered || DataSaver.active) return
         val ids = entries.asSequence()
             .filter { it.isPlaylist && it.uri.startsWith("spotify:playlist:") }
             .map { it.uri.substringAfterLast(':') }
+            .filter { it.isNotBlank() }
+            .distinct()
             .take(COUNT).toList()
         if (ids.isEmpty()) return
-        scope.launch {
+        scheduled = scope.launch {
             delay(IDLE_MS)
-            // It runs behind the app, for the next time a playlist is opened: if the app is not on
-            // screen at that mark, it waits for when someone is looking, rather than fetching pages
-            // for a screen nobody sees.
-            androidx.compose.runtime.snapshotFlow { com.music.spotui.data.AppVisible.value }.first { it }
-            for (id in ids) {
-                if (com.music.spotui.data.DataSaver.metered) return@launch
-                val saved = ScreenCache.pageSavedAt(id)
-                if (saved != null && System.currentTimeMillis() - saved < FRESH_MS) continue
-                val page = runCatching {
-                    Graph.api.getPlaylistPage(id).first { it is Response.Success && it.data.complete || it is Response.Error }
-                }.getOrNull()
-                val kept = (page as? Response.Success)?.data?.takeIf { it.tracks.isNotEmpty() && it.tracks.size <= MAX_TRACKS }
-                kept?.let { ScreenCache.page(id).write(it) }
-                android.util.Log.d("Myspoti", "prefetch playlist ${id.take(6)}…: ${kept?.tracks?.size?.let { "$it songs kept on storage" } ?: "not kept"}")
-                delay(1_500) // one after the other, gently
+            if (!canPrefetch()) return@launch
+            synchronized(this@PagePrefetch) { lastRun = SystemClock.elapsedRealtime() }
+            withTimeoutOrNull(MAX_RUN_MS) {
+                coroutineScope {
+                    val work = async(start = CoroutineStart.LAZY) {
+                        for (id in ids) {
+                            if (!canPrefetch()) break
+                            val saved = ScreenCache.pageSavedAt(id)
+                            if (saved != null && System.currentTimeMillis() - saved < FRESH_MS) continue
+                            val page = try {
+                                Graph.api.getPlaylistPage(id).firstPrefetchPage()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (canPrefetch() && page != null && page.complete && page.tracks.isNotEmpty()) {
+                                ScreenCache.page(id).write(page)
+                            }
+                            delay(1_500)
+                        }
+                    }
+                    val guard = launch(start = CoroutineStart.UNDISPATCHED) {
+                        snapshotFlow { canPrefetch() }.first { !it }
+                        work.cancel()
+                    }
+                    try { work.await() } finally { guard.cancel() }
+                }
             }
             ScreenCache.prunePages(KEEP)
         }
     }
+
+    private fun canPrefetch(): Boolean = AppVisible.value && !DataSaver.metered && !DataSaver.active
 
     /** A page just read whole from the network: its copy on storage, when it has one, follows. */
     fun refreshed(id: String, page: com.music.spotui.data.entity.ContextPageModel) {
@@ -78,3 +110,7 @@ object PagePrefetch {
         ScreenCache.page(id).write(page)
     }
 }
+
+/** Stop the flow before its later pages can fan out to the network. */
+internal suspend fun <T> Flow<Response<T>>.firstPrefetchPage(): T? =
+    (first { it !is Response.Loading } as? Response.Success)?.data

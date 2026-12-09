@@ -555,14 +555,15 @@ private fun LyricsList(
     var placed by remember { mutableStateOf(false) }
     // A newer line replaces an unfinished automatic scroll. Only a user's browsing gesture
     // should suspend following, not our own animation.
-    LaunchedEffect(focusLine, browsing, selecting) {
+    LaunchedEffect(focusLine, browsing, selecting, reduceMotion) {
         if (isSynced && !browsing && !selecting && focusLine >= 0 && focusLine in rows.indices) {
             snapshotFlow { listState.layoutInfo.viewportSize.height }.first { it > 0 }
             val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusLine }
             when {
-                !placed -> {
+                !placed || reduceMotion -> {
                     listState.scrollToItem(focusLine, scrollOffset = 0)
                     placed = true
+                    if (reduceMotion && run.id != 0) run = ScrollRun(0, 0f, LYRIC_SETTLE_MS)
                 }
                 // Already on screen, which is the ordinary case of handing over to the next
                 // line: its distance is known, so the move can be given the run-up's own
@@ -612,6 +613,7 @@ private fun LyricsList(
                 since = since,
                 // Reading to pick lines flattens the stack the way reading by hand does.
                 browsing = browsing || selecting,
+                reduceMotion = reduceMotion,
                 blurOk = blurOk,
                 glowing = blurOk,
                 clock = clock,
@@ -663,6 +665,7 @@ private fun PanelRow(
     run: ScrollRun,
     since: FloatState,
     browsing: Boolean,
+    reduceMotion: Boolean,
     blurOk: Boolean,
     glowing: Boolean,
     clock: MutableLongState,
@@ -717,7 +720,7 @@ private fun PanelRow(
             isActive || selected -> 1f
             // Reading by hand is not following along: the stack flattens to one brightness.
             browsing -> BROWSING_ALPHA
-            else -> LINE_FALLOFF_ALPHA[step]
+            else -> LINE_FALLOFF_ALPHA[step].coerceAtLeast(0.70f)
         },
         animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
         label = "lyricAlpha",
@@ -750,7 +753,7 @@ private fun PanelRow(
     // from arrive together.
     val sung = offset < 0
     val behind = if (run.delta >= 0f) index - focusLine else focusLine - index
-    val staggerDelay = behind.coerceIn(0, STAGGER_STEPS) * STAGGER_FRACTION * run.durationMs
+    val staggerDelay = if (reduceMotion) 0f else behind.coerceIn(0, STAGGER_STEPS) * STAGGER_FRACTION * run.durationMs
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     // Where the finger went down and how wide the row was: a tap plays from the word it hit.
@@ -759,6 +762,7 @@ private fun PanelRow(
     val density = LocalDensity.current
     val scale = animateFloatAsState(
         targetValue = when {
+            reduceMotion -> 1f
             pressed -> PRESSED_SCALE
             isActive || !synced -> 1f
             else -> INACTIVE_SCALE
@@ -1094,7 +1098,7 @@ private fun PanelVoice(
     // handover rather than cut, so a line warms as it is reached and cools as it is left.
     // Lyrics with no timing have no line being sung, and stay at full ink throughout.
     val color by animateColorAsState(
-        targetValue = if (isActive || !synced) Immersive.Text else Immersive.TextSecondary.copy(alpha = 0.85f),
+        targetValue = Immersive.Text,
         label = "lyricLineColor",
     )
     if (row.isWordSynced && synced) {
@@ -1102,7 +1106,7 @@ private fun PanelVoice(
         // already sung is fully revealed and one still to come is not, which falls out of the
         // same arithmetic. Animating the tail lets a finished line close up as it dims away.
         val tail by animateFloatAsState(
-            targetValue = if (sung) 1f else UNSUNG_ALPHA,
+            targetValue = if (sung) 1f else UNSUNG_ALPHA.coerceAtLeast(0.78f),
             label = "lyricTail",
         )
         SweptLyricLine(
@@ -1124,7 +1128,7 @@ private fun PanelVoice(
         // lights whole, the moment it starts, and holds itself back at the same dim a swept
         // line's unsung words sit at until then.
         val lit by animateFloatAsState(
-            targetValue = if (!synced || sung || isActive) 1f else UNSUNG_ALPHA,
+            targetValue = if (!synced || sung || isActive) 1f else UNSUNG_ALPHA.coerceAtLeast(0.78f),
             label = "lyricLit",
         )
         Text(

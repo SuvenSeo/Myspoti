@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import app.myspoti.engine.R
 import com.music.spotui.ui.components.NowPlayingActionRow
-import com.music.spotui.ui.components.NowPlayingVolume
 import com.music.spotui.ui.components.playerClock
 import com.music.spotui.ui.components.rememberFrameClock
 import com.music.spotui.ui.immersive.shell.GlassHold
@@ -195,6 +194,7 @@ internal fun PlayerScrubber(
                 scrub.shown(state.positionMs(), state.durationMs)
             },
             onDrag = scrub::drag,
+            onCancel = scrub::cancel,
             onRelease = { scrub.release { onSeek((it * (state.seekLengthMs?.invoke() ?: state.durationMs)).toLong()) } },
             loading = state.buffering && !scrub.scrubbing,
             // AutoMix: the mix's stretch in the accent from the moment it is planned, beating while it plays.
@@ -229,6 +229,7 @@ internal fun PlayerSeekBar(
     value: () -> Float,
     onDrag: (Float) -> Unit,
     onRelease: () -> Unit,
+    onCancel: () -> Unit,
     loading: Boolean,
     modifier: Modifier = Modifier,
     mixZone: () -> ClosedFloatingPointRange<Float>? = { null },
@@ -247,6 +248,7 @@ internal fun PlayerSeekBar(
             value = value,
             onValueChange = onDrag,
             onValueChangeFinished = onRelease,
+            onValueChangeCancelled = onCancel,
             loading = loading,
             // Thicker than it was (4/7), and solid white: a bar you can catch with a thumb
             // without aiming, and one that reads as the track rather than a tint of it.
@@ -384,12 +386,7 @@ internal fun PlayerControlsBlock(
             )
         }
         if (showVolume) {
-            NowPlayingVolume(
-                value = { volume.level.value },
-                onDrag = volume::drag,
-                onRelease = volume::release,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            )
+            OriginalVolumeRow(volume, Modifier.fillMaxWidth().padding(horizontal = 4.dp), compact = true)
         }
         val buttons = com.music.spotui.data.preferences.PlayerButtonsPref.on
         if (buttons) NowPlayingActionRow(
@@ -441,6 +438,7 @@ internal fun OriginalScrubber(
         PlayerSeekBar(
             value = { frame.value; scrub.shown(state.positionMs(), state.durationMs) },
             onDrag = scrub::drag,
+            onCancel = scrub::cancel,
             onRelease = { scrub.release { onSeek((it * (state.seekLengthMs?.invoke() ?: state.durationMs)).toLong()) } },
             loading = state.buffering && !scrub.scrubbing,
             // AutoMix: the mix's stretch in the accent from the moment it is planned, beating while it plays.
@@ -772,34 +770,37 @@ internal fun ImmersiveTransportRow(
 
 /** The volume bar between its two speaker glyphs. */
 @Composable
-internal fun OriginalVolumeRow(volume: PlayerVolume) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            Icons.AutoMirrored.Rounded.VolumeDown,
-            contentDescription = stringResource(R.string.immersive_player_volume_down),
-            tint = LocalPlayerTint.current.value.copy(alpha = 0.5f),
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(10.dp))
+internal fun OriginalVolumeRow(volume: PlayerVolume, modifier: Modifier = Modifier, compact: Boolean = false) {
+    val label = stringResource(R.string.immersive_player_volume)
+    val speakerTint = (if (compact) Color.White else LocalPlayerTint.current.value).copy(alpha = 0.5f)
+    val speakerSize = if (compact) 15.dp else 20.dp
+    val gap = if (compact) 12.dp else 10.dp
+    val readValue = remember(volume) {
+        androidx.compose.runtime.derivedStateOf { (volume.level.value.coerceIn(0f, 1f) * 100).roundToInt() / 100f }
+    }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.AutoMirrored.Rounded.VolumeDown, null, tint = speakerTint, modifier = Modifier.size(speakerSize))
+        Spacer(Modifier.width(gap))
         ThinSlider(
-            // Read while drawing: the 220 ms glide to a hardware step redraws the bar, and only it.
             value = { volume.level.value },
             onValueChange = volume::drag,
             onValueChangeFinished = volume::release,
-            idleHeight = 6.dp,
-            activeHeight = 10.dp,
-            modifier = Modifier.weight(1f),
+            onValueChangeCancelled = volume::release,
+            idleHeight = if (compact) 4.dp else 6.dp,
+            activeHeight = if (compact) 7.dp else 10.dp,
+            modifier = Modifier.weight(1f).semantics {
+                contentDescription = label
+                progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(readValue.value, 0f..1f)
+                setProgress { requested ->
+                    if (!requested.isFinite()) return@setProgress false
+                    volume.drag(requested.coerceIn(0f, 1f))
+                    volume.release()
+                    true
+                }
+            },
         )
-        Spacer(Modifier.width(10.dp))
-        Icon(
-            Icons.AutoMirrored.Rounded.VolumeUp,
-            contentDescription = stringResource(R.string.immersive_player_volume_up),
-            tint = LocalPlayerTint.current.value.copy(alpha = 0.5f),
-            modifier = Modifier.size(20.dp),
-        )
+        Spacer(Modifier.width(gap))
+        Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = speakerTint, modifier = Modifier.size(speakerSize))
     }
 }
 

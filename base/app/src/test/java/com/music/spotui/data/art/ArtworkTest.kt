@@ -23,6 +23,26 @@ class ArtworkTest {
         assertEquals("https://coverartarchive.org/release/44e85a85/2687953789.jpg", Artwork.larger(archive))
     }
 
+    @Test fun appleSleevesStayAtThePlayersDecodeSizeWithoutChangingListSizes() {
+        val base = "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/x/886443919266.jpg"
+        val master = Artwork.larger("$base/100x100bb.jpg")
+        assertEquals("$base/10000x10000bb.jpg", master)
+        val display = Artwork.cover(null, master)
+        assertEquals("$base/2048x2048bb.jpg", display)
+        assertEquals(display, Artwork.cover(null, display))
+        assertEquals(display, Artwork.cover(null, "$base/100x100bb.jpg"))
+        assertEquals("$base/640x640bb.jpg", Artwork.thumb(display, Artwork.LIST_PX))
+    }
+
+    @Test fun thePlayerKeepsProviderSupportedSizesAndLocalFiles() {
+        val deezer = "https://cdn-images.dzcdn.net/images/cover/h/250x250-000000-80-0-0.jpg"
+        val archive = "https://coverartarchive.org/release/a/123-500.jpg"
+        val spotify = "https://i.scdn.co/image/ab67616d00004851aa11"
+        for (source in listOf(deezer, archive, spotify, "content://media/external/audio/albumart/3", "file:///test.png", "")) {
+            assertEquals(Artwork.larger(source), Artwork.cover(null, source))
+        }
+    }
+
     @Test fun anythingElseIsKept() {
         for (url in listOf("", "content://media/external/audio/albumart/3", "https://example.com/a.jpg",
                 "https://i.scdn.co/image/ab6761610000f178cc", "https://i.scdn.co/image/ab67616d0000b273aa11-800x800.jpg")) {

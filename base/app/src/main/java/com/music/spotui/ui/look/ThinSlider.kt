@@ -47,7 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -64,6 +64,7 @@ fun ThinSlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     onValueChangeFinished: (() -> Unit)? = null,
+    onValueChangeCancelled: (() -> Unit)? = null,
     loading: Boolean = false,
     idleHeight: Dp = 7.dp,
     activeHeight: Dp = 12.dp,
@@ -74,6 +75,7 @@ fun ThinSlider(
     onValueChange = onValueChange,
     modifier = modifier,
     onValueChangeFinished = onValueChangeFinished,
+    onValueChangeCancelled = onValueChangeCancelled,
     loading = loading,
     idleHeight = idleHeight,
     activeHeight = activeHeight,
@@ -92,6 +94,7 @@ fun ThinSlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     onValueChangeFinished: (() -> Unit)? = null,
+    onValueChangeCancelled: (() -> Unit)? = null,
     /**
      * Sends a travelling sheen across the whole bar — played *and* unplayed,
      * the bar's full thickness — for as long as it is true.
@@ -119,6 +122,7 @@ fun ThinSlider(
     // seek computed with the song shown when the player opened went past a shorter song's end).
     val change by rememberUpdatedState(onValueChange)
     val finished by rememberUpdatedState(onValueChangeFinished)
+    val cancelled by rememberUpdatedState(onValueChangeCancelled)
     // 1:1 with the finger, settled fast and without overshoot: the bar you are aiming at must not
     // grow past the place you are aiming at (it used to overshoot by ~16% on a medium-bouncy spring).
     val height by animateDpAsState(
@@ -160,36 +164,49 @@ fun ThinSlider(
             // detector took the pointer and a tap has no drag to report.
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    dragging = true
-                    val start = (down.position.x / size.width).coerceIn(0f, 1f)
-                    change(start)
-                    lastTick = start
-                    haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!pointer.pressed) {
-                            pointer.consume()
-                            break
-                        }
-                        if (pointer.positionChanged()) {
+                    val down = awaitFirstDown()
+                    if (size.width <= 0) return@awaitEachGesture
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (pointer.isConsumed || event.changes.any { it.id != down.id && it.pressed }) break
+                            val delta = pointer.position - down.position
+                            val dx = kotlin.math.abs(delta.x)
+                            val dy = kotlin.math.abs(delta.y)
+                            val crossedSlop = maxOf(dx, dy) >= viewConfiguration.touchSlop
+                            // Before claiming the gesture, give vertical drags to the player above us.
+                            if (!dragging && crossedSlop && dy >= dx) break
                             val at = (pointer.position.x / size.width).coerceIn(0f, 1f)
-                            change(at)
-                            // A detent every 2% of the track: the finger feels the bar move, as the
-                            // clock and the EQ bands around it already do.
-                            if (kotlin.math.abs(at - lastTick) >= TICK_STEP) {
-                                lastTick = at
-                                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            if (!pointer.pressed) {
+                                pointer.consume()
+                                change(at)
+                                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                                dragging = false
+                                finished?.invoke()
+                                break
                             }
-                            pointer.consume()
+                            if (dragging || crossedSlop) {
+                                pointer.consume()
+                                if (!dragging) {
+                                    dragging = true
+                                    lastTick = at
+                                    haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                                } else if (kotlin.math.abs(at - lastTick) >= TICK_STEP) {
+                                    lastTick = at
+                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                }
+                                change(at)
+                            } else {
+                                // Ancestors process Main after us; don't treat their claimed gesture as a tap.
+                                val final = awaitPointerEvent(PointerEventPass.Final)
+                                if (final.changes.any { it.id == down.id && it.isConsumed }) break
+                            }
                         }
+                    } finally {
+                        if (dragging) cancelled?.invoke()
+                        dragging = false
                     }
-
-                    dragging = false
-                    haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                    finished?.invoke()
                 }
             },
         contentAlignment = Alignment.Center,
