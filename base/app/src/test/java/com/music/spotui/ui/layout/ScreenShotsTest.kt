@@ -242,14 +242,18 @@ class ScreenShotsTest {
         TabBarContent(Routes.Library.route, {}, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = Immersive.Gutter).padding(bottom = 28.dp))
     }
 
-    private fun songState() = ImmersivePlayerState(
-        title = "Breathe Deeper", artist = "Tame Impala", album = "The Slow Rush",
+    private fun songState(title: String) = ImmersivePlayerState(
+        // A blank artist deliberately makes Artwork.lookup return null. Invented metadata alone
+        // still queries the catalogue; never let a real cover replace these file-backed fixtures.
+        title = title, artist = "", album = "Full Bleed screenshot fixture",
         playing = true, positionMs = { 74_000L }, durationMs = 372_000L,
         shuffle = true, repeatMode = ImmersiveRepeat.ALL, liked = true, explicit = true,
     )
 
     @Composable
-    private fun player(style: PlayerStyle, cover: Boolean = false, artwork: String? = null) {
+    private fun player(
+        style: PlayerStyle, cover: Boolean = false, artwork: String? = null, title: String = "Offline sleeve fixture",
+    ) {
         PlayerStylePref.set(app, style)
         com.music.spotui.data.preferences.PlayerBackdropPref.setStyle(
             app,
@@ -257,7 +261,7 @@ class ScreenShotsTest {
             else com.music.spotui.data.preferences.PlayerBackdrop.MESH,
         )
         ImmersivePlayer(
-            songState().copy(coverUrl = artwork ?: if (cover) sleeve() else ""),
+            songState(title).copy(coverUrl = artwork ?: if (cover) sleeve() else ""),
             ImmersivePlayerActions(),
             Modifier.fillMaxSize(),
         )
@@ -461,7 +465,7 @@ class ScreenShotsTest {
         val cover = frostArt(warm = true)
         warmSleeve(cover)
         dark("player-fullbleed-warm-frost", { assertFrostJoin(it, warm = true) }) {
-            player(PlayerStyle.FULL_BLEED, artwork = cover)
+            player(PlayerStyle.FULL_BLEED, artwork = cover, title = "Olive Horizon")
         }
     }
 
@@ -469,7 +473,7 @@ class ScreenShotsTest {
         val cover = frostArt(warm = false)
         warmSleeve(cover)
         dark("player-fullbleed-cool-frost", { assertFrostJoin(it, warm = false) }) {
-            player(PlayerStyle.FULL_BLEED, artwork = cover)
+            player(PlayerStyle.FULL_BLEED, artwork = cover, title = "Blue Hour")
         }
     }
 

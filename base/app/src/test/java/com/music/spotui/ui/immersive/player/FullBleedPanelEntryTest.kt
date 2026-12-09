@@ -13,6 +13,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -34,6 +35,7 @@ import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.look.LocalReduceMotion
 import com.music.spotui.ui.viewmodel.LyricsViewModel
 import java.io.File
+import java.time.Duration
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -116,7 +118,10 @@ class FullBleedPanelEntryTest {
             }
         }
         draw(600)
-        if (screenshots) shot("closed")
+        if (screenshots) {
+            awaitSharpSleeve()
+            shot("closed")
+        }
     }
 
     private fun testSleeve(): String {
@@ -149,6 +154,30 @@ class FullBleedPanelEntryTest {
         return url
     }
 
+    /**
+     * The test clock does not finish Glide's background decode. Wait for the fixture's peach sun
+     * in the sharp part of the actual rendered sleeve, not for an arbitrary Compose delay.
+     */
+    private fun awaitSharpSleeve() {
+        val looper = shadowOf(Looper.getMainLooper())
+        repeat(24) {
+            val frame = rule.onRoot().captureToImage()
+            val sun = frame.toPixelMap(
+                startX = (frame.width * 0.57f).toInt(),
+                startY = (frame.height * 0.25f).toInt(),
+                width = 1,
+                height = 1,
+            )[0, 0]
+            if (sun.red > 0.90f && sun.green in 0.65f..0.85f && sun.blue in 0.45f..0.65f) return
+            repeat(6) {
+                Thread.sleep(10)
+                looper.idleFor(Duration.ofMillis(24))
+                rule.mainClock.advanceTimeByFrame()
+            }
+        }
+        error("The test sleeve did not reach the closed Full Bleed frame")
+    }
+
     private fun shot(name: String) {
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/full-bleed-inline-$name.png")
     }
@@ -170,7 +199,7 @@ class FullBleedPanelEntryTest {
         val titleNode = rule.onNodeWithTag("fullBleedTitleHeader")
         val transport = control(R.string.immersive_player_play)
         val oldTitleTop = titleNode.bounds().top
-        val oldTransportTop = transport.bounds().top
+        val oldTransport = transport.bounds()
         val panel = rule.onNodeWithTag(panelTag)
         panel.assertDoesNotExist()
 
@@ -186,8 +215,8 @@ class FullBleedPanelEntryTest {
         panel.assertIsDisplayed()
         assertTrue("now-playing title must collapse into the top of the same player", header.top < oldTitleTop)
         assertTrue("the panel goes below the song credit", middle.top >= header.bottom)
-        assertTrue("the panel must not cover playback controls", middle.bottom <= oldTransportTop + 1f)
-        assertEquals("transport must retain its position", oldTransportTop, transport.bounds().top, 1f)
+        assertTrue("the panel must not cover playback controls", middle.bottom <= oldTransport.top + 1f)
+        assertEquals("transport must retain its position", oldTransport.top, transport.bounds().top, 1f)
         val taps = transportTaps
         transport.performClick()
         assertEquals(taps + 1, transportTaps)
@@ -196,7 +225,14 @@ class FullBleedPanelEntryTest {
         draw(motionMs)
         panel.assertDoesNotExist()
         assertEquals("title must return to its closed sleeve position", oldTitleTop, titleNode.bounds().top, 1f)
-        assertEquals("transport must still be in the same place", oldTransportTop, transport.bounds().top, 1f)
+        // A physical press shrinks the glyph about its center, independently of panel motion.
+        // Check its anchor immediately, then check the unscaled bounds after the press spring.
+        val returningTransport = transport.bounds()
+        assertEquals("transport horizontal anchor must not move", oldTransport.center.x, returningTransport.center.x, 1f)
+        assertEquals("transport vertical anchor must not move", oldTransport.center.y, returningTransport.center.y, 1f)
+        draw(500)
+        assertEquals("settled transport top must not move", oldTransport.top, transport.bounds().top, 1f)
+        assertEquals("settled transport bottom must not move", oldTransport.bottom, transport.bounds().bottom, 1f)
     }
 
     @Test fun footerLyricsAndQueueEachOpenInlineAndReturn() {
