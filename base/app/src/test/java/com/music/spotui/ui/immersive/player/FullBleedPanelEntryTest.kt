@@ -80,10 +80,10 @@ class FullBleedPanelEntryTest {
 
     private fun show(
         reduce: Boolean, screenshots: Boolean = false, buffering: Boolean = false,
-        requested: Boolean = false, initialShot: String = "closed",
+        requested: Boolean = false, initialShot: String = "closed", darkArtwork: Boolean = false,
     ) {
         PlayerStylePref.set(RuntimeEnvironment.getApplication(), PlayerStyle.FULL_BLEED)
-        val cover = if (screenshots) testSleeve() else ""
+        val cover = if (screenshots) testSleeve(darkArtwork) else ""
         savedQueue = queueState.value
         val fixture = listOf(title, "After the Rain", "Small Hours", "Quiet Coast", "Lights Across the Bay").mapIndexed { i, name ->
             SongsModel(i + 1, name, "Blue Hour", artist, cover, "local:fixture-$i")
@@ -137,25 +137,32 @@ class FullBleedPanelEntryTest {
         }
         draw(600)
         if (screenshots) {
-            awaitSharpSleeve()
+            if (darkArtwork) awaitDarkSleeve() else awaitSharpSleeve()
             shot(initialShot)
         }
     }
 
-    private fun testSleeve(): String {
+    private fun testSleeve(dark: Boolean = false): String {
         val app = RuntimeEnvironment.getApplication()
-        val file = File(app.cacheDir, "inline-panel-synthetic-sleeve.png")
+        val file = File(app.cacheDir, "inline-panel-synthetic-sleeve-$dark.png")
         val image = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(image)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(0f, 0f, 512f, 512f, 0xff8a3559.toInt(), 0xff101a3f.toInt(), Shader.TileMode.CLAMP)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        if (dark) {
+            canvas.drawColor(android.graphics.Color.BLACK)
+            paint.color = android.graphics.Color.WHITE
+            paint.strokeWidth = 7f
+            paint.style = Paint.Style.STROKE
+            listOf(15f, 256f, 497f).forEach { canvas.drawCircle(it, 236f, 84f, paint) }
+        } else {
+            paint.shader = LinearGradient(0f, 0f, 512f, 512f, 0xff8a3559.toInt(), 0xff101a3f.toInt(), Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, 512f, 512f, paint)
+            paint.shader = null
+            paint.color = 0xffffbe8e.toInt()
+            canvas.drawCircle(312f, 222f, 102f, paint)
+            paint.color = 0xff182644.toInt()
+            canvas.drawRect(0f, 272f, 512f, 512f, paint)
         }
-        canvas.drawRect(0f, 0f, 512f, 512f, paint)
-        paint.shader = null
-        paint.color = 0xffffbe8e.toInt()
-        canvas.drawCircle(312f, 222f, 102f, paint)
-        paint.color = 0xff182644.toInt()
-        canvas.drawRect(0f, 272f, 512f, 512f, paint)
         file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
         val url = "file://${file.absolutePath}"
@@ -194,6 +201,36 @@ class FullBleedPanelEntryTest {
             }
         }
         error("The test sleeve did not reach the closed Full Bleed frame")
+    }
+
+    private fun awaitDarkSleeve() {
+        val looper = shadowOf(Looper.getMainLooper())
+        repeat(32) {
+            val frame = rule.onRoot().captureToImage()
+            val sample = frame.toPixelMap(startX = frame.width / 2, width = 1)
+            // A bright stroke near the middle confirms it did not merely draw a black placeholder.
+            val hasArt = (frame.height / 7 until frame.height * 2 / 5).any { sample[0, it].red > 0.8f }
+            val join = sample[0, (frame.height * 0.595f).toInt()]
+            if (hasArt && join.red < 0.065f && join.green < 0.065f && join.blue < 0.065f) return
+            repeat(6) {
+                Thread.sleep(10)
+                looper.idleFor(Duration.ofMillis(24))
+                rule.mainClock.advanceTimeByFrame()
+            }
+        }
+        error("The cover did not retain its near-black edge at the artwork/frost join")
+    }
+
+    @Test fun blackArtAndControlsShareOneDarkBackgroundInBothModes() {
+        show(reduce = false, screenshots = true, initialShot = "dark-default", darkArtwork = true)
+        val control = control(R.string.immersive_player_play)
+        val before = control.bounds()
+        val app = RuntimeEnvironment.getApplication()
+        rule.runOnIdle { ImmersiveGlassRefreshPref.set(app, true) }
+        draw(650)
+        awaitDarkSleeve()
+        assertEquals(before.top, control.bounds().top, 1f)
+        shot("dark-extended")
     }
 
     private fun shot(name: String) {

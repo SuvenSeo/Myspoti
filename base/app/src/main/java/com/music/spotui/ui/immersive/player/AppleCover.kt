@@ -226,6 +226,35 @@ private object AppleFrostTransform : BitmapTransformation() {
     override fun hashCode(): Int = KEY.hashCode()
 }
 
+/**
+ * Detect a genuinely dark, neutral cover with a dark bottom edge. A bright B&W cover,
+ * or a cover with a substantially colored upper half, keeps the normal artwork tint.
+ * Read a bounded grid once per software bitmap, never in draw or animation.
+ */
+internal fun usesDarkAppleFrost(bitmap: Bitmap): Boolean {
+    val count = 12
+    var dark = 0
+    var darkEdge = 0
+    var colored = 0
+    for (y in 0 until count) {
+        val row = (y * 2 + 1) * bitmap.height / (count * 2)
+        for (x in 0 until count) {
+            val col = (x * 2 + 1) * bitmap.width / (count * 2)
+            val pixel = bitmap.getPixel(col, row)
+            val r = (pixel ushr 16) and 0xff
+            val g = (pixel ushr 8) and 0xff
+            val b = pixel and 0xff
+            val bright = maxOf(r, g, b)
+            if (bright - minOf(r, g, b) > 28) colored++
+            if (bright <= 31) {
+                dark++
+                if (y >= 9) darkEdge++
+            }
+        }
+    }
+    return dark >= 80 && darkEdge >= 27 && colored <= 8
+}
+
 @Composable
 internal fun AppleCoverBackground(palette: MeshPalette, imageUrl: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current.applicationContext
@@ -248,11 +277,17 @@ internal fun AppleCoverBackground(palette: MeshPalette, imageUrl: String?, modif
         onDispose { target?.let(requests::clear) }
     }
 
-    val tint = layaPaletteBackground(palette)
-    // A translucent scrim carries the foreground without replacing the album pigments.
-    // The top is covered by the sharp artwork, the whole lower 40% retains the frost.
-    val scrim = remember(tint) {
-        Brush.verticalGradient(
+    val darkCover = remember(frost) { frost?.let(::usesDarkAppleFrost) ?: false } && !Immersive.light
+    val tint = if (darkCover) Color(0xFF080808) else layaPaletteBackground(palette)
+    // Normal covers keep their existing color wash. With a near-black edge the charcoal
+    // scrim was brighter than the art and made its fade look like a horizontal boundary.
+    // Keep the frost near black through that join and bring the blurred detail back gradually.
+    val scrim = remember(tint, darkCover) {
+        if (darkCover) Brush.verticalGradient(
+            0f to tint.copy(alpha = 0.96f),
+            0.64f to tint.copy(alpha = 0.96f),
+            1f to tint.copy(alpha = 0.80f),
+        ) else Brush.verticalGradient(
             0f to tint.copy(alpha = 0.48f),
             APPLE_COVER_SHARE to tint.copy(alpha = 0.68f),
             1f to tint.copy(alpha = 0.76f),
