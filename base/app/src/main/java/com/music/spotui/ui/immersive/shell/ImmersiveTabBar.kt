@@ -216,7 +216,7 @@ internal fun TabBarContent(
     val labels = pillTabs.map { barLabel(it) }
 
     // A factory, not a value: each of the surfaces gets its own glass modifier.
-    val glassSurface: @Composable () -> Modifier = { Modifier.immersiveGlassSurface(pillShape) }
+    val glassSurface: @Composable () -> Modifier = { Modifier.immersiveBrowsingChromeSurface(pillShape) }
 
     BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.BottomCenter) {
         val showLabels = rememberShowTabLabels(labels)

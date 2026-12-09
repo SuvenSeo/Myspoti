@@ -1121,6 +1121,14 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     ),
                 )
             }
+            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_immersive_glass_refresh_title),
+                    checked = com.music.spotui.data.preferences.ImmersiveGlassRefreshPref.on,
+                    onChecked = { com.music.spotui.data.preferences.ImmersiveGlassRefreshPref.set(ctx, it) },
+                    detail = stringResource(R.string.settings_immersive_glass_refresh_detail),
+                )
+            }
             // The look's glass as the app's own opaque raised material (iOS's Reduce Transparency).
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
                 ImmersiveSwitchRow(

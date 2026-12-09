@@ -283,7 +283,7 @@ private fun MinimizedTabPill(selectedTab: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(PILL_SIZE)
-            .immersiveGlassSurface(CircleShape, interactionSource = source)
+            .immersiveBrowsingChromeSurface(CircleShape, interactionSource = source)
             .clickable(
                 interactionSource = source,
                 indication = null,

@@ -3,7 +3,7 @@ name: Immersive Android emulator smoke
 on:
   workflow_dispatch:
   push:
-    branches: ["release/sonnet-11.0.0"]
+    branches: ["release/sonnet-11.1.0"]
     paths: ["base/**", ".github/workflows/immersive-emulator.yml"]
 
 permissions:

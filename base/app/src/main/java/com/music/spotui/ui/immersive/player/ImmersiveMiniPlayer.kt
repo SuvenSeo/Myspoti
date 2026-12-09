@@ -64,7 +64,7 @@ import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.titleMarquee
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion
-import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
+import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.navigation.PlayerSheet
 import com.music.spotui.ui.navigation.miniPlayerAnchor
@@ -126,7 +126,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
                 // Where the full player rises from and sinks back to; cleared with this capsule.
                 .miniPlayerAnchor()
                 .miniPlayerGestures()
-                .immersiveGlassSurface(shape, interactionSource = capsuleSource)
+                .immersiveBrowsingChromeSurface(shape, interactionSource = capsuleSource)
                 .clip(shape)
                 .clickable(interactionSource = capsuleSource, indication = null) { PlayerSheet.show() }
                 .padding(horizontal = 12.dp, vertical = 8.dp),

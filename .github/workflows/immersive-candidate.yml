@@ -3,7 +3,7 @@ name: Immersive Android candidate
 on:
   workflow_dispatch:
   push:
-    branches: ["release/sonnet-11.0.0"]
+    branches: ["release/sonnet-11.1.0"]
 
 permissions:
   contents: read
@@ -33,6 +33,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: App tests and debug APK
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+      - name: Compile the opt-in performance test APK
+        run: ./gradlew -PsonnetMacrobenchmark :macrobenchmark:assembleDebugAndroidTest
+      - name: Host performance harness tests
+        working-directory: .
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools -p 'sonnet*_test.py'
       - uses: actions/upload-artifact@v7
         if: always()
         with:

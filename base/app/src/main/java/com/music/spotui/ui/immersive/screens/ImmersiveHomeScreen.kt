@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -48,9 +49,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,6 +93,7 @@ import com.music.spotui.ui.immersive.shell.LocalImmersiveBackdrop
 import com.music.spotui.ui.immersive.shell.ImmersiveHeaderContentHeight
 import com.music.spotui.ui.immersive.shell.rememberImmersiveBackdrop
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
+import com.music.spotui.ui.immersive.shell.immersiveAlbumShelfSurface
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
 import com.music.spotui.ui.immersive.shell.LocalBarControlSize
@@ -109,6 +114,7 @@ import com.music.spotui.ui.viewmodel.HomeViewModel
  * end, the facet pills, then the feed — the first carousel as big cards, the rest as shelves. The
  * data, clicks, prefetch and profile actions are those of the Classic Home screen.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun ImmersiveHomeScreen(navController: NavController) {
     val homeViewModel: HomeViewModel = viewModel()
@@ -142,10 +148,11 @@ fun ImmersiveHomeScreen(navController: NavController) {
         )
     }
 
-    // The context playing right now (empty while paused), derived once for every card: a card
-    // only recomposes when its own answer flips, not on every change of the player's state.
+    // Share the current context, then let each card observe only its own Boolean.
     val playingContext = remember {
-        derivedStateOf { if (Graph.currentSongState.playingState.value) SongPlayer.nowPlaying.value.contextUri else "" }
+        derivedStateOf(structuralEqualityPolicy()) {
+            if (Graph.currentSongState.playingState.value) SongPlayer.nowPlaying.value.contextUri else ""
+        }
     }
 
     // Podcasts can be off: their shows and episodes then leave the feed.
@@ -158,16 +165,11 @@ fun ImmersiveHomeScreen(navController: NavController) {
     // Liked Songs leads the shortcuts when Spotify's grid does not carry it.
     val likedName = stringResource(R.string.collection_liked_songs_title)
     val shortcuts = remember(gridSection, likedName) { gridSection?.items?.withLikedFirst(likedName) }
-    // The shortcuts at the top load in the background, ready before a tap.
-    LaunchedEffect(shortcuts?.map { it.name }) {
-        val top = shortcuts.orEmpty().mapNotNull { item ->
-            when (item) {
-                is HomeItem.Album -> item.id.takeIf { it.isNotBlank() }?.let { "album" to it }
-                is HomeItem.Playlist -> if (item.id == Api.HomeCache.LIKED_SONGS_ID) "liked" to "" else item.id.takeIf { it.isNotBlank() }?.let { "playlist" to it }
-                else -> null
-            }
-        }
-        if (top.isNotEmpty()) ContextViewModel.prefetchSoon(top)
+    // Names are display copy, not fetch identity. A refreshed shortcut may have the same name
+    // and a different target, or the same target with a new title.
+    val shortcutTargets = remember(shortcuts) { homePrefetchTargets(shortcuts.orEmpty()) }
+    LaunchedEffect(shortcutTargets) {
+        if (shortcutTargets.isNotEmpty()) ContextViewModel.prefetchSoon(shortcutTargets)
     }
 
     // The header's own collapse, shared by its glass and the facets bar's so the two fade in together.
@@ -206,7 +208,10 @@ fun ImmersiveHomeScreen(navController: NavController) {
                 // bars' glass refracts the same light the cards' glass does.
                 modifier = Modifier.fillMaxSize().immersiveHazeSource()
                     .drawBehind { drawHomeWash(wash) }
-                    .immersiveChromeScroll(),
+                    .immersiveChromeScroll()
+                    .then(if (feed?.sections?.isNotEmpty() == true) {
+                        Modifier.semantics { testTagsAsResourceId = true }.testTag("sonnet_home_scroll")
+                    } else Modifier),
             ) {
                 when {
                     feed != null && feed.sections.isNotEmpty() -> {
@@ -413,15 +418,20 @@ private fun visibleSections(feed: HomeFeedModel): List<HomeSection> =
     if (Features.PODCASTS) feed.sections
     else feed.sections.map { s -> s.copy(items = s.items.filterNot { it is HomeItem.Show }) }.filter { it.items.isNotEmpty() }
 
+private fun HomeItem.prefetchTarget(): Pair<String, String>? = when (this) {
+    is HomeItem.Album -> id.takeIf { it.isNotBlank() }?.let { "album" to it }
+    is HomeItem.Playlist -> if (id == Api.HomeCache.LIKED_SONGS_ID) "liked" to ""
+        else id.takeIf { it.isNotBlank() }?.let { "playlist" to it }
+    else -> null
+}
+
+/** Keep the visible priority while avoiding duplicate requests for the same kind and ID. */
+internal fun homePrefetchTargets(items: List<HomeItem>): List<Pair<String, String>> =
+    items.mapNotNull { it.prefetchTarget() }.distinct()
+
 /** Albums and playlists start loading under the finger. */
 private fun prefetchHomeItem(item: HomeItem) {
-    when (item) {
-        is HomeItem.Album -> if (item.id.isNotBlank()) ContextViewModel.prefetch("album", item.id)
-        is HomeItem.Playlist ->
-            if (item.id == Api.HomeCache.LIKED_SONGS_ID) ContextViewModel.prefetch("liked", "")
-            else if (item.id.isNotBlank()) ContextViewModel.prefetch("playlist", item.id)
-        else -> {}
-    }
+    item.prefetchTarget()?.let { (type, id) -> ContextViewModel.prefetch(type, id) }
 }
 
 private fun onHomeItemClick(navController: NavController, item: HomeItem) {
@@ -455,11 +465,12 @@ private fun HomeItem.cardKind(): String = when (this) {
     is HomeItem.Show -> if (isEpisode) "episode" else "show"
 }
 
-/** True while this card's album, playlist or artist is the playing context, [playingContext]. */
-private fun HomeItem.isPlayingIn(playingContext: String): Boolean {
-    val uri = contextUri()
-    return uri.isNotEmpty() && playingContext == uri
-}
+/** Invalidates this card only when it becomes active or stops being active. */
+@Composable
+internal fun rememberHomeCardPlaying(uri: String, playingContext: State<String>): State<Boolean> =
+    remember(uri, playingContext) {
+        derivedStateOf(structuralEqualityPolicy()) { uri.isNotEmpty() && playingContext.value == uri }
+    }
 
 /**
  * Keys for the cards of a shelf: the uri they open, or their kind and name for those with none
@@ -507,7 +518,7 @@ private fun HeroSection(navController: NavController, section: HomeSection, play
                         modifier = Modifier.width(cardWidth).pressHint(hint)
                             .immersiveGlassSurface(Immersive.Card)
                             .padding(HomeCardInset),
-                        playing = item.isPlayingIn(playingContext.value),
+                        playing = rememberHomeCardPlaying(item.contextUri(), playingContext).value,
                     )
                 }
             }
@@ -523,18 +534,18 @@ private fun ShelfSection(navController: NavController, section: HomeSection, pla
         items(section.items.size, key = { keys[it] }, contentType = { section.items[it].cardKind() }) { i ->
             val item = section.items[i]
             val hint = remember(item) { { prefetchHomeItem(item) } }
+            val card = Modifier.width(com.music.spotui.ui.immersive.components.ImmersiveShelfCardWidth).pressHint(hint)
+            val plate = if (item is HomeItem.Album) card.immersiveAlbumShelfSurface(Immersive.Card)
+                else card.immersiveGlassSurface(Immersive.Card)
             ImmersiveShelfCard(
                 title = item.name,
                 subtitle = item.cardSubtitle(),
                 imageUrl = item.imageUrl,
                 onClick = { onHomeItemClick(navController, item) },
-                // A glass plate with the card's own cover and caption inside it.
-                modifier = Modifier.width(com.music.spotui.ui.immersive.components.ImmersiveShelfCardWidth)
-                    .pressHint(hint)
-                    .immersiveGlassSurface(Immersive.Card)
-                    .padding(HomeCardInset),
+                // Album shelves can opt into a lighter plate; keep the inset and gesture target.
+                modifier = plate.padding(HomeCardInset),
                 round = item is HomeItem.Artist,
-                playing = item.isPlayingIn(playingContext.value),
+                playing = rememberHomeCardPlaying(item.contextUri(), playingContext).value,
                 badge = if (item is HomeItem.Show && !item.isEpisode) ({
                     com.music.spotui.ui.components.NewEpisodeDot(item.id, Immersive.Accent, Modifier.align(Alignment.TopEnd).padding(8.dp))
                 }) else null,
@@ -555,42 +566,48 @@ private fun ShortcutGrid(navController: NavController, items: List<HomeItem>, pl
         items.chunked(cols).forEach { rowItems ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 rowItems.forEach { item ->
-                    val playing = item.isPlayingIn(playingContext.value)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .weight(1f)
-                            // A least height: 56 dp at the default text size, taller when the
-                            // phone's text size makes the two-line name need it (Dynamic Type).
-                            .heightIn(min = 56.dp)
-                            .pressHint { prefetchHomeItem(item) }
-                            // A plate of the app's glass, the cover sitting in it with its rim showing.
-                            .immersiveGlassSurface(Immersive.CoverMedium)
-                            .immersiveClickable(onClick = { onHomeItemClick(navController, item) }),
-                    ) {
-                        ImmersiveCover(
-                            url = item.imageUrl,
-                            // Inset, so the plate's rim runs all the way round it instead of
-                            // vanishing under the cover at the tile's own edge.
-                            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).size(48.dp),
-                            shape = Immersive.CoverSmall,
-                            border = false,
-                        )
-                        Text(
-                            text = item.name,
-                            style = Immersive.Subhead.copy(
-                                color = if (playing) Immersive.AccentInk else Immersive.Text,
-                                fontWeight = FontWeight.SemiBold,
-                                lineHeight = 17.sp,
-                            ),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp).weight(1f),
-                        )
-                    }
+                    ShortcutTile(item, navController, playingContext, Modifier.weight(1f))
                 }
                 repeat(cols - rowItems.size) { Box(Modifier.weight(1f)) }
             }
         }
+    }
+}
+
+/** A tile restart scope of its own: a change must not invalidate the whole shortcut grid. */
+@Composable
+private fun ShortcutTile(item: HomeItem, navController: NavController, playingContext: State<String>, modifier: Modifier) {
+    val playing = rememberHomeCardPlaying(item.contextUri(), playingContext).value
+    val hint = remember(item) { { prefetchHomeItem(item) } }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            // A least height: 56 dp at the default text size, taller when the
+            // phone's text size makes the two-line name need it (Dynamic Type).
+            .heightIn(min = 56.dp)
+            .pressHint(hint)
+            // A plate of the app's glass, the cover sitting in it with its rim showing.
+            .immersiveGlassSurface(Immersive.CoverMedium)
+            .immersiveClickable(onClick = { onHomeItemClick(navController, item) }),
+    ) {
+        ImmersiveCover(
+            url = item.imageUrl,
+            // Inset, so the plate's rim runs all the way round it instead of
+            // vanishing under the cover at the tile's own edge.
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).size(48.dp),
+            shape = Immersive.CoverSmall,
+            border = false,
+        )
+        Text(
+            text = item.name,
+            style = Immersive.Subhead.copy(
+                color = if (playing) Immersive.AccentInk else Immersive.Text,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 17.sp,
+            ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp).weight(1f),
+        )
     }
 }
