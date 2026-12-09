@@ -196,6 +196,7 @@ fun SweptLyricLine(
     laneLocked: Boolean = false,
     /** What the words are set in. */
     color: Color = Color.White,
+    sourceTimedOnsets: Boolean = false,
 ) {
     var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
 
@@ -290,7 +291,7 @@ fun SweptLyricLine(
             // a walk of their words.
             position >= line.endMs -> drawContent()
             // Not started: nothing lit, the dim copy is the whole of it.
-            position <= line.timeMs -> Unit
+            (if (sourceTimedOnsets) position < line.animatesFromMs else position <= line.timeMs) -> Unit
             else -> layout?.let {
                 sweepTo(it, line.revealedChars(position), line.sweepSpans, feather)
             }

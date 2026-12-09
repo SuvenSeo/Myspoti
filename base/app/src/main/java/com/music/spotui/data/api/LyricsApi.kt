@@ -409,9 +409,9 @@ object LyricsApi {
                 }
             })
 
-        private fun wordsJson(ws: List<LyricWord>) = JSONArray().also { wa -> ws.forEach { w -> wa.put(JSONArray(listOf(w.startMs, w.endMs, w.text))) } }
+        private fun wordsJson(ws: List<LyricWord>) = JSONArray().also { wa -> ws.forEach { w -> wa.put(JSONArray(listOf(w.startMs, w.endMs, w.text, w.hasSourceEnd))) } }
 
-        private fun wordsOf(wa: JSONArray?) = wa?.let { List(it.length()) { j -> it.getJSONArray(j).let { w -> LyricWord(w.getLong(0), w.getLong(1), w.getString(2)) } } }
+        private fun wordsOf(wa: JSONArray?) = wa?.let { List(it.length()) { j -> it.getJSONArray(j).let { w -> LyricWord(w.getLong(0), w.getLong(1), w.getString(2), w.optBoolean(3, false)) } } }
 
         // Entries written before translations, voices and backing vocals existed lack their keys: they read as none.
         fun decode(o: JSONObject): Lyrics {
@@ -526,16 +526,38 @@ object LyricsApi {
         val sp = spotify.await()
         // Shown at once while the word timings or the backing vocals are looked for (reported: lyrics slow to come).
         if (sp != null) showEarly(track, sp)
-        if (sp != null && sp.wordSynced && sp.uncapped) {
-            kugou.cancel()
-            return@coroutineScope withBacks(sp, plus, red)
+        val timed = selectWordTiming(
+            spotify = sp,
+            candidates = listOf({ plus.await() }, { red.await() }, { kugou.await() }),
+            align = { candidate -> alignTo(candidate, sp)?.copy(colors = sp?.colors) },
+        )
+        if (timed != null) {
+            if (timed === sp) kugou.cancel()
+            withBacks(timed, plus, red)
+        } else sp ?: lineFallbacks(track)
+    }
+
+    /** Prefer a viable interval source; retain real starts when nobody supplies ends. */
+    internal suspend fun selectWordTiming(
+        spotify: Lyrics?,
+        candidates: List<suspend () -> Lyrics?>,
+        align: (Lyrics) -> Lyrics?,
+    ): Lyrics? {
+        fun Lyrics.hasStarts() = synced && lines.any { line ->
+            line.words.orEmpty().any { it.startMs >= 0 && it.text.isNotBlank() }
         }
-        val words = (plus.await() ?: red.await() ?: kugou.await())?.takeIf { it.wordSynced }
-        when {
-            words != null -> alignTo(words, sp)?.copy(colors = sp?.colors)?.let { withBacks(it, plus, red) } ?: sp
-            sp != null -> sp
-            else -> lineFallbacks(track)
+        fun Lyrics.hasIntervals() = lines.any { line ->
+            line.words.orEmpty().any { it.hasSourceEnd && it.startMs >= 0 && it.endMs > it.startMs && it.text.isNotBlank() }
         }
+        var startsOnly = spotify?.takeIf { it.uncapped && it.hasStarts() }
+        if (startsOnly?.hasIntervals() == true) return startsOnly
+        for (answer in candidates) {
+            val candidate = answer()?.takeIf { it.hasStarts() } ?: continue
+            val adjusted = align(candidate) ?: continue
+            if (adjusted.hasIntervals()) return adjusted
+            if (startsOnly == null) startsOnly = adjusted
+        }
+        return startsOnly
     }
 
     /**
@@ -1079,7 +1101,7 @@ object LyricsApi {
             val start = tagMs(m)
             val end = marks.getOrNull(i + 1)?.let { tagMs(it) } ?: (lineEndMs ?: (start + 500L))
             val text = body.substring(m.range.last + 1, marks.getOrNull(i + 1)?.range?.first ?: body.length).trim()
-            if (text.isEmpty()) null else LyricWord(start, if (end > start) end else start + 300L, text)
+            if (text.isEmpty()) null else LyricWord(start, if (end > start) end else start + 300L, text, hasSourceEnd = false)
         }
     }
 

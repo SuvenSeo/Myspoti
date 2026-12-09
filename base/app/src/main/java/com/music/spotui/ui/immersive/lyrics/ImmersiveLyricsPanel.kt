@@ -121,7 +121,7 @@ import com.music.spotui.ui.look.UNSUNG_ALPHA
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.look.lastPress
 import com.music.spotui.ui.look.tapTime
-import com.music.spotui.ui.look.toSwept
+import com.music.spotui.ui.look.toSourceTimedSweep
 import com.music.spotui.ui.viewmodel.LyricsViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -319,7 +319,7 @@ private const val INTRO_GAP_MIN_MS = 3_000L
 /** How long a break at the very end is counted over. */
 private const val TRAILING_GAP_MS = 5_000L
 
-private fun panelLines(lyrics: Lyrics, synced: Boolean): List<PanelLine> {
+private fun panelLines(lyrics: Lyrics, synced: Boolean, wordSync: Boolean): List<PanelLine> {
     val source = lyrics.lines
     val out = ArrayList<PanelLine>(source.size + 1)
     if (synced) {
@@ -337,9 +337,9 @@ private fun panelLines(lyrics: Lyrics, synced: Boolean): List<PanelLine> {
             val background = line.background?.trim()?.takeIf { it.isNotEmpty() }
             val romanization = line.romanization?.trim()?.takeIf { it.isNotEmpty() && !it.equals(line.text.trim(), ignoreCase = true) }
             out += PanelLine(
-                line.timeMs, line.text, false, 0L, line.toSwept(next), index,
+                line.timeMs, line.text, false, 0L, line.toSourceTimedSweep(synced && wordSync), index,
                 voice = line.voice, background = background,
-                backgroundSwept = if (synced && background != null) backgroundSwept(line, next) else null,
+                backgroundSwept = if (synced && wordSync && background != null) backgroundSwept(line) else null,
                 romanization = romanization,
             )
         }
@@ -348,13 +348,13 @@ private fun panelLines(lyrics: Lyrics, synced: Boolean): List<PanelLine> {
 }
 
 /** The backing vocals of [line] as the sweep draws them, brackets off the words; null when they are not timed. */
-private fun backgroundSwept(line: LyricLine, nextLineMs: Long?): SweptLine? {
+private fun backgroundSwept(line: LyricLine): SweptLine? {
     val words = line.backgroundWords.orEmpty()
         .map { it.copy(text = it.text.replace("(", "").replace(")", "")) }
         .filter { it.text.isNotBlank() }
     if (words.isEmpty()) return null
     val text = words.joinToString("") { it.text }.trim()
-    return LyricLine(words.first().startMs, text, words).toSwept(nextLineMs).takeIf { it.isWordSynced }
+    return LyricLine(words.first().startMs, text, words).toSourceTimedSweep(enabled = true).takeIf { it.isWordSynced }
 }
 
 /**
@@ -438,7 +438,10 @@ private fun LyricsList(
     val picked by vm.picked.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     val isSynced = remember(lyrics) { lyrics.synced && lyrics.lines.any { it.timeMs > 0L } }
-    val rows = remember(lyrics, isSynced) { panelLines(lyrics, isSynced) }
+    // The same persisted setting that changes provider ordering also governs the rendering of
+    // cached, manually chosen and extension lyrics. Opening a panel always reads the latest value.
+    val wordSync = remember(context) { com.music.spotui.data.preferences.isLyricsWordSync(context) }
+    val rows = remember(lyrics, isSynced, wordSync) { panelLines(lyrics, isSynced, wordSync) }
     val duet = remember(lyrics) { lyrics.hasDuet }
     val playing = Graph.currentSongState.playingState.value
     val head = rememberLyricsPlayhead(trackKey, playing && isSynced)
@@ -1106,11 +1109,12 @@ private fun PanelVoice(
         // already sung is fully revealed and one still to come is not, which falls out of the
         // same arithmetic. Animating the tail lets a finished line close up as it dims away.
         val tail by animateFloatAsState(
-            targetValue = if (sung) 1f else UNSUNG_ALPHA.coerceAtLeast(0.78f),
+            targetValue = if (sung) 1f else if (isActive && !browsing) 0.60f else 0.78f,
             label = "lyricTail",
         )
         SweptLyricLine(
             line = row.swept,
+            sourceTimedOnsets = true,
             clock = clock,
             style = style,
             dimAlpha = tail,
@@ -1118,7 +1122,7 @@ private fun PanelVoice(
             // Browsing keeps the sweep but skips the bloom: a playback flourish, not a reading aid.
             glowAlpha = if (browsing) 0f else glowAlpha,
             glowRoom = room,
-            feather = isActive,
+            feather = false,
             color = color,
             alignEnd = lane == true,
             laneLocked = lane != null,
@@ -1164,7 +1168,9 @@ private fun PanelBackground(
     if (swept != null && synced) {
         val tail by animateFloatAsState(if (sung) 1f else UNSUNG_ALPHA, label = "lyricBackgroundTail")
         SweptLyricLine(
-            line = swept, clock = clock, style = style, dimAlpha = tail, modifier = dimmer,
+            line = swept,
+            sourceTimedOnsets = true,
+            clock = clock, style = style, dimAlpha = tail, modifier = dimmer,
             rise = false, color = color, alignEnd = lane == true, laneLocked = lane != null,
         )
     } else {
