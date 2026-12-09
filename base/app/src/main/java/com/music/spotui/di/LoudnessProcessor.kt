@@ -43,9 +43,9 @@ object Loudness {
  *
  * A song's gain is its measured loudness against the level set in the settings, within
  * [Loudness.GAIN_LIMIT_DB] (see [Loudness.gainDb]). A song without an analysis yet plays as it
- * came: the gain appears when the measurement arrives, gliding over a few milliseconds rather than
- * stepping. Each item starts with a straight 50 ms ramp from unity, so the first frames of a loud
- * or quiet song do not click. A boost that would push a peak past full scale is caught by a limiter
+ * came for this play. A late measurement is used on a later play, not applied to audible music.
+ * On flush, restore the selected gain directly so seeking or rebuffering doesn't reset it to unity.
+ * A boost that would push a peak past full scale is caught by a limiter
  * at -0.1 dBFS, the ceiling the equalizer and the spatial stage use. Off, or with nothing to
  * change, it copies its input as it came. 16-bit and float PCM; anything else passes untouched
  * (the processor is then inactive).
@@ -57,9 +57,6 @@ class LoudnessProcessor : BaseAudioProcessor() {
 
     private var channels = 0
     private var float = false
-    private var rampFrames = 0
-    private var rampLeft = 0
-    private var rampStep = 0f
     private var gain = 1f
     private var limiterGain = 1f
     private var release = 0f
@@ -70,13 +67,15 @@ class LoudnessProcessor : BaseAudioProcessor() {
         songLufs = lufs?.takeUnless { it.isNaN() }
     }
 
+    /** The measurement selected for this play, not a late result in the cache. */
+    fun measuredLufs(): Float? = songLufs
+
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
         if ((enc != C.ENCODING_PCM_16BIT && enc != C.ENCODING_PCM_FLOAT) || inputAudioFormat.channelCount < 1 || inputAudioFormat.sampleRate <= 0)
             return AudioProcessor.AudioFormat.NOT_SET
         channels = inputAudioFormat.channelCount
         float = enc == C.ENCODING_PCM_FLOAT
-        rampFrames = inputAudioFormat.sampleRate * RAMP_MS / 1000
         // Back up in about 200 ms once a peak has passed.
         release = 1f - exp(-1f / (0.2f * inputAudioFormat.sampleRate))
         frame = FloatArray(channels)
@@ -84,15 +83,12 @@ class LoudnessProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush() {
-        // A new item starts at unity and ramps to its gain: no click, and heard within 50 ms.
-        gain = 1f; limiterGain = 1f
-        val target = 10f.pow(Loudness.gainDb(songLufs, Loudness.level) / 20f)
-        rampLeft = rampFrames
-        rampStep = if (rampFrames > 0) (target - 1f) / rampFrames else 0f
+        gain = 10f.pow(Loudness.gainDb(songLufs, Loudness.level) / 20f)
+        limiterGain = 1f
     }
 
     override fun onReset() {
-        channels = 0; rampFrames = 0; rampLeft = 0; frame = FloatArray(0)
+        channels = 0; frame = FloatArray(0)
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -100,7 +96,7 @@ class LoudnessProcessor : BaseAudioProcessor() {
         val target = 10f.pow(Loudness.gainDb(songLufs, Loudness.level) / 20f)
         if (abs(target - 1f) < SETTLED && abs(gain - 1f) < SETTLED && limiterGain > 1f - SETTLED) {
             // Nothing to change: the exact copy, nothing computed.
-            gain = 1f; limiterGain = 1f; rampLeft = 0
+            gain = 1f; limiterGain = 1f
             val out = replaceOutputBuffer(inputBuffer.remaining())
             out.put(inputBuffer)
             out.flip()
@@ -114,12 +110,9 @@ class LoudnessProcessor : BaseAudioProcessor() {
         var left = frames
         while (left > 0) {
             val block = min(left, GLIDE_FRAMES)
-            // A gain that changed mid-song (a measurement arriving, another level) glides as the
-            // other stages' changes do; the item's own gain ramps below it, frame by frame.
-            if (rampLeft == 0) {
-                gain += (target - gain) * GLIDE_RATE
-                if (abs(target - gain) < SETTLED) gain = target
-            }
+            // Explicit level changes and gapless boundaries without a flush glide to their target.
+            gain += (target - gain) * GLIDE_RATE
+            if (abs(target - gain) < SETTLED) gain = target
             repeat(block) {
                 var peak = 0f
                 for (c in 0 until channels) {
@@ -133,7 +126,6 @@ class LoudnessProcessor : BaseAudioProcessor() {
                     val s = frame[c] * limiterGain
                     if (float) out.putFloat(s) else out.putShort((s * 32768f).roundToInt().coerceIn(-32768, 32767).toShort())
                 }
-                if (rampLeft > 0) { gain += rampStep; rampLeft-- }
             }
             left -= block
         }
@@ -145,8 +137,6 @@ class LoudnessProcessor : BaseAudioProcessor() {
         const val GLIDE_FRAMES = 64
         /** The part of what is left of a change made at each step (about 18 ms to get there). */
         const val GLIDE_RATE = 0.08f
-        /** The ramp an item starts with: long enough not to be heard as a step, short enough to miss nothing. */
-        const val RAMP_MS = 50
         const val SETTLED = 0.001f
         /** -0.1 dBFS. */
         const val CEILING = 0.9886f

@@ -932,11 +932,13 @@ object Extensions {
      */
     suspend fun audio(track: TrackInfo, timeoutMs: Long = AUDIO_MS, ahead: Boolean = false): AudioStream? {
         if (!isReady) return null
+        val strict = com.music.spotui.data.preferences.StrictLosslessPref.on
+        val fallback = if (strict) "Strict FLAC: no Spotify fallback" else "Spotify"
         val attempt = attempts.start(track.id, track.title, ahead)
         // None had it a moment ago: not asked again (a queue reaching it, a replay, a resume).
         if (misses.skips(track.id, ahead)) {
             Logbook.log("audio: ${track.title}${if (ahead) " (ahead)" else ""} not asked again: no extension had it under a minute ago")
-            attempts.update(attempt) { it.copy(fallback = "Spotify: no extension had it under a minute ago, not asked again") }
+            attempts.update(attempt) { it.copy(fallback = "$fallback: no extension had it under a minute ago, not asked again") }
             return null
         }
         // Picked right after launch: the audio sources still loading are waited for, not skipped.
@@ -950,7 +952,7 @@ object Extensions {
         // Without it the sources would say "not found" (they match by it): not a miss of the song,
         // nothing recorded, the caller falls back for now and the song is asked again later.
         if (withIsrc.isrc.isNullOrBlank() && !app.myspoti.host.android.MyspotiRuntime.api.ready.value) {
-            attempts.update(attempt) { it.copy(fallback = "Spotify: no ISRC yet (Spotify not ready)") }
+            attempts.update(attempt) { it.copy(fallback = "$fallback: no ISRC yet (Spotify not ready)") }
             return null
         }
         val input = AudioQuery.toJson(withIsrc, ahead)
@@ -964,7 +966,7 @@ object Extensions {
             }
         val asked = available(Hook.AUDIO_SOURCE, skipped)
         if (asked.isEmpty()) {
-            attempts.update(attempt) { it.copy(asked = skipped.toList(), fallback = "Spotify: no source to ask") }
+            attempts.update(attempt) { it.copy(asked = skipped.toList(), fallback = "$fallback: no source to ask") }
             return null
         }
         val label = "${track.title}${if (ahead) " (ahead)" else ""}"
@@ -974,15 +976,18 @@ object Extensions {
         // All asked at once; a slow source above one that answered is waited for briefly, not to its limit.
         val found = HookDispatch.firstInOrderWithin(asked, AUDIO_GRACE_MS) { (id, rt) ->
             val a = ask(id, rt, Hook.AUDIO_SOURCE, input, timeoutMs, AudioStream::parse)
-            answers[id] = PlayAttempt.Ask(id, a.outcome.key, a.ms, detail = a.outcome.detail)
-            a.value
+            val accepted = a.value?.takeIf { LosslessRoutePolicy.accept(strict, it) }
+            val rejected = a.value != null && accepted == null
+            answers[id] = PlayAttempt.Ask(id, if (rejected) "quality_unavailable" else a.outcome.key, a.ms,
+                detail = if (rejected) "FLAC not declared" else a.outcome.detail)
+            accepted
         }
         val ms = System.currentTimeMillis() - t0
         // A source cut short because one above it answered was not needed.
         val all = skipped + asked.map { (id, _) -> answers[id] ?: PlayAttempt.Ask(id, Outcome.Skipped().key, ms, "not needed: another source answered first") }
         if (found == null) {
             Logbook.log("audio: no extension had $label ($ms ms)"); misses.record(track.id, ahead)
-            attempts.update(attempt) { it.copy(asked = all, fallback = "Spotify: no extension had it") }
+            attempts.update(attempt) { it.copy(asked = all, fallback = "$fallback: no extension had it") }
             return null
         }
         misses.forget(track.id)

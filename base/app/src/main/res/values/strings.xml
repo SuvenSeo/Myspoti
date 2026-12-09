@@ -40,4 +40,7 @@
     <string name="account_page_detail">Plan, privacy and devices, on spotify.com</string>
     <string name="player_source_downloaded">Downloaded</string>
     <string name="extension_change_write">Now also allowed to send to Spotify: %1$s</string>
+    <string name="strict_lossless_title">Strict FLAC source</string>
+    <string name="strict_lossless_detail">Require FLAC from extension streams and never switch music to Spotify automatically. Local files and podcasts are unchanged.</string>
+    <string name="strict_lossless_unavailable">FLAC playback unavailable. Retry or turn off Strict FLAC source in Playback settings.</string>
 </resources>

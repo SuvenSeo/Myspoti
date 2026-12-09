@@ -181,6 +181,12 @@ fun SettingsScreen(navController: NavController) {
                 }
             }
             OptionRow(
+                label = stringResource(R.string.strict_lossless_title),
+                detail = stringResource(R.string.strict_lossless_detail),
+                checked = com.music.spotui.data.preferences.StrictLosslessPref.enabled,
+                onChecked = { com.music.spotui.data.preferences.StrictLosslessPref.set(ctx, it) },
+            )
+            OptionRow(
                 label = stringResource(R.string.settings_autoplay_title),
                 detail = stringResource(R.string.settings_autoplay_detail),
                 checked = com.music.spotui.data.preferences.AutoplayPref.on,

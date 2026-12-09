@@ -232,17 +232,17 @@ object ExtensionAudio {
             // Its address was refused: the attempt says so, the new ask is an attempt of its own.
             Extensions.noteAttempt(key) { it.copy(fallback = "asked the extensions again: its address was refused (expired or gone)") }
         }
-        known[key]?.takeIf { it.fresh }?.let { return it.stream }
+        known[key]?.takeIf { it.fresh && admits(it.stream) }?.let { return it.stream }
         // The song skipped to while its ask ahead is still out: that answer is waited for rather
         // than a second ask (which cost the source a request and the song seconds); only a miss
         // ahead is asked again, as the song now plays.
         if (!again) asking[key]?.let { pending ->
-            runCatching { pending.get(Extensions.AUDIO_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrNull()?.let { return it }
+            runCatching { pending.get(Extensions.AUDIO_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrNull()?.takeIf(::admits)?.let { return it }
         }
         val mine = java.util.concurrent.CompletableFuture<AudioStream?>()
         asking[key] = mine
         return try {
-            Extensions.audioBlocking(track(u), ahead)?.also { keep(key, it) }.also { mine.complete(it) }
+            Extensions.audioBlocking(track(u), ahead)?.takeIf(::admits)?.also { keep(key, it) }.also { mine.complete(it) }
         } catch (t: Throwable) {
             mine.complete(null); throw t
         } finally {
@@ -251,6 +251,10 @@ object ExtensionAudio {
     }
 
     /** The asks out now, by song: a second ask of the same song waits for the first. */
+    private const val STRICT_PICK_MS = 18_000L
+
+    private fun admits(stream: AudioStream) = LosslessRoutePolicy.accept(com.music.spotui.data.preferences.StrictLosslessPref.on, stream)
+
     private val asking = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<AudioStream?>>()
 
     /**
@@ -266,7 +270,8 @@ object ExtensionAudio {
         songs: List<SongsModel>, picked: SongsModel, context: String, shuffle: Boolean, contextUri: String = "",
         isLatest: () -> Boolean = { true }, startMs: Long = 0L,
     ): Boolean {
-        if (picked.spotifyTrackId.isBlank() || !Extensions.hasAudioSource()) return false
+        if (picked.spotifyTrackId.isBlank()) return false
+        if (!OfflineStore.isDownloaded(picked.spotifyTrackId) && !Extensions.hasAudioSource()) return false
         // Another Spotify Connect device plays: the song goes there, played by Spotify.
         if (com.music.spotui.di.SongPlayer.activeDevice.value != null) return false
         // A song asked ahead (the next one of the queue) is not asked again: the extension would
@@ -280,7 +285,8 @@ object ExtensionAudio {
             // The ask itself goes on longer: an answer that comes after Spotify started the song
             // takes it back to the extension where it is ([late]), rather than the user doing so by hand.
             picking.incrementAndGet()
-            val cached = known[picked.spotifyTrackId]?.takeIf { it.fresh }?.stream
+            val strict = com.music.spotui.data.preferences.StrictLosslessPref.on
+            val cached = known[picked.spotifyTrackId]?.takeIf { it.fresh && admits(it.stream) }?.stream
             // Right after a launch the extension may still be starting: its "none" then only means it
             // was not asked. It is asked again once started (reported: a resume after a relaunch went to
             // Spotify, and the song was then held there for the whole session).
@@ -292,8 +298,12 @@ object ExtensionAudio {
             }
             val bound = Extensions.PICK_AUDIO_MS + 1_000
             val first = try {
-                cached ?: withTimeoutOrNull(bound) { ask!!.await() }
+                (cached ?: withTimeoutOrNull(if (strict) STRICT_PICK_MS else bound) { ask!!.await() })?.takeIf(::admits)
             } finally { picking.decrementAndGet() } ?: run {
+                if (strict || com.music.spotui.data.preferences.StrictLosslessPref.on) {
+                    ask?.cancel()
+                    return false
+                }
                 if (ask != null && !ask.isCompleted) {
                     app.myspoti.host.android.Logbook.log("audio: no extension audio for ${picked.title} within ${bound / 1000} s: Spotify plays it, the extension's answer is still awaited")
                     awaited.add(picked.spotifyTrackId)

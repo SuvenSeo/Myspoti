@@ -2,6 +2,13 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 10.5.0
+
+- **Full bleed:** The queue slides up from the player and slides back down when dismissed. The Apple-style cover and controls are unchanged.
+- **Strict FLAC:** Turn it on under Settings → Playback to stream through a FLAC extension without silently switching to Spotify. If a suitable stream is unavailable, playback stops with a message instead.
+- **Playback:** Improved recovery from short interruptions and kept loudness gain steady during a track. When fallback is allowed, it keeps your place.
+- **Queue:** Keeps local queue order, manual additions and repeated tracks when restoring. Spotify playback retries no longer turn on shuffle.
+
 ## 10.4.1
 
 • 🖼️ **Full bleed now shows the player the debug build showed.** The Immersive Full bleed player keeps the Apple cover at the top, full width, about 60% of the page, sharp down to about 78% of its height and fading only in its last 22% into the solid colour sampled from the bottom of the cover, exactly as in the debug screenshot Suven approved, and the words and the controls under it are now the ones from that debug build: the title on one line that scrolls, the star and more in grey circles, the big transport with the 88 dp play button, the volume bar and the lyrics, capsule and queue row at the foot. The small transport and the four circles at the foot that the release showed were never in the debug build, so they are gone. The frosted glass below the cover is gone too: the approved debug shot shows a flat solid below the cover, no blurred texture, so the fade ends at full solid again. Classic is untouched in this release, exactly as it was in 10.4.0. Original is untouched too and stays the default, and a stored Player background of Cover can no longer turn Original into the cover crop variant, since the Settings row that set it is gone.

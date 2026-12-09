@@ -30,6 +30,30 @@ class LastSessionTest {
         assertTrue(LastSession.queueFor("", page).isEmpty())
     }
 
+    @Test fun snapshotPreservesEveryOccurrenceManualOrderAndShuffle() {
+        val now = LastSession.QueueEntry("now", song(1), LastSession.SOURCE_LOCAL)
+        val a = LastSession.QueueEntry("first", song(2), "extension", manual = true)
+        val b = LastSession.QueueEntry("second", song(2), LastSession.SOURCE_SPOTIFY, manual = true)
+        val tail = (3..153).map { LastSession.QueueEntry("entry-$it", song(it), LastSession.SOURCE_LOCAL) }
+        val snapshot = LastSession.QueueSnapshot(
+            now, listOf(b, a) + tail, shuffled = true,
+            unshuffledOccurrenceIds = listOf("first", "second") + tail.map { it.occurrenceId },
+        )
+        assertEquals(snapshot, LastSession.decodeSnapshot(LastSession.encodeSnapshot(snapshot)))
+    }
+
+    @Test fun flatQueueMigratesWithoutInventingManualMarkersOrDroppingRepeats() {
+        val original = listOf(song(1), song(2), song(2))
+        val old = LastSession.encodeQueue(original)
+        val migrated = checkNotNull(LastSession.decodeSnapshot(old, LastSession.SOURCE_LOCAL))
+        val entries = listOf(migrated.current) + migrated.upcoming
+        assertEquals(original, entries.map { it.song })
+        assertEquals(listOf("legacy-0", "legacy-1", "legacy-2"), entries.map { it.occurrenceId })
+        assertTrue(entries.all { !it.manual && it.source == LastSession.SOURCE_LOCAL })
+        assertFalse(migrated.shuffled)
+        assertEquals(null, LastSession.decodeSnapshot("{broken"))
+    }
+
     @Test fun olderPausedEngineStateDoesNotReplaceLocalSession() {
         assertTrue(LastSession.engineStateIsStale(LastSession.SOURCE_LOCAL, 2000, 1000, true))
         assertFalse(LastSession.engineStateIsStale(LastSession.SOURCE_LOCAL, 2000, 3000, true))
