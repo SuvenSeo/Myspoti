@@ -178,8 +178,12 @@ fun ThinSlider(
                             val crossedSlop = maxOf(dx, dy) >= viewConfiguration.touchSlop
                             // Before claiming the gesture, give vertical drags to the player above us.
                             if (!dragging && crossedSlop && dy >= dx) break
+                            // Do not seek on a near-diagonal swipe. Only claim if it resolves
+                            // horizontally; releasing outside touch slop is not a tap.
+                            val horizontal = crossedSlop && dx > dy * 1.2f
                             val at = (pointer.position.x / size.width).coerceIn(0f, 1f)
                             if (!pointer.pressed) {
+                                if (!dragging && crossedSlop) break
                                 pointer.consume()
                                 change(at)
                                 haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
@@ -187,7 +191,7 @@ fun ThinSlider(
                                 finished?.invoke()
                                 break
                             }
-                            if (dragging || crossedSlop) {
+                            if (dragging || horizontal) {
                                 pointer.consume()
                                 if (!dragging) {
                                     dragging = true

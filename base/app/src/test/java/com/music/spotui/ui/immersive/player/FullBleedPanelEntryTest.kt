@@ -265,13 +265,26 @@ class FullBleedPanelEntryTest {
         val slider = control(R.string.playback_seek_description)
         slider.performTouchInput {
             down(center)
-            moveTo(center + Offset(width * 0.12f, height * 1.2f))
+            moveTo(center + Offset(height * 0.2f, height * 1.5f))
             up()
         }
         assertTrue("A vertical drag must not seek", seeks.isEmpty())
+        slider.performTouchInput {
+            down(center)
+            moveTo(center + Offset(height * 1.1f, height))
+            up()
+        }
+        assertTrue("A nearly diagonal drag must not seek", seeks.isEmpty())
         slider.performTouchInput { down(center); up() }
         assertEquals(1, seeks.size)
         assertTrue(seeks.single() in 89_500L..90_500L)
+        slider.performTouchInput {
+            down(center)
+            moveTo(center + Offset(width * 0.25f, 0f))
+            up()
+        }
+        assertEquals(2, seeks.size)
+        assertTrue(seeks.last() in 134_500L..135_500L)
     }
 
     @Test fun pendingPlaybackCanBePausedThroughRealTransport() {
