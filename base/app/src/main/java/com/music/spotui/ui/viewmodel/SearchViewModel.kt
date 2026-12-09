@@ -1,6 +1,11 @@
 package com.music.spotui.ui.viewmodel
 
 import com.music.spotui.di.Graph
+import androidx.annotation.MainThread
+import com.music.spotui.data.DataSaver
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.flowOn
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -37,13 +42,15 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
     }
 
     private var searchJob: Job? = null
+    private var searchGeneration = 0L
+    private var lastRequest: Pair<String, Boolean>? = null
 
     /** What is typed and the chip picked: kept here so they are still there back from a result. */
     var query by androidx.compose.runtime.mutableStateOf("")
     var filter by androidx.compose.runtime.mutableStateOf(com.music.spotui.ui.screens.SearchFilter.Top)
 
     /** Runs the last search again (after an error). */
-    fun retry() = search(query)
+    fun retry() = search(query, profilesOnly = lastRequest?.second == true, force = true)
 
     init {
         // Start empty — results come from live searches, not the rate-limited
@@ -79,35 +86,59 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
         currentSongState.updateSongState(coverUri, title, singer, playingState, songId, songIndex, album)
     }
 
-    fun search(query: String) {
+    @MainThread
+    fun search(query: String, profilesOnly: Boolean = false, force: Boolean = false) {
         this.query = query
+        val term = query.trim()
+        val request = term.lowercase(Locale.ROOT) to profilesOnly
+        if (!force && request == lastRequest) return
+        lastRequest = request
+        val generation = ++searchGeneration
         searchJob?.cancel()
-        // Typed again lately (back to a shorter text, a retyped word): the results of then, at once.
-        RecentSearches.get(query)?.let { cached ->
-            val applied = ContentFilters.apply(cached)
-            _results.value = Response.Success(applied)
-            _songs.value = Response.Success(applied.songs)
+        searchJob = null
+
+        fun publish(result: Response<SearchResults>) {
+            if (generation != searchGeneration) return
+            val shown = if (result is Response.Success) Response.Success(ContentFilters.apply(result.data)) else result
+            _results.value = shown
+            _songs.value = when (shown) {
+                is Response.Success -> Response.Success(shown.data.songs)
+                is Response.Error -> Response.Error(shown.error)
+                is Response.Loading -> Response.Loading()
+            }
+            if (shown is Response.Error) lastRequest = null
+        }
+        if (term.isBlank() || profilesOnly) {
+            publish(Response.Success(SearchResults()))
             return
         }
-        searchJob = viewModelScope.launch(Dispatchers.IO) {
-            delay(300) // the debounce: a result per pause in typing, not per letter
-            var last: SearchResults? = null
-            repository.searchEverything(query).collect { result ->
-                // While the next results load, the last ones stay on screen.
-                val keep = result is Response.Loading && (_results.value as? Response.Success)?.data?.let { it != SearchResults() } == true
-                // Shows and explicit tracks, when the preferences say to leave them out.
-                val shown = if (result is Response.Success) Response.Success(ContentFilters.apply(result.data)) else result
-                if (!keep) _results.value = shown
-                if (result is Response.Success) last = result.data
-                // Keep the legacy songs flow in sync for any remaining consumers.
-                _songs.value = when (result) {
-                    is Response.Success -> Response.Success(ContentFilters.apply(result.data).songs)
-                    is Response.Error -> Response.Error(result.error)
-                    is Response.Loading -> Response.Loading()
-                }
+        if (!force) RecentSearches.get(term)?.let {
+            publish(Response.Success(it))
+            return
+        }
+        publish(Response.Loading())
+        searchJob = viewModelScope.launch {
+            delay(300)
+            if (DataSaver.active) {
+                lastRequest = null
+                publish(Response.Success(SearchResults()))
+                return@launch
             }
-            // Only a search that ran to its end (not one cut by the next letter, nor an error) is remembered.
-            last?.let { RecentSearches.put(query, it) }
+            var last: SearchResults? = null
+            try {
+                kotlinx.coroutines.flow.flow {
+                    repository.searchEverything(term).collect { emit(it) }
+                }.flowOn(Dispatchers.IO).collect { result ->
+                    if (generation != searchGeneration || result is Response.Loading) return@collect
+                    last = (result as? Response.Success)?.data
+                    publish(result)
+                }
+                if (generation == searchGeneration) last?.let { RecentSearches.put(term, it) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                publish(Response.Error(""))
+            }
         }
     }
 
@@ -126,6 +157,6 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
             if (results != SearchResults()) map[key(query)] = System.currentTimeMillis() to results
         }
 
-        private fun key(query: String) = query.trim().lowercase()
+        private fun key(query: String) = query.trim().lowercase(Locale.ROOT)
     }
 }

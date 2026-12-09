@@ -13,6 +13,13 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -59,6 +66,8 @@ class FullBleedPanelEntryTest {
     private val title = "Evening Signal"
     private val artist = "Coastline Static"
     private var transportTaps = 0
+    private var sheetCloses = 0
+    private val seeks = mutableListOf<Long>()
     private var savedQueue: SongPlayer.EngineQueue? = null
     private val queueState get() = SongPlayer.engineQueue as MutableState<SongPlayer.EngineQueue>
 
@@ -67,7 +76,7 @@ class FullBleedPanelEntryTest {
         PlayerStylePref.set(RuntimeEnvironment.getApplication(), PlayerStyle.ORIGINAL)
     }
 
-    private fun show(reduce: Boolean, screenshots: Boolean = false) {
+    private fun show(reduce: Boolean, screenshots: Boolean = false, buffering: Boolean = false, requested: Boolean = false) {
         PlayerStylePref.set(RuntimeEnvironment.getApplication(), PlayerStyle.FULL_BLEED)
         val cover = if (screenshots) testSleeve() else ""
         savedQueue = queueState.value
@@ -106,13 +115,17 @@ class FullBleedPanelEntryTest {
                         artist = artist,
                         coverUrl = cover,
                         playing = false,
+                        buffering = buffering,
+                        playbackRequested = requested,
                         positionMs = { 15_000L },
                         durationMs = 180_000L,
                         shuffle = false,
                         repeatMode = ImmersiveRepeat.OFF,
                         liked = false,
                     ),
-                    actions = ImmersivePlayerActions(playPause = { transportTaps++ }),
+                    actions = ImmersivePlayerActions(
+                        playPause = { transportTaps++ }, close = { sheetCloses++ }, seekTo = { seeks.add(it); Unit },
+                    ),
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -247,4 +260,56 @@ class FullBleedPanelEntryTest {
         exercise(R.string.immersive_player_lyrics, R.string.immersive_player_lyrics_close, "fullBleedInlineLyrics", 64)
         exercise(R.string.immersive_player_queue, R.string.immersive_player_queue_close, "fullBleedInlineQueue", 64)
     }
+    @Test fun scrubIgnoresVerticalGestureAndCommitsATap() {
+        show(reduce = true)
+        val slider = control(R.string.playback_seek_description)
+        slider.performTouchInput {
+            down(center)
+            moveTo(center + Offset(height * 0.2f, height * 1.5f))
+            up()
+        }
+        assertTrue("A vertical drag must not seek", seeks.isEmpty())
+        slider.performTouchInput {
+            down(center)
+            moveTo(center + Offset(height * 1.1f, height.toFloat()))
+            up()
+        }
+        assertTrue("A nearly diagonal drag must not seek", seeks.isEmpty())
+        slider.performTouchInput { down(center); up() }
+        assertEquals(1, seeks.size)
+        assertTrue(seeks.single() in 89_500L..90_500L)
+        slider.performTouchInput {
+            down(center)
+            moveTo(center + Offset(width * 0.25f, 0f))
+            up()
+        }
+        assertEquals(2, seeks.size)
+        assertTrue(seeks.last() in 134_500L..135_500L)
+    }
+
+    @Test fun pendingPlaybackCanBePausedThroughRealTransport() {
+        show(reduce = true, buffering = true, requested = true)
+        control(R.string.immersive_player_pause).assert(hasClickAction()).performClick()
+        assertEquals(1, transportTaps)
+    }
+
+    @Test fun queueHasAccessibleActionsAndTopHandleReturnsToPlayer() {
+        show(reduce = true)
+        control(R.string.immersive_player_queue).performClick()
+        draw(64)
+        val labels = rule.onNodeWithText("Small Hours").fetchSemanticsNode().config
+            .getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
+        val app = RuntimeEnvironment.getApplication()
+        assertTrue(app.getString(R.string.immersive_queue_remove) in labels)
+        assertTrue(app.getString(R.string.immersive_queue_play_next) in labels)
+        assertTrue(app.getString(R.string.immersive_queue_move_earlier) in labels)
+        assertTrue(app.getString(R.string.immersive_queue_move_later) in labels)
+        control(R.string.immersive_player_return).performClick()
+        draw(64)
+        rule.onNodeWithTag("fullBleedInlineQueue").assertDoesNotExist()
+        assertEquals(0, sheetCloses)
+        control(R.string.immersive_player_dismiss).performClick()
+        assertEquals(1, sheetCloses)
+    }
+
 }

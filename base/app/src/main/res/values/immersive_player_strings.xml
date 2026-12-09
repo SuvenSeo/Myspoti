@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="immersive_player_play">Play</string>
+    <string name="immersive_player_buffering">Buffering</string>
     <string name="immersive_player_pause">Pause</string>
     <string name="immersive_player_previous">Previous</string>
     <string name="immersive_player_next">Next</string>
@@ -18,6 +19,9 @@
     <string name="immersive_player_repeat_all">Repeat: all</string>
     <string name="immersive_player_repeat_one">Repeat: one</string>
     <string name="immersive_player_repeat_once">Repeat once</string>
+    <string name="immersive_player_volume">Volume</string>
+    <string name="immersive_player_return">Back to player</string>
+    <string name="immersive_player_dismiss">Close player</string>
     <string name="immersive_player_volume_down">Volume down</string>
     <string name="immersive_player_volume_up">Volume up</string>
     <string name="immersive_player_ad">Advertisement</string>

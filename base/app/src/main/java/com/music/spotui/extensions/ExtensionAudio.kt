@@ -29,7 +29,11 @@ object ExtensionAudio {
      */
     private const val KEEP_MS = 10 * 60_000L
 
-    private class Known(val stream: AudioStream, val at: Long = System.currentTimeMillis()) {
+    private class Known(
+        val stream: AudioStream,
+        val at: Long = System.currentTimeMillis(),
+        val representation: String = java.util.UUID.randomUUID().toString(),
+    ) {
         val fresh get() = System.currentTimeMillis() - at < stream.keepMs(KEEP_MS)
     }
     private val known = ConcurrentHashMap<String, Known>()
@@ -84,9 +88,10 @@ object ExtensionAudio {
         // The map is never read past an answer's life: entries older than that are asked again, so
         // they are dropped here instead of being held for the whole life of the process.
         if (known.size >= KEEP_ANSWERS) known.entries.removeIf { it.key != trackId && !it.value.fresh }
-        known[trackId] = Known(stream)
+        val answer = Known(stream)
+        known[trackId] = answer
         answers.intValue++
-        Saved.put(trackId, stream)
+        Saved.put(trackId, answer)
     }
 
     /**
@@ -101,11 +106,13 @@ object ExtensionAudio {
         private val prefs get() = com.music.spotui.di.Graph.app.getSharedPreferences(PREFS, 0)
         @Volatile private var loaded = false
 
-        fun put(trackId: String, s: AudioStream) {
+        fun put(trackId: String, answer: Known) {
+            val s = answer.stream
             // A transformed file (decrypted, remuxed) is not replayed from a bare address.
             if (s.transform != null || trackId.isBlank()) return
             val json = kotlinx.serialization.json.buildJsonObject {
-                put("at", kotlinx.serialization.json.JsonPrimitive(System.currentTimeMillis()))
+                put("at", kotlinx.serialization.json.JsonPrimitive(answer.at))
+                put("representation", kotlinx.serialization.json.JsonPrimitive(answer.representation))
                 put("url", kotlinx.serialization.json.JsonPrimitive(s.url))
                 put("headers", kotlinx.serialization.json.JsonObject(s.headers.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }))
                 s.mimeType?.let { put("mime", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -142,7 +149,8 @@ object ExtensionAudio {
                     val headers = (o["headers"] as? kotlinx.serialization.json.JsonObject)?.mapValues { (it.value as kotlinx.serialization.json.JsonPrimitive).content }.orEmpty()
                     val s = AudioStream(str("url").orEmpty(), headers, str("mime"), num("duration"), str("provider"), str("manifest"),
                         num("expires"), num("bits")?.toInt(), num("rate")?.toInt(), str("codec"), str("source"))
-                    val k = Known(s, num("at") ?: 0L)
+                    val k = Known(s, num("at") ?: 0L,
+                        str("representation") ?: java.util.UUID.randomUUID().toString())
                     if (k.fresh && known[id] == null) known[id] = k
                 }
             }
@@ -150,7 +158,10 @@ object ExtensionAudio {
     }
 
     /** [stream], from the source picked for it in the player (SongPlayer.switchSource), is the song [trackId]'s audio from now on. */
-    fun use(trackId: String, stream: AudioStream) = keep(trackId, stream)
+    fun use(trackId: String, stream: AudioStream) {
+        asking.remove(trackId)
+        keep(trackId, stream)
+    }
 
     private val warming = ConcurrentHashMap.newKeySet<String>()
 
@@ -243,13 +254,20 @@ object ExtensionAudio {
         asking[key] = mine
         return try {
             Extensions.audioBlocking(track(u), ahead, excludedProviders)
-                ?.takeIf(::admits)?.also { keep(key, it) }.also { mine.complete(it) }
+                ?.takeIf(::admits)?.also { if (asking[key] === mine) keep(key, it) }.also { mine.complete(it) }
         } catch (t: Throwable) {
             mine.complete(null); throw t
         } finally {
             asking.remove(key, mine)
         }
     }
+
+    /** Cache reads pin this exact answer. A refresh, even from the same provider, takes a new key. */
+    internal data class CacheRepresentation(val trackId: String, val token: String, val stream: AudioStream)
+
+    internal fun cacheRepresentation(trackId: String): CacheRepresentation? = known[trackId]
+        ?.takeIf { it.fresh && admits(it.stream) }
+        ?.let { CacheRepresentation(trackId, it.representation, it.stream) }
 
     /** The asks out now, by song: a second ask of the same song waits for the first. */
     private const val STRICT_PICK_MS = 18_000L
@@ -300,6 +318,9 @@ object ExtensionAudio {
             val bound = Extensions.PICK_AUDIO_MS + 1_000
             val first = try {
                 (cached ?: withTimeoutOrNull(if (strict) STRICT_PICK_MS else bound) { ask!!.await() })?.takeIf(::admits)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                ask?.cancel()
+                throw cancelled
             } finally { picking.decrementAndGet() } ?: run {
                 if (strict || com.music.spotui.data.preferences.StrictLosslessPref.on) {
                     ask?.cancel()

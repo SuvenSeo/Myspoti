@@ -352,6 +352,8 @@
     <string name="quality_sheet_title">Sound quality</string>
     <string name="quality_now">Playing now: %1$s</string>
     <string name="quality_now_unknown">Not known yet: start a song</string>
+    <string name="immersive_quality_unverified">Current audio format not verified</string>
+    <string name="immersive_quality_output">Playing through: %1$s</string>
     <string name="update_downloading">Downloading… %1$d%%</string>
     <string name="update_installing">Installing…</string>
     <string name="update_needs_permission">To update, allow Sonnet to install apps, then come back here.</string>

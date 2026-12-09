@@ -11,6 +11,9 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -65,6 +68,8 @@ data class NowPlayingInfo(
      * media panel's second line on every version, and a Live Update notification from Android 16 on.
      */
     val liveLyrics: Boolean = false,
+    /** False only for a positively identified on-device file or download. */
+    val mayUseNetwork: Boolean = true,
 ) {
     /** One line of the live update, and when it starts. */
     data class LyricCue(val startMs: Long, val text: String)
@@ -78,11 +83,14 @@ data class NowPlayingInfo(
      */
     val makesSound: Boolean get() = playing || buffering || id == AD_ID
 
+    /** Streaming, buffering or an ad can benefit; disk playback and a Connect device cannot. */
+    internal fun wantsWifiProtection(remote: Boolean): Boolean = makesSound && mayUseNetwork && !remote
+
     /** Everything but the position: a moving position alone is not a new state. */
     fun sameAs(other: NowPlayingInfo) = id == other.id && title == other.title && artist == other.artist &&
         album == other.album && coverUrl == other.coverUrl && durationMs == other.durationMs &&
         playing == other.playing && buffering == other.buffering && liked == other.liked && shuffle == other.shuffle && episode == other.episode &&
-        lyricLines == other.lyricLines && liveLyrics == other.liveLyrics
+        lyricLines == other.lyricLines && liveLyrics == other.liveLyrics && mayUseNetwork == other.mayUseNetwork
 
     companion object {
         /** The [id] the app gives an ad break (the screens then say "Advertisement"). */
@@ -644,8 +652,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
 
     /**
-     * Keeps the CPU and the Wi-Fi radio awake while a song plays: with the screen off the page's
-     * timers and the audio downloads stalled in doze-like power saving. The timeout is only a
+     * Keeps the CPU awake while a song plays: with the screen off the page's timers stalled in
+     * doze-like power saving. The timeout is only a
      * safety net against a lock leaked by a missed pause; every state refresh renews it.
      */
     @android.annotation.SuppressLint("WakelockTimeout")
@@ -657,19 +665,73 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     .apply { setReferenceCounted(false) }.also { cpuLock = it }
                 cpu.acquire(LOCK_TIMEOUT_MS)
                 ScreenWatch.start(this)
+            } else {
+                ScreenWatch.stop(this)
+                cpuLock?.takeIf { it.isHeld }?.release()
+            }
+        }
+        if (!on) syncWifiLock(null)
+    }
+
+    private val connectivity by lazy(LazyThreadSafetyMode.NONE) {
+        getSystemService(ConnectivityManager::class.java)
+    }
+    private var watchWifiRoute = false
+    private var wantsWifi = false
+    private val refreshWifi = Runnable {
+        // Read the default route after the callback, not the event's possibly lost network.
+        // Re-check the policy as a pause or service shutdown can race with a queued callback.
+        val onWifi = wantsWifi && runCatching {
+            val manager = connectivity ?: return@runCatching false
+            val network = manager.activeNetwork ?: return@runCatching false
+            val caps = manager.getNetworkCapabilities(network) ?: return@runCatching false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                network == manager.activeNetwork
+        }.getOrDefault(false)
+        runCatching {
+            if (onWifi) {
                 val wifi = wifiLock ?: applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
                     .createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Myspoti:playback")
                     .apply { setReferenceCounted(false) }.also { wifiLock = it }
                 if (!wifi.isHeld) wifi.acquire()
             } else {
-                ScreenWatch.stop(this)
-                cpuLock?.takeIf { it.isHeld }?.release()
                 wifiLock?.takeIf { it.isHeld }?.release()
             }
         }
     }
+    private val wifiRouteCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = refreshSoon()
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) = refreshSoon()
+        override fun onLost(network: Network) = refreshSoon()
+
+        private fun refreshSoon() {
+            if (!wantsWifi) return
+            handler.removeCallbacks(refreshWifi)
+            handler.post(refreshWifi)
+        }
+    }
+
+    private fun syncWifiLock(info: NowPlayingInfo?) {
+        wantsWifi = info?.wantsWifiProtection(playingRemote) == true
+        if (wantsWifi && !watchWifiRoute) {
+            watchWifiRoute = runCatching {
+                val manager = connectivity ?: return@runCatching false
+                manager.registerDefaultNetworkCallback(wifiRouteCallback, handler)
+                true
+            }.getOrDefault(false)
+        } else if (!wantsWifi) {
+            handler.removeCallbacks(refreshWifi)
+            if (watchWifiRoute) {
+                runCatching { connectivity?.unregisterNetworkCallback(wifiRouteCallback) }
+                watchWifiRoute = false
+            }
+        }
+        refreshWifi.run()
+    }
 
     private fun show(info: NowPlayingInfo) {
+        syncWifiLock(info)
         // A pushed position is not a new notification: what it shows (title, artist, album, the
         // button it offers, the cover) is unchanged, so the one on screen stays as it is.
         val key = notificationKey(info)
@@ -682,8 +744,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
         } else {
             // The player is briefly "paused" while it loads the next song. Leaving the
             // foreground then let Android freeze the app with the screen off, and playback
-            // stopped after one song: the service stays a minute in the foreground. The locks
-            // stay for that minute too: in that gap the page has closed its audio stream, and a
+            // stopped after one song: the service stays a minute in the foreground. The CPU lock
+            // stays for that minute too: in that gap the page has closed its audio stream, and a
             // CPU lock dropped right then left a phone with the screen off free to sleep before
             // the next song had loaded.
             if (foreground) {
@@ -767,7 +829,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     /** Playback on a Connect device: the volume keys drive that device instead of the phone. */
     private fun setRemote(remote: Boolean, volume: Int) {
-        playingRemote = remote
+        if (playingRemote != remote) {
+            playingRemote = remote
+            syncWifiLock(current)
+        }
         if (!remote) {
             session.setPlaybackToLocal(android.media.AudioManager.STREAM_MUSIC)
             return
@@ -1015,6 +1080,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             instance?.let { svc ->
                 svc.applyQueue()
                 svc.handler.removeCallbacksAndMessages(null)
+                svc.holdLocks(false)
                 svc.cancelLyrics()
                 ServiceCompat.stopForeground(svc, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 svc.foreground = false

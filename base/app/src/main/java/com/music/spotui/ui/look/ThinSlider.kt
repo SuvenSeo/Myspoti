@@ -47,7 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -64,6 +64,7 @@ fun ThinSlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     onValueChangeFinished: (() -> Unit)? = null,
+    onValueChangeCancelled: (() -> Unit)? = null,
     loading: Boolean = false,
     idleHeight: Dp = 7.dp,
     activeHeight: Dp = 12.dp,
@@ -74,6 +75,7 @@ fun ThinSlider(
     onValueChange = onValueChange,
     modifier = modifier,
     onValueChangeFinished = onValueChangeFinished,
+    onValueChangeCancelled = onValueChangeCancelled,
     loading = loading,
     idleHeight = idleHeight,
     activeHeight = activeHeight,
@@ -92,6 +94,7 @@ fun ThinSlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     onValueChangeFinished: (() -> Unit)? = null,
+    onValueChangeCancelled: (() -> Unit)? = null,
     /**
      * Sends a travelling sheen across the whole bar — played *and* unplayed,
      * the bar's full thickness — for as long as it is true.
@@ -112,6 +115,7 @@ fun ThinSlider(
     /** The mix's beat, 0..1, read in the draw: the stretch thickens and glows with it. */
 ) {
     var dragging by remember { mutableStateOf(false) }
+    val reduceMotion = rememberReduceMotion()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     // Where the last tick fired, on the 0..1 scale of the bar.
     var lastTick by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
@@ -119,11 +123,12 @@ fun ThinSlider(
     // seek computed with the song shown when the player opened went past a shorter song's end).
     val change by rememberUpdatedState(onValueChange)
     val finished by rememberUpdatedState(onValueChangeFinished)
+    val cancelled by rememberUpdatedState(onValueChangeCancelled)
     // 1:1 with the finger, settled fast and without overshoot: the bar you are aiming at must not
     // grow past the place you are aiming at (it used to overshoot by ~16% on a medium-bouncy spring).
     val height by animateDpAsState(
         targetValue = if (dragging) activeHeight else idleHeight,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 900f),
+        animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 900f),
         label = "sliderHeight",
     )
     // The sheen gets a minimum beat even when the wait resolves instantly, so
@@ -145,7 +150,7 @@ fun ThinSlider(
     }
     val sheenVisible = shownLoading
     val fillFactor by animateFloatAsState(
-        targetValue = if (sheenVisible) 0f else 1f,
+        targetValue = if (sheenVisible && !reduceMotion) 0f else 1f,
         animationSpec = tween(durationMillis = MORPH_MS, easing = FastOutSlowInEasing),
         label = "fillFactor",
     )
@@ -160,36 +165,55 @@ fun ThinSlider(
             // detector took the pointer and a tap has no drag to report.
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    dragging = true
-                    val start = (down.position.x / size.width).coerceIn(0f, 1f)
-                    change(start)
-                    lastTick = start
-                    haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!pointer.pressed) {
-                            pointer.consume()
-                            break
-                        }
-                        if (pointer.positionChanged()) {
+                    val down = awaitFirstDown()
+                    if (size.width <= 0) return@awaitEachGesture
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (pointer.isConsumed || event.changes.any { it.id != down.id && it.pressed }) break
+                            val delta = pointer.position - down.position
+                            val dx = kotlin.math.abs(delta.x)
+                            val dy = kotlin.math.abs(delta.y)
+                            val crossedSlop = maxOf(dx, dy) >= viewConfiguration.touchSlop
+                            // Before claiming the gesture, give vertical drags to the player above us.
+                            if (!dragging && crossedSlop && dy >= dx) break
+                            // Do not seek on a near-diagonal swipe. Only claim if it resolves
+                            // horizontally; releasing outside touch slop is not a tap.
+                            val horizontal = crossedSlop && dx > dy * 1.2f
                             val at = (pointer.position.x / size.width).coerceIn(0f, 1f)
-                            change(at)
-                            // A detent every 2% of the track: the finger feels the bar move, as the
-                            // clock and the EQ bands around it already do.
-                            if (kotlin.math.abs(at - lastTick) >= TICK_STEP) {
-                                lastTick = at
-                                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            if (!pointer.pressed) {
+                                if (!dragging && crossedSlop) break
+                                pointer.consume()
+                                change(at)
+                                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                                dragging = false
+                                finished?.invoke()
+                                break
                             }
-                            pointer.consume()
+                            if (dragging || horizontal) {
+                                pointer.consume()
+                                if (!dragging) {
+                                    dragging = true
+                                    lastTick = at
+                                    haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                                } else if (kotlin.math.abs(at - lastTick) >= TICK_STEP) {
+                                    lastTick = at
+                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                }
+                                change(at)
+                            } else {
+                                // Ancestors process Main after us; don't treat their claimed gesture as a tap.
+                                val final = awaitPointerEvent(PointerEventPass.Final)
+                                if (final.changes.any { it.id == down.id && it.isConsumed }) break
+                            }
                         }
+                    } finally {
+                        // Legacy callers commit continuously or use release to end their local
+                        // drag state. Immersive scrubbers supply a real cancel (no playback seek).
+                        if (dragging) (cancelled ?: finished)?.invoke()
+                        dragging = false
                     }
-
-                    dragging = false
-                    haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                    finished?.invoke()
                 }
             },
         contentAlignment = Alignment.Center,
@@ -225,7 +249,7 @@ fun ThinSlider(
         // Composed only while loading. The infinite animation therefore costs no
         // frames during ordinary playback, and AnimatedVisibility lets it leave gracefully.
         AnimatedVisibility(
-            visible = sheenVisible,
+            visible = sheenVisible && !reduceMotion,
             // Grown out of the bar's own left end — where the progress fill
             // begins — instead of slid in from outside the bar. Same duration
             // and curve as the fill's retraction, so the swap reads as one morph.

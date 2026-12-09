@@ -2,6 +2,15 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 11.0.0
+
+- **Playback recovery:** FLAC-first retries keep each stream's cached bytes separate. Spotify fallback waits for the play command to go out before timing it. Pause can cancel a pending start, and a skip or pause cancels stale next-track work.
+- **Queue:** Less work for long queues when playback state changes. Save queue changes without encoding the whole queue on the UI thread. Immersive queue actions now work without swipes, and Clear Queue asks first.
+- **Immersive player:** Vertical swipes no longer adjust seek or volume. Playback and panel controls are easier to use with accessibility tools. Lyrics respect reduced motion, and Full Bleed keeps the open panel across layout changes without replacing the frosted artwork.
+- **Sound quality:** In Immersive, see what the source reports, what the decoder could verify, and the playback device separately.
+- **Speed and network:** Reuse artwork lookups, request covers at the displayed size, cancel stale searches and limit background playlist and audio prefetch. Preserve the existing no-data mode.
+- **Background audio:** Keep foreground playback and CPU protections, but request a high-performance Wi-Fi lock only where it can help active Wi-Fi playback.
+
 ## 10.5.1
 
 - **Full Bleed:** The sharp cover fades into a frosted background made from the same artwork, so the controls pick up the album's colours instead of sitting on a flat tint.

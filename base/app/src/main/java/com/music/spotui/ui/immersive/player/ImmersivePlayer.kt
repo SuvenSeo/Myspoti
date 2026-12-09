@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.ui.graphics.Brush
@@ -307,8 +308,9 @@ fun ImmersivePlayer(
         // Full bleed portrait draws AppleMusicPlayer, Full bleed landscape draws
         // FullBleedImmersivePlayer, everything else draws OriginalImmersivePlayer.
         if (com.music.spotui.data.preferences.PlayerStylePref.fullBleed) {
-            if (landscape) FullBleedImmersivePlayer(state, actions, Modifier, navController)
-            else AppleMusicPlayer(state, actions, Modifier, navController)
+            val panel = rememberSaveable { mutableIntStateOf(Panel.NONE) }
+            if (landscape) FullBleedImmersivePlayer(state, actions, Modifier, navController, panel)
+            else AppleMusicPlayer(state, actions, Modifier, navController, panel)
         } else {
             OriginalImmersivePlayer(state, actions, Modifier, navController)
         }
@@ -332,6 +334,7 @@ private fun AppleMusicPlayer(
     actions: ImmersivePlayerActions,
     modifier: Modifier = Modifier,
     navController: NavController? = null,
+    selectedPanel: androidx.compose.runtime.MutableIntState,
 ) {
     val context = LocalContext.current
     com.music.spotui.ui.components.ClearSystemBars()
@@ -349,7 +352,7 @@ private fun AppleMusicPlayer(
     // so opening the player is not the first time that decode is asked for.
     LaunchedEffect(sleeveUrl) { preloadAppleSleeve(context, sleeveUrl) }
 
-    var panel by rememberSaveable { mutableIntStateOf(Panel.NONE) }
+    var panel by selectedPanel
     var showMenu by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
@@ -393,8 +396,14 @@ private fun AppleMusicPlayer(
         CompositionLocalProvider(LocalPlayerTint provides tint) {
             Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-                    // Leave the transport and the track title usable on a short phone too.
-                    val fullArtHeight = minOf(expandedHeight, (maxHeight - ORIGINAL_HEADER_HEIGHT).coerceAtLeast(1.dp))
+                    // Reserve the compact header's actual scaled text room at larger system
+                    // font sizes. Keep its approved dimensions at the standard font scale.
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val headerHeight = with(density) {
+                        if (fontScale <= 1f) ORIGINAL_HEADER_HEIGHT
+                        else maxOf(ORIGINAL_HEADER_HEIGHT, 22.sp.toDp() * 2 + 14.sp.toDp() + 4.dp)
+                    }
+                    val fullArtHeight = minOf(expandedHeight, (maxHeight - headerHeight).coerceAtLeast(1.dp))
                     val headerTop = statusBar + ORIGINAL_DISMISS_STRIP + ORIGINAL_ART_BOX_TOP_PAD
                     val contentWidth = minOf((maxWidth - PLAYER_GUTTER * 2).coerceAtLeast(1.dp), PLAYER_MAX_WIDTH)
                     val left = (maxWidth - contentWidth) / 2
@@ -406,7 +415,7 @@ private fun AppleMusicPlayer(
                         targetState = panel,
                         animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(),
                         modifier = Modifier.fillMaxSize()
-                            .padding(top = headerTop + ORIGINAL_HEADER_HEIGHT)
+                            .padding(top = headerTop + headerHeight)
                             .graphicsLayer { alpha = ((p() - 0.6f) / 0.4f).coerceIn(0f, 1f) },
                         label = "fullBleedInlinePanel",
                     ) { shown ->
@@ -437,9 +446,9 @@ private fun AppleMusicPlayer(
                                 shape = RoundedCornerShape(lerp(0.dp, 7.dp, p()))
                             }
                             .swipeToChangeTrack(enabled = panel == Panel.NONE, actions = actions)
-                            .immersiveClickable(pressedScale = 0.97f, onClick = {
-                                if (panel != Panel.NONE) panel = Panel.NONE
-                            }),
+                            .then(if (panel != Panel.NONE) Modifier.immersiveClickable(
+                                pressedScale = 0.97f, onClick = { panel = Panel.NONE },
+                            ) else Modifier),
                     ) {
                         Box(Modifier.fillMaxSize().appleCoverArtworkFade { 1f - p() }) {
                             GlideImage(
@@ -483,7 +492,7 @@ private fun AppleMusicPlayer(
                                     title.placeRelative(start, 0)
                                 }
                             }
-                            .heightIn(min = ORIGINAL_HEADER_HEIGHT)
+                            .heightIn(min = headerHeight)
                             .testTag("fullBleedTitleHeader"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -495,12 +504,24 @@ private fun AppleMusicPlayer(
                         )
                     }
 
-                    // The original Full Bleed handle stays at the top, not on the moving thumbnail.
-                    Box(
-                        Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp)
-                            .size(width = 36.dp, height = 5.dp).clip(CircleShape)
-                            .background(Immersive.OnArtwork.copy(alpha = 0.32f)),
+                    // Keep the approved visual handle; make its surrounding area a named button.
+                    val dismissLabel = stringResource(
+                        if (panel == Panel.NONE) R.string.immersive_player_dismiss else R.string.immersive_player_return
                     )
+                    Box(
+                        Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                            .size(width = 72.dp, height = 48.dp)
+                            .semantics { contentDescription = dismissLabel }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                            ) { if (panel != Panel.NONE) panel = Panel.NONE else actions.close() },
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Box(Modifier.padding(top = 8.dp).size(width = 36.dp, height = 5.dp)
+                            .clip(CircleShape).background(Immersive.OnArtwork.copy(alpha = 0.32f)))
+                    }
                 }
 
                 Column(
@@ -543,6 +564,7 @@ private fun FullBleedImmersivePlayer(
     actions: ImmersivePlayerActions,
     modifier: Modifier = Modifier,
     navController: NavController? = null,
+    selectedPanel: androidx.compose.runtime.MutableIntState,
 ) {
     val context = LocalContext.current
     // The sleeve reaches every edge, both system bars included: they are painted over it while
@@ -567,7 +589,7 @@ private fun FullBleedImmersivePlayer(
     val tintPalette = if (blend?.outgoingWords == true) outgoingPalette else palette
     val tint = animateColorAsState(playerTintOf(tintPalette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "playerTint")
 
-    var panel by rememberSaveable { mutableIntStateOf(Panel.NONE) }
+    var panel by selectedPanel
     var showMenu by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
@@ -580,7 +602,7 @@ private fun FullBleedImmersivePlayer(
         targetValue = if (panel == Panel.NONE) 0f else 1f,
         // A spring rather than a 420 ms tween: the credits, the cover and the lyric list travel
         // together and settle ~90 ms sooner, with no overshoot on a text block.
-        animationSpec = androidx.compose.animation.core.spring(
+        animationSpec = if (com.music.spotui.ui.look.rememberReduceMotion()) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(
             dampingRatio = 0.92f,
             stiffness = 385f, // response 0.32 s
         ),
@@ -1280,7 +1302,7 @@ fun OriginalImmersivePlayer(
     // 0 with the full player, 1 with the cover in the header. Read at measure, placement and draw.
     val collapse = animateFloatAsState(
         targetValue = if (panel == OriginalPanel.NONE) 0f else 1f,
-        animationSpec = androidx.compose.animation.core.spring(
+        animationSpec = if (com.music.spotui.ui.look.rememberReduceMotion()) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(
             dampingRatio = 0.92f,
             stiffness = 385f, // response 0.32 s
         ),
@@ -1799,6 +1821,7 @@ private fun OriginalControlsBlock(
     OriginalTransportRow(
         isPlaying = state.playing,
         isLoading = state.buffering,
+        playbackRequested = state.playbackRequested,
         onPrevious = actions.previous,
         onPlayPause = actions.playPause,
         onNext = actions.next,

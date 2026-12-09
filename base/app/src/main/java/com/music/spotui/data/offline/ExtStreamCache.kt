@@ -12,35 +12,33 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.extensions.ExtensionAudio
+import com.music.spotui.extensions.NoAudioException
 
-/**
- * The songs an audio-source extension streams, kept in the media cache as they are read, and the
- * next one read whole ahead ([cacheAhead]): a song then plays on through a network that drops
- * (airplane mode, a tunnel) and a skip back plays from the phone. Keyed by the song (the
- * extension's address changes at each ask); downloads and files of the device are read as before.
- */
+/** The byte cache uses one namespace for each resolved stream representation. */
 @OptIn(UnstableApi::class)
 object ExtStreamCache {
-    /** The cache key of a song the extensions stream; anything else is not cached ([Factory] reads it as it comes). */
-    internal fun key(uri: Uri) = "ext:" + uri.lastPathSegment.orEmpty()
-
-    private fun cached(context: Context): CacheDataSource.Factory = CacheDataSource.Factory()
-        .setCache(SongPlayer.mediaCache(context.applicationContext))
-        .setUpstreamDataSourceFactory(OfflineCrypto.Factory(context))
-        .setCacheKeyFactory { spec -> key(spec.uri) }
-        // A cache that fails (full storage) never stops the song: it is read from the network.
-        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-
-    /** The player's sources: an extension's song through the cache, anything else as before. */
-    class Factory(private val context: Context) : DataSource.Factory {
-        private val plain = OfflineCrypto.Factory(context)
-        private val viaCache by lazy { cached(context) }
-        override fun createDataSource(): DataSource = Routing(plain.createDataSource()) { viaCache.createDataSource() }
+    internal fun key(uri: Uri): String {
+        val id = uri.lastPathSegment.orEmpty()
+        val token = ExtensionAudio.cacheRepresentation(id)?.token
+        // A valid cache prefix is only supplied with a resolved response.
+        return token?.let { ExtensionCacheNamespace.key(id, it) }.orEmpty()
     }
 
-    /** Opens [cachedSource] for an extension's song, [plain] for the rest. */
-    private class Routing(private val plain: DataSource, private val cachedSource: () -> DataSource) : DataSource {
+    private fun cached(context: Context, answer: ExtensionAudio.CacheRepresentation): CacheDataSource.Factory =
+        CacheDataSource.Factory()
+            .setCache(SongPlayer.mediaCache(context.applicationContext))
+            .setUpstreamDataSourceFactory(OfflineCrypto.Factory(context, answer.stream))
+            .setCacheKeyFactory { ExtensionCacheNamespace.key(answer.trackId, answer.token) }
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+    class Factory(private val context: Context) : DataSource.Factory {
+        private val plain = OfflineCrypto.Factory(context)
+        override fun createDataSource(): DataSource = Routing(context, plain.createDataSource())
+    }
+
+    private class Routing(private val context: Context, private val plain: DataSource) : DataSource {
         private var cache: DataSource? = null
+        private var pinnedTrack: String? = null
         private var active: DataSource = plain
         private val listeners = mutableListOf<TransferListener>()
 
@@ -51,9 +49,21 @@ object ExtStreamCache {
         }
 
         override fun open(dataSpec: DataSpec): Long {
-            active = if (dataSpec.uri.scheme == ExtensionAudio.SCHEME)
-                (cache ?: cachedSource().also { c -> listeners.forEach(c::addTransferListener); cache = c })
-            else plain
+            val uri = dataSpec.uri
+            active = if (uri.scheme == ExtensionAudio.SCHEME) {
+                val id = uri.lastPathSegment.orEmpty()
+                // Subsequent Media3 range opens on this data source must use the same bytes.
+                cache?.takeIf { pinnedTrack == id } ?: run {
+                    val stream = ExtensionAudio.resolve(uri) ?: throw NoAudioException("no extension has usable audio")
+                    val resolved = ExtensionAudio.cacheRepresentation(id)?.takeIf { it.stream === stream }
+                        ?: ExtensionAudio.CacheRepresentation(id, java.util.UUID.randomUUID().toString(), stream)
+                    cached(context, resolved).createDataSource().also {
+                        listeners.forEach(it::addTransferListener)
+                        cache = it
+                        pinnedTrack = id
+                    }
+                }
+            } else plain
             return active.open(dataSpec)
         }
 
@@ -63,16 +73,16 @@ object ExtStreamCache {
         override fun close() = active.close()
     }
 
-    /**
-     * Reads the song at [uri] into the cache, up to half the media cache (a long FLAC is kept in
-     * part: its start, which is what a drop or a skip needs first). Blocking; [keepGoing] false
-     * stops it. Off a metered network only (the caller checks).
-     */
-    fun cacheAhead(context: Context, uri: Uri, keepGoing: () -> Boolean) {
-        if (uri.scheme != ExtensionAudio.SCHEME) return
-        val cap = com.music.spotui.data.AppStorage.mediaCacheLimit() / 2
+    /** Size-bounded read ahead. The producer stays pinned even if the selected source changes. */
+    fun cacheAhead(context: Context, uri: Uri, keepGoing: () -> Boolean, capBytes: Long? = null) {
+        if (uri.scheme != ExtensionAudio.SCHEME || !keepGoing()) return
+        val answer = ExtensionAudio.cacheRepresentation(uri.lastPathSegment.orEmpty()) ?: return
+        val cap = (com.music.spotui.data.AppStorage.mediaCacheLimit() / 2).let { limit ->
+            capBytes?.coerceAtMost(limit) ?: limit
+        }
+        if (cap <= 0) return
         val spec = DataSpec.Builder().setUri(uri).setLength(cap).build()
-        val writer = CacheWriter(cached(context).createDataSource(), spec, null) { _, _, _ -> }
+        val writer = CacheWriter(cached(context, answer).createDataSource(), spec, null) { _, _, _ -> }
         val watch = Thread {
             while (keepGoing()) runCatching { Thread.sleep(250) }.onFailure { return@Thread }
             writer.cancel()

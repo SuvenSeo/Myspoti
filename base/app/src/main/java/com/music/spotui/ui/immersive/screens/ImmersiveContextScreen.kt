@@ -180,6 +180,12 @@ fun ImmersiveContextScreen(navController: NavController, type: String, id: Strin
     // During composition, so a cached page is there for the very first frame.
     remember(type, id) { vm.load(type, id) }
     val resp by vm.page.collectAsState()
+    ImmersiveContextPage(navController, vm, resp)
+}
+
+/** The real Immersive page for the view model’s current response, independent of how it was loaded. */
+@Composable
+internal fun ImmersiveContextPage(navController: NavController, vm: ContextViewModel, resp: Response<ContextPageModel>) {
     // The artwork runs to the screen's edges: the bars are cleared while the page is up.
     ClearSystemBars()
     BoxWithConstraints(Modifier.fillMaxSize().background(Immersive.Page)) {

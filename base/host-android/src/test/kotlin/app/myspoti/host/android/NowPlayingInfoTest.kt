@@ -21,4 +21,19 @@ class NowPlayingInfoTest {
     @Test fun pausedSongMakesNoSound() {
         assertFalse(info().makesSound)
     }
+
+    @Test fun wifiProtectionOnlyWhileThePhoneMayBeStreaming() {
+        val streaming = info(playing = true)
+        assertTrue(streaming.wantsWifiProtection(remote = false))
+        assertTrue(info(buffering = true).wantsWifiProtection(remote = false))
+        assertTrue(info(id = NowPlayingInfo.AD_ID).wantsWifiProtection(remote = false))
+        assertFalse(streaming.copy(playing = false).wantsWifiProtection(remote = false))
+        assertFalse(streaming.copy(mayUseNetwork = false).wantsWifiProtection(remote = false))
+        assertFalse(streaming.wantsWifiProtection(remote = true))
+    }
+
+    @Test fun sourceChangeReachesServiceEvenWhenSessionMetadataIsIdentical() {
+        val streaming = info(playing = true)
+        assertFalse(streaming.sameAs(streaming.copy(mayUseNetwork = false)))
+    }
 }

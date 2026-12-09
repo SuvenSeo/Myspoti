@@ -13,6 +13,10 @@
  */
 package com.music.spotui.ui.immersive.lyrics
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import android.content.Context
@@ -169,6 +173,7 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
     val context = LocalContext.current
     val playerViewModel: PlayerViewModel = viewModel()
     // The song whose menu a long press opens; null while none is open.
+    var confirmClear by remember { mutableStateOf(false) }
     var menuSong by remember { mutableStateOf<SongsModel?>(null) }
     val shuffle = song.shuffle.value
     val repeatMode = SongPlayer.repeatMode.value
@@ -294,6 +299,28 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
         call()
     }
 
+    fun accessibilityMove(key: String, direction: Int): (() -> Boolean)? {
+        val row = byKey[key] ?: return null
+        val neighbor = order.getOrNull(order.indexOf(key) + direction) ?: return null
+        // Accessibility uses the same block rules and drop confirmation as the physical handle.
+        val swapped = QueueDragMath.swap(order, key, neighbor, HEADING_NEXT,
+            canLeaveQueue = row.item.provider == SongPlayer.LOCAL, block = blockOf(byKey)) ?: return null
+        return {
+            if (dragOrder != null) false else {
+                onDragStarted(key)
+                dragOrder = swapped
+                onDragStopped(key)
+                true
+            }
+        }
+    }
+    if (confirmClear) AlertDialog(
+        onDismissRequest = { confirmClear = false },
+        title = { Text(stringResource(R.string.clear_queue)) },
+        text = { Text(stringResource(R.string.immersive_queue_clear_confirm)) },
+        confirmButton = { TextButton(onClick = { confirmClear = false; SongPlayer.clearQueue() }) { Text(stringResource(R.string.clear_queue)) } },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(android.R.string.cancel)) } },
+    )
     val startPad = Immersive.Gutter + contentPadding.calculateStartPadding(direction)
     val contextRoute = contextRouteOf(SongPlayer.nowPlaying.value.contextUri, contextName)
     Box(modifier) {
@@ -366,7 +393,7 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
                             color = Immersive.TextSecondary,
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .clickable { SongPlayer.clearQueue() }
+                                .clickable { confirmClear = true }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
@@ -394,6 +421,7 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
                 val row = byKey[k] ?: return@rowItem
                 ReorderableItem(reorder, key = k, animateItemModifier = queueMotion()) { dragging ->
                     QueueEntry(row, removed, next = k == nextKey, dragging, dimmed = reorder.isAnyItemDragging && !dragging,
+                        moveEarlier = accessibilityMove(k, -1), moveLater = accessibilityMove(k, 1),
                         handle = Modifier.draggableHandle(onDragStarted = { onDragStarted(k) }, onDragStopped = { onDragStopped(k) }))
                 }
             }
@@ -513,19 +541,25 @@ private fun shownRows(queue: SongPlayer.EngineQueue, pending: QueueDragMath.Pend
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QueueEntry(row: QRow, removed: SnapshotStateList<String>, next: Boolean, dragging: Boolean, dimmed: Boolean, handle: Modifier) {
+private fun QueueEntry(row: QRow, removed: SnapshotStateList<String>, next: Boolean, dragging: Boolean, dimmed: Boolean, moveEarlier: (() -> Boolean)?, moveLater: (() -> Boolean)?, handle: Modifier) {
     val item = row.item
+    val remove = {
+        removed += row.key
+        SongPlayer.removeFromQueue(item)
+        true
+    }
+    val playNext = { CollectionQueue.playNext(item); true }
+    val removeLabel = stringResource(R.string.immersive_queue_remove)
+    val nextLabel = stringResource(R.string.immersive_queue_play_next)
+    val earlierLabel = stringResource(R.string.immersive_queue_move_earlier)
+    val laterLabel = stringResource(R.string.immersive_queue_move_later)
     val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
         when (value) {
-            SwipeToDismissBoxValue.StartToEnd -> {
-                removed += row.key
-                SongPlayer.removeFromQueue(item)
-                true
-            }
+            SwipeToDismissBoxValue.StartToEnd -> remove()
             // The row springs back rather than staying dismissed: CollectionQueue.playNext shows the
             // new order at once, and a row left in the dismissed state would be drawn as gone
             // through the reports of the order before the move.
-            SwipeToDismissBoxValue.EndToStart -> { CollectionQueue.playNext(item); false }
+            SwipeToDismissBoxValue.EndToStart -> { playNext(); false }
             SwipeToDismissBoxValue.Settled -> false
         }
     })
@@ -571,11 +605,19 @@ private fun QueueEntry(row: QRow, removed: SnapshotStateList<String>, next: Bool
             cover = item.song.coverUri,
             isCurrent = false,
             explicit = item.song.explicit,
+            modifier = Modifier.semantics {
+                customActions = buildList {
+                    add(CustomAccessibilityAction(removeLabel, remove))
+                    if (!next) add(CustomAccessibilityAction(nextLabel, playNext))
+                    moveEarlier?.let { add(CustomAccessibilityAction(earlierLabel, it)) }
+                    moveLater?.let { add(CustomAccessibilityAction(laterLabel, it)) }
+                }
+            },
             onClick = { SongPlayer.skipTo(item) },
             handle = {
                 Icon(
                     Icons.Rounded.DragHandle,
-                    contentDescription = stringResource(R.string.immersive_queue_reorder),
+                    contentDescription = null,
                     tint = Immersive.TextSecondary,
                     modifier = handle.size(40.dp).padding(8.dp),
                 )

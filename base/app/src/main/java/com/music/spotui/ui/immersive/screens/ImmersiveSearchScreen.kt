@@ -104,6 +104,7 @@ import com.music.spotui.ui.navigation.profileRoute
 import com.music.spotui.ui.navigation.showRoute
 import com.music.spotui.ui.screens.SearchFilter
 import com.music.spotui.ui.viewmodel.SearchViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -124,6 +125,7 @@ fun ImmersiveSearchScreen(navController: NavController) {
     val context = LocalContext.current
     val text = vm.query
     val filter = vm.filter
+    val search: (String) -> Unit = { vm.search(it, profilesOnly = vm.filter == SearchFilter.Profiles) }
 
     // Recents are the items opened from results, not the typed queries, and show only once the
     // field is focused.
@@ -163,19 +165,34 @@ fun ImmersiveSearchScreen(navController: NavController) {
         }
     }
 
-    val profiles by produceState(emptyList<MediaCard>(), text, filter) {
-        value = emptyList()
-        if (filter != SearchFilter.Profiles || text.isBlank()) return@produceState
+    val term = text.trim()
+    val networkAllowed = !com.music.spotui.data.DataSaver.active && com.music.spotui.data.AppVisible.value
+    val profilesOn = filter == SearchFilter.Profiles && term.isNotBlank() && networkAllowed
+    val suggestionsOn = searchFocused && filter == SearchFilter.Top && term.length >= 2 && networkAllowed
+    val profileAnswer by produceState<Pair<String, List<MediaCard>>?>(null, term, profilesOn) {
+        value = null
+        if (!profilesOn) return@produceState
         delay(250)
-        value = runCatching { MyspotiRuntime.api.search.users(text.trim(), limit = 30).items }.getOrDefault(emptyList())
+        if (com.music.spotui.data.DataSaver.active) return@produceState
+        try {
+            value = term to MyspotiRuntime.api.search.users(term, limit = 30).items
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { /* optional profile results */ }
     }
-    val suggestions by produceState(emptyList<String>(), text) {
-        value = emptyList()
-        if (text.isBlank()) return@produceState
+    val suggestionAnswer by produceState<Pair<String, List<String>>?>(null, term, suggestionsOn) {
+        value = null
+        if (!suggestionsOn) return@produceState
         delay(300)
-        value = runCatching { MyspotiRuntime.api.search.suggestions(text.trim(), 6) }.getOrDefault(emptyList())
-            .filter { !it.equals(text.trim(), ignoreCase = true) }
+        if (com.music.spotui.data.DataSaver.active) return@produceState
+        try {
+            value = term to MyspotiRuntime.api.search.suggestions(term, 6).filter { !it.equals(term, ignoreCase = true) }.distinct()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { /* generic results still work */ }
     }
+    val profiles = if (profilesOn) profileAnswer?.takeIf { it.first == term }?.second.orEmpty() else emptyList()
+    val suggestions = if (suggestionsOn) suggestionAnswer?.takeIf { it.first == term }?.second.orEmpty() else emptyList()
     val tiles = rememberBrowseTiles()
 
     val title = stringResource(R.string.navigationbar_musicappitems_search_title)
@@ -209,9 +226,9 @@ fun ImmersiveSearchScreen(navController: NavController) {
                     ) {
                         ImmersiveSearchField(
                             query = text,
-                            onQueryChange = { vm.search(it) },
+                            onQueryChange = { search(it) },
                             onSubmit = {
-                                vm.search(text)
+                                search(text)
                                 recordQuery(text)
                             },
                             focusRequester = fieldFocus,
@@ -231,6 +248,7 @@ fun ImmersiveSearchScreen(navController: NavController) {
                                 val on = f == filter
                                 ImmersiveChip(stringResource(f.label), selected = on) {
                                     vm.filter = if (on && f != SearchFilter.Top) SearchFilter.Top else f
+                                    search(text)
                                 }
                             }
                         }
@@ -242,7 +260,7 @@ fun ImmersiveSearchScreen(navController: NavController) {
                 if (searchFocused && queries.isNotEmpty()) {
                     recentQueries(
                         queries = queries,
-                        onRun = { query -> vm.search(query) },
+                        onRun = { query -> search(query) },
                         onRemove = { query -> queries = removeRecentQuery(context, query) },
                         onClear = { queries = clearRecentQueries(context) },
                     )
@@ -279,7 +297,7 @@ fun ImmersiveSearchScreen(navController: NavController) {
                 if (suggestions.isNotEmpty()) {
                     items(suggestions, key = { "suggest:$it" }, contentType = { "suggestion" }) { term ->
                         SuggestionRow(term) {
-                            vm.search(term)
+                            search(term)
                             recordQuery(term)
                         }
                     }
@@ -292,7 +310,7 @@ fun ImmersiveSearchScreen(navController: NavController) {
                     loading = loading,
                     failed = failed,
                     onRetry = { vm.retry() },
-                    onClearQuery = { vm.search("") },
+                    onClearQuery = { search("") },
                     currentSongId = currentSongId,
                     playing = playingNow,
                     onSong = { song -> recordRecent(song.toRecentItem()); playSong(song) },
