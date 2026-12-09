@@ -2,6 +2,14 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 12.0.0
+
+- **Immersive Edition:** Turn on **Settings → Display → Immersive Edition** for artwork-led Home, Continue Listening when a session is available, album covers that move from Home into the album page, focused listening lyrics, and a queue laid out like a setlist. The existing look stays the default.
+- **Tab motion:** **Settings → Display → Spring tab transitions** adds an optional directional page slide while keeping the bottom tab pill's motion. System Reduce Motion still takes precedence.
+- **Lyrics:** Word by word now tries the next timing result when an earlier one only has lines or does not match. Real word durations fill across the letters; start-only sources light each word on cue. Line-only sources still highlight the whole line.
+- **Full Bleed:** Near-black cover artwork now fades into matching dark frost instead of a charcoal band. Colorful covers keep the existing treatment.
+- **Home and startup:** Same-name albums and playlists no longer collapse if their IDs differ. Optional Library warming waits until Home is usable and runs only under suitable power and network conditions. Added separate measurements for the first frame and usable Home.
+
 ## 11.1.0
 
 - **Optional Immersive glass:** Turn on **Immersive glass refresh** in Settings → Display to match the floating mini-player and navigation on Home, Search, and Library, with lighter Home album shelves. In portrait Full Bleed, the sharp artwork extends farther down and fades closer to the song title. Off by default. Classic is unchanged.

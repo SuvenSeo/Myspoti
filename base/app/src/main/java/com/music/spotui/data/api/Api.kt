@@ -274,7 +274,7 @@ class Api constructor(
     )
 
     private fun homeItem(c: MediaCard): HomeItem? {
-        val id = c.uri.substringAfterLast(':')
+        val id = homeCardId(c) ?: return null
         val image = cover(c.images)
         return when (c.kind) {
             MediaKind.ALBUM -> HomeItem.Album(id = id, name = c.title, imageUrl = image, subtitle = c.subtitle ?: context.getString(R.string.album_type_album), artists = c.subtitle.orEmpty())
@@ -408,11 +408,10 @@ class Api constructor(
         runCatching { api.home.feed(facet, itemsPerShelf = 20) }.fold(
             onSuccess = { feed ->
                 com.music.spotui.data.entity.HomeSubChips.learn(feed.chips)
-                val sections = feed.shelves.mapNotNull { shelf ->
-                    val items = shelf.items.distinctBy { it.uri }.mapNotNull(::homeItem)
-                        .distinctBy { it::class.simpleName + "|" + it.name.lowercase() }
+                val sections = homeShelves(feed.shelves).mapNotNull { shelf ->
+                    val items = shelf.items.mapNotNull(::homeItem)
                     if (items.isEmpty()) null else HomeSection(title = shelf.title.orEmpty(), items = items)
-                }.distinctBy { it.title.lowercase().ifBlank { it.hashCode().toString() } }
+                }
                 val model = HomeFeedModel(greeting = feed.greeting, sections = sections)
                 if (facet.isEmpty()) { HomeCache.home = model; ScreenCache.home.write(model) } else HomeCache.facets[facet] = model
                 emit(Response.Success(model))
@@ -1112,6 +1111,32 @@ class Api constructor(
             onSuccess = { HomeCache.library = it; emit(Response.Success(it)) },
             onFailure = { Log.e("Api", "getLibrary failed", it); if (HomeCache.library == null) emit(Response.Error(it.message ?: "error")) },
         )
+    }
+
+    /** Optional startup warming is bounded: never follow pagination or replace a partial cache. */
+    internal suspend fun warmLibraryRoot() {
+        if (HomeCache.libraryRoot != null || !ready()) return
+        val page = api.library.items(filter = LibraryFilter.ALL, folderUri = null, offset = 0, limit = 50)
+        if (page.nextOffset != null || page.total > page.items.size || HomeCache.libraryRoot != null) return
+        val root = listOf(likedEntry()) + page.items.mapNotNull(::entryOf)
+        HomeCache.libraryRoot = root
+        ScreenCache.libraryRoot.write(root)
+    }
+
+    /** Warm only the first Liked page, and only where it can safely update a complete cache. */
+    internal suspend fun warmLikedHead() {
+        val at = ScreenCache.likedFullAt() ?: return
+        if (System.currentTimeMillis() - at !in 0L until LIKED_FULL_MS || !ready()) return
+        val known = LikedCache.tracks ?: ScreenCache.liked.read() ?: return
+        val head = likedHead()
+        if (!LikedCache.reaches(head, known)) return
+        // A screen or a like/unlike may have updated the cache while this optional request ran.
+        val current = LikedCache.tracks
+        if (current != null && current !== known) return
+        val merged = LikedCache.merge(head, known)
+        LikedCache.tracks = merged
+        ScreenCache.liked.write(merged)
+        SongPlayer.registerLikedSongs(merged.map { it.url })
     }
 
     /** "Your Library" as Spotify shows it: Liked Songs, then folders, playlists and albums in the user's order. */

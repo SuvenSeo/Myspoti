@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="immersive_front_row_continue">Continue listening</string>
+    <string name="immersive_front_row_resume">Resume playback</string>
+    <string name="immersive_front_row_open">Open Now Playing</string>
+</resources>

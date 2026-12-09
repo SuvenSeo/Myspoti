@@ -111,6 +111,7 @@ fun HomeScreen(navController: NavController){
             if (hasFeed && !fullyDrawn) {
                 fullyDrawn = true
                 activity?.reportFullyDrawn()
+                app.myspoti.MyspotiApplication.markHomeUsable()
             }
         }
         // The feed fades in over the placeholder instead of replacing it in one frame.

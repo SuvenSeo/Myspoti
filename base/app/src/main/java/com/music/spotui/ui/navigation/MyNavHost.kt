@@ -27,6 +27,10 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import com.music.spotui.ui.theme.AppBackground
 import com.music.spotui.data.preferences.ImmersiveTabSpringPref
+import com.music.spotui.data.preferences.ImmersiveEditionPref
+import com.music.spotui.ui.immersive.motion.AlbumArtworkPage
+import com.music.spotui.ui.immersive.motion.ImmersiveAlbumCoverHost
+import com.music.spotui.ui.immersive.motion.LocalAlbumArtworkPage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -57,16 +61,30 @@ fun MyNavHost(
     modifier: Modifier = Modifier,
 ) {
 
+    // Keep the same host across preference changes; the current back stack is not rebuilt.
+    val immersive = isImmersive()
+    val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
+    com.music.spotui.ui.components.ArtistChooserHost()
+    ImmersiveAlbumCoverHost(immersive && ImmersiveEditionPref.on && !reduceMotion) {
+        MyNavHostContent(navHostController, modifier, immersive, reduceMotion)
+    }
+}
+
+@Composable
+private fun MyNavHostContent(
+    navHostController: NavHostController,
+    modifier: Modifier,
+    immersive: Boolean,
+    reduceMotion: Boolean,
+) {
     val context = LocalContext.current
     val startDestination = Routes.Home.route
     // The look (Settings > Display) is read through State objects: the graph builder and the
     // transitions keep the same lambdas, so a switch never rebuilds the graph (or the back stack).
-    val immersiveState = androidx.compose.runtime.rememberUpdatedState(isImmersive())
-    val reduceState = androidx.compose.runtime.rememberUpdatedState(com.music.spotui.ui.look.rememberReduceMotion())
-
+    val immersiveState = androidx.compose.runtime.rememberUpdatedState(immersive)
+    val reduceState = androidx.compose.runtime.rememberUpdatedState(reduceMotion)
     val springTabsState = androidx.compose.runtime.rememberUpdatedState(ImmersiveTabSpringPref.on)
 
-    com.music.spotui.ui.components.ArtistChooserHost()
     NavHost(
         navController = navHostController,
         startDestination = startDestination,
@@ -487,6 +505,9 @@ internal fun NavGraphBuilder.page(
     val alpha = androidx.compose.runtime.remember(fade) { { fade?.value ?: 1f } }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalPageSettled provides settled,
+        LocalAlbumArtworkPage provides androidx.compose.runtime.remember(scope, entry.id) {
+            AlbumArtworkPage(scope, entry.id, entry.destination.route)
+        },
         com.music.spotui.ui.immersive.shell.backdrop.backdrops.LocalBackdropSourceAlpha provides alpha,
     ) {
         // Large windows: detail pages (album, playlist, artist, settings…) keep a readable width,
