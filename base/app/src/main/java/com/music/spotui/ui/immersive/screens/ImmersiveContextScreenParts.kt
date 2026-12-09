@@ -268,6 +268,7 @@ internal fun AlbumBackdrop(
     artHeight: Dp,
     listState: LazyListState,
     modifier: Modifier = Modifier,
+    artworkModifier: Modifier = Modifier,
 ) {
     val model = spotifyImageUrl(coverUrl)
     val artHeightPx = with(LocalDensity.current) { artHeight.toPx() }
@@ -297,7 +298,7 @@ internal fun AlbumBackdrop(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     transition = CrossFade,
-                    modifier = Modifier.matchParentSize(),
+                    modifier = Modifier.matchParentSize().then(artworkModifier),
                 )
             }
             // Dark over the status bar for the bar's controls, clear across the art, then the page

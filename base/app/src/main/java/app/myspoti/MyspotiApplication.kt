@@ -4,14 +4,37 @@
 package app.myspoti
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.os.BatteryManager
+import android.os.PowerManager
+import android.os.Process
+import android.os.SystemClock
+import android.util.Log
+import androidx.compose.runtime.snapshotFlow
+import androidx.core.content.ContextCompat
 import android.support.v4.media.MediaBrowserCompat
 import app.myspoti.host.android.MediaLibrary
 import app.myspoti.host.android.PlaybackService
 import com.music.spotui.di.AutoBrowser
 import com.music.spotui.di.Graph
 import com.music.spotui.di.SongPlayer
+import com.music.spotui.data.AppVisible
+import com.music.spotui.data.DataSaver
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -77,16 +100,89 @@ class MyspotiApplication : Application() {
     }
 
     /**
-     * Once the Web Player is signed in, the library and Liked Songs load in the background
-     * (the home feed is loaded by the first screen): the tabs open on fresh content.
+     * Optional cache warming is never part of launch, and is not needed for an explicit tab open.
+     * Wait for real Home content and then give its own refresh and the user's first actions a head start.
      */
     private fun prefetch() {
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
-            app.myspoti.host.android.MyspotiRuntime.api.ready.first { it }
-            if (!getSharedPreferences("myspoti_prefs", MODE_PRIVATE).getBoolean("LoggedIn", false)) return@launch
-            val api = com.music.spotui.data.api.Api()
-            launch { runCatching { api.getLibraryRoot().collect {} } }
-            launch { runCatching { api.getLikedPage().collect {} } }
+        if (!app.myspoti.host.android.MyspotiRuntime.isStarted) return
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            homeUsable.first { it }
+            delay(WARMUP_IDLE_MS)
+            if (!mayWarmStartup()) return@launch
+            val prefs = getSharedPreferences("myspoti_prefs", MODE_PRIVATE)
+            if (!prefs.getBoolean("LoggedIn", false)) return@launch
+            if (withTimeoutOrNull(WARMUP_LIMIT_MS) { app.myspoti.host.android.MyspotiRuntime.api.ready.first { it } } == null) return@launch
+            withTimeoutOrNull(WARMUP_LIMIT_MS) {
+                coroutineScope {
+                    val work = async(start = CoroutineStart.LAZY) {
+                        val api = com.music.spotui.data.api.Api()
+                        if (mayWarmStartup()) warmSafely("library") { api.warmLibraryRoot() }
+                        if (mayWarmStartup()) warmSafely("liked") { api.warmLikedHead() }
+                    }
+                    val powerChanges = object : BroadcastReceiver() {
+                        override fun onReceive(context: Context, intent: Intent) {
+                            if (!hasWarmPower()) work.cancel()
+                        }
+                    }
+                    val filter = IntentFilter(Intent.ACTION_POWER_DISCONNECTED).apply {
+                        addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+                    }
+                    val registered = runCatching {
+                        ContextCompat.registerReceiver(this@MyspotiApplication, powerChanges, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+                    }.isSuccess
+                    if (!registered) {
+                        work.cancel()
+                        return@coroutineScope
+                    }
+                    val visibility = launch(start = CoroutineStart.UNDISPATCHED) {
+                        snapshotFlow { AppVisible.value && !DataSaver.metered && !DataSaver.active }.first { !it }
+                        work.cancel()
+                    }
+                    try {
+                        work.await()
+                    } finally {
+                        visibility.cancel()
+                        runCatching { unregisterReceiver(powerChanges) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun hasWarmPower(): Boolean =
+        getSystemService(BatteryManager::class.java)?.isCharging == true &&
+            getSystemService(PowerManager::class.java)?.isPowerSaveMode == false
+
+    private fun mayWarmStartup(): Boolean {
+        val network = getSystemService(ConnectivityManager::class.java)
+        return StartupWarmPolicy.allowed(
+            visible = AppVisible.value,
+            dataBlocked = DataSaver.active,
+            metered = network?.isActiveNetworkMetered != false || DataSaver.metered,
+            eligiblePower = hasWarmPower(),
+        )
+    }
+
+    private suspend fun warmSafely(name: String, run: suspend () -> Unit) {
+        try {
+            run()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.d("SonnetStartup", "optional ${name} cache warmup skipped: ${failure.javaClass.simpleName}")
+        }
+    }
+
+    companion object {
+        private const val WARMUP_IDLE_MS = 10_000L
+        private const val WARMUP_LIMIT_MS = 12_000L
+        private val homeUsable = MutableStateFlow(false)
+
+        /** Called after the initial usable Home content is laid out, including a usable disk cache. */
+        fun markHomeUsable() {
+            if (homeUsable.compareAndSet(false, true)) {
+                Log.println(Log.INFO, "SonnetStartup", "home_usable_ms=${(SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()).coerceAtLeast(0)}")
+            }
         }
     }
 }

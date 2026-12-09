@@ -115,6 +115,9 @@ import com.music.spotui.ui.immersive.components.ImmersiveButton
 import com.music.spotui.ui.components.GlyphSwap
 import com.music.spotui.ui.immersive.components.ImmersiveCircleButton
 import com.music.spotui.ui.immersive.components.ImmersiveCover
+import com.music.spotui.ui.immersive.motion.ImmersiveAlbumDestinationCover
+import com.music.spotui.ui.immersive.motion.rememberImmersiveAlbumDestinationCover
+import com.music.spotui.ui.navigation.LocalPageSettled
 import com.music.spotui.ui.immersive.components.ImmersiveExplicitBadge
 import com.music.spotui.ui.immersive.components.ImmersiveListRow
 import com.music.spotui.ui.immersive.components.ImmersiveMessageState
@@ -180,12 +183,18 @@ fun ImmersiveContextScreen(navController: NavController, type: String, id: Strin
     // During composition, so a cached page is there for the very first frame.
     remember(type, id) { vm.load(type, id) }
     val resp by vm.page.collectAsState()
-    ImmersiveContextPage(navController, vm, resp)
+    val sharedCover = if (type == "album") rememberImmersiveAlbumDestinationCover(id) else null
+    ImmersiveContextPage(navController, vm, resp, sharedCover)
 }
 
 /** The real Immersive page for the view model’s current response, independent of how it was loaded. */
 @Composable
-internal fun ImmersiveContextPage(navController: NavController, vm: ContextViewModel, resp: Response<ContextPageModel>) {
+internal fun ImmersiveContextPage(
+    navController: NavController,
+    vm: ContextViewModel,
+    resp: Response<ContextPageModel>,
+    sharedCover: ImmersiveAlbumDestinationCover? = null,
+) {
     // The artwork runs to the screen's edges: the bars are cleared while the page is up.
     ClearSystemBars()
     BoxWithConstraints(Modifier.fillMaxSize().background(Immersive.Page)) {
@@ -194,7 +203,7 @@ internal fun ImmersiveContextPage(navController: NavController, vm: ContextViewM
         val apple = com.music.spotui.data.preferences.ApplePagesPref.on
         val artSize = if (apple) appleSleeve(maxWidth, maxHeight) else albumSleeve(maxWidth, maxHeight)
         when (val r = resp) {
-            is Response.Loading -> ContextLoading(navController, artSize, apple)
+            is Response.Loading -> ContextLoading(navController, artSize, apple, sharedCover)
             is Response.Error -> {
                 Box(Modifier.fillMaxSize()) {
                     ImmersiveMessageState(
@@ -212,7 +221,7 @@ internal fun ImmersiveContextPage(navController: NavController, vm: ContextViewM
                     ) else ImmersiveTopBar(title = "", collapse = { 0f }, onBack = { navController.navigateUp() })
                 }
             }
-            is Response.Success -> ImmersiveContextContent(navController, vm, r.data, artSize, apple)
+            is Response.Success -> ImmersiveContextContent(navController, vm, r.data, artSize, apple, sharedCover)
         }
     }
 }
@@ -232,9 +241,23 @@ internal fun appleSleeve(maxWidth: Dp, maxHeight: Dp): Dp = (maxWidth * 0.86f).c
  * Apple Music pages are on).
  */
 @Composable
-internal fun ContextLoading(navController: NavController, sleeve: Dp, apple: Boolean = false) {
+internal fun ContextLoading(
+    navController: NavController,
+    sleeve: Dp,
+    apple: Boolean = false,
+    sharedCover: ImmersiveAlbumDestinationCover? = null,
+) {
     val listState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
+        if (!apple && sharedCover != null) AlbumBackdrop(
+            coverUrl = sharedCover.coverUrl,
+            tint = Palette.cachedSecond(sharedCover.coverUrl) ?: Color(0xFF3A3A3A),
+            isLiked = false,
+            artHeight = sleeve,
+            listState = listState,
+            modifier = Modifier.matchParentSize(),
+            artworkModifier = sharedCover.artworkModifier(),
+        )
         LazyColumn(
             state = listState,
             userScrollEnabled = false,
@@ -247,7 +270,13 @@ internal fun ContextLoading(navController: NavController, sleeve: Dp, apple: Boo
                     // inset square with its rounded corners.
                     if (apple) {
                         Spacer(Modifier.height(immersiveTopContentPadding()))
-                        ImmersiveShimmerBox(Modifier.size(sleeve), AppleSleeveShape)
+                        if (sharedCover == null) ImmersiveShimmerBox(Modifier.size(sleeve), AppleSleeveShape)
+                        else ImmersiveCover(
+                            sharedCover.coverUrl,
+                            Modifier.size(sleeve).then(sharedCover.artworkModifier()),
+                            AppleSleeveShape,
+                            border = false,
+                        )
                         Spacer(Modifier.height(20.dp))
                         ImmersiveShimmerBox(Modifier.fillMaxWidth(0.55f).height(26.dp), RoundedCornerShape(6.dp))
                         Spacer(Modifier.height(10.dp))
@@ -255,7 +284,11 @@ internal fun ContextLoading(navController: NavController, sleeve: Dp, apple: Boo
                         Spacer(Modifier.height(18.dp))
                         ImmersiveShimmerBox(Modifier.size(width = 132.dp, height = 46.dp), RoundedCornerShape(23.dp))
                     } else {
-                        ImmersiveShimmerBox(Modifier.fillMaxWidth().height(sleeve), androidx.compose.ui.graphics.RectangleShape)
+                        if (sharedCover == null) {
+                            ImmersiveShimmerBox(Modifier.fillMaxWidth().height(sleeve), androidx.compose.ui.graphics.RectangleShape)
+                        } else {
+                            Spacer(Modifier.height(sleeve))
+                        }
                         Spacer(Modifier.height(20.dp))
                         ImmersiveShimmerBox(Modifier.fillMaxWidth(0.55f).height(26.dp), RoundedCornerShape(6.dp))
                         Spacer(Modifier.height(10.dp))
@@ -276,7 +309,19 @@ internal fun ContextLoading(navController: NavController, sleeve: Dp, apple: Boo
 }
 
 @Composable
-private fun ImmersiveContextContent(navController: NavController, vm: ContextViewModel, p: ContextPageModel, art: Dp, apple: Boolean = false) {
+private fun ImmersiveContextContent(
+    navController: NavController,
+    vm: ContextViewModel,
+    p: ContextPageModel,
+    art: Dp,
+    apple: Boolean = false,
+    sharedCover: ImmersiveAlbumDestinationCover? = null,
+) {
+    // Use the tapped cover throughout the transition. Upgrading to the album's full artwork
+    // waits until the page lands instead of changing the image mid-flight.
+    val settled by LocalPageSettled.current
+    val mainCoverUrl = if (sharedCover != null && !settled) sharedCover.coverUrl
+        else p.coverUri.ifBlank { sharedCover?.coverUrl.orEmpty() }
     val context = LocalContext.current
     val playerVm: PlayerViewModel = viewModel()
     val shuffle = playerVm.shuffleState.value
@@ -509,14 +554,25 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
       // The Apple page's wash, or the cover, full bleed up under the bar, behind the list rather
       // than in it.
       if (apple) ApplePageWash(p.coverUri, isLiked, tint, Modifier.matchParentSize())
-      else AlbumBackdrop(
-          coverUrl = p.coverUri,
-          tint = tint,
-          isLiked = isLiked,
-          artHeight = art,
-          listState = listState,
-          modifier = Modifier.matchParentSize(),
-      )
+      else {
+          // An album scrolled past its artwork has no visible endpoint on Back.
+          val artworkModifier = if (sharedCover == null) Modifier else {
+              val artHeightPx = with(LocalDensity.current) { art.roundToPx() }
+              val artworkVisible = remember(listState, artHeightPx) {
+                  derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < artHeightPx }
+              }
+              if (artworkVisible.value) sharedCover.artworkModifier() else Modifier
+          }
+          AlbumBackdrop(
+              coverUrl = mainCoverUrl,
+              tint = tint,
+              isLiked = isLiked,
+              artHeight = art,
+              listState = listState,
+              modifier = Modifier.matchParentSize(),
+              artworkModifier = artworkModifier,
+          )
+      }
       // Pull down to read the page again, as in the Classic look.
       androidx.compose.material3.pulltorefresh.PullToRefreshBox(
         isRefreshing = refreshing,
@@ -535,6 +591,8 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
                 val playing = playerVm.currentSongPlayingState.value
                 if (apple) AppleContextHeader(
                     navController = navController,
+                    artworkUrl = mainCoverUrl,
+                    artworkModifier = sharedCover?.artworkModifier() ?: Modifier,
                     p = p,
                     art = art,
                     titleTop = titleTop,
@@ -936,6 +994,8 @@ private fun ContextHeader(
 @Composable
 private fun AppleContextHeader(
     navController: NavController,
+    artworkUrl: String,
+    artworkModifier: Modifier,
     p: ContextPageModel,
     art: Dp,
     titleTop: androidx.compose.runtime.MutableFloatState,
@@ -972,7 +1032,7 @@ private fun AppleContextHeader(
         Box(Modifier.size(art)) {
             if (isLiked) LikedSleeve(Modifier.matchParentSize(), AppleSleeveShape)
             // No hairline: the art is meant to meet the wash at its edge, not be framed by it.
-            else ImmersiveCover(p.coverUri, Modifier.matchParentSize(), AppleSleeveShape, border = false)
+            else ImmersiveCover(artworkUrl, Modifier.matchParentSize().then(artworkModifier), AppleSleeveShape, border = false)
         }
         Spacer(Modifier.height(18.dp))
         Text(

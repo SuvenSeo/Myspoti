@@ -5,6 +5,8 @@ data class LyricWord(
     val startMs: Long,
     val endMs: Long,
     val text: String,
+    /** False when only a start was provided and [endMs] was estimated or recovered from legacy cache. */
+    val hasSourceEnd: Boolean = endMs > startMs,
 )
 
 /**

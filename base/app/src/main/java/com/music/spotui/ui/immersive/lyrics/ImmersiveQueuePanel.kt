@@ -81,12 +81,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
@@ -108,6 +110,7 @@ import com.music.spotui.ui.components.RepeatIcons
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveToggleChip
 import com.music.spotui.data.entity.SongsModel
+import com.music.spotui.data.preferences.ImmersiveEditionPref
 import com.music.spotui.ui.screens.ExplicitBadge
 import com.music.spotui.ui.screens.nowPlayingSong
 import com.music.spotui.ui.viewmodel.PlayerViewModel
@@ -169,6 +172,7 @@ private fun openRoute(route: String) {
 @Composable
 fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues()) {
     val queue by SongPlayer.engineQueue
+    val editorial = ImmersiveEditionPref.on
     val song = Graph.currentSongState
     val context = LocalContext.current
     val playerViewModel: PlayerViewModel = viewModel()
@@ -224,6 +228,9 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
     // The first upcoming row, the song that plays next: it has nowhere sooner to go.
     val nextKey = order.firstOrNull { it != HEADING_NEXT }
     val queuedKeys = QueueDragMath.queuedPart(order, HEADING_NEXT)
+    val setlist = if (editorial) remember(order, byKey) {
+        QueueSetlist.runs(order, HEADING_NEXT) { byKey[it]?.item?.provider == AUTOPLAY }
+    } else emptyList()
 
     val listState = rememberLazyListState()
     val keepScroll = remember(listState) { keepScrollInList(listState) }
@@ -358,8 +365,9 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
             if (hasCurrent) {
                 item(key = "heading-now") {
                     QueueHeading(
-                        title = stringResource(R.string.immersive_queue_now_playing),
+                        title = stringResource(if (editorial) R.string.edition_queue_now else R.string.immersive_queue_now_playing),
                         modifier = Modifier.padding(top = 12.dp, bottom = 6.dp).then(queueMotion()),
+                        editorial = editorial,
                     )
                 }
                 item(key = "now-playing") {
@@ -376,7 +384,10 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
                             if (!song.playingState.value) SongPlayer.play()
                         },
                         onLongClick = { menuSong = nowPlayingSong(playerViewModel) },
-                        modifier = queueMotion(),
+                        modifier = queueMotion().then(
+                            if (editorial) Modifier.clip(RoundedCornerShape(14.dp)).background(Immersive.Text.copy(alpha = 0.06f))
+                            else Modifier,
+                        ),
                     )
                 }
             }
@@ -384,8 +395,9 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
             if (queuedKeys.isNotEmpty()) {
                 item(key = "heading-queued", contentType = "queue:heading") {
                     QueueHeading(
-                        title = stringResource(R.string.next_in_queue),
+                        title = stringResource(if (editorial) R.string.edition_queue_your_queue else R.string.next_in_queue),
                         modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
+                        editorial = editorial,
                     ) {
                         Text(
                             text = stringResource(R.string.clear_queue),
@@ -402,19 +414,44 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
             // The queued rows, the context's heading and its rows: one list, so a row passing the
             // heading only changes places with it (and so changes part). Autoplay's songs come under a
             // heading of their own, a plain item: no Spotify song crosses it (QueueDragMath.swap).
-            val autoAt = autoplayStart(order, byKey)
+            val autoAt = if (editorial) -1 else autoplayStart(order, byKey)
             val rowItem: @Composable LazyItemScope.(String) -> Unit = rowItem@{ k ->
                 if (k == HEADING_NEXT) {
                     // A place the dragged row swaps with (it then changes part), never dragged itself.
                     ReorderableItem(reorder, key = k, animateItemModifier = queueMotion()) {
                         QueueHeading(
-                            title = if (contextName.isNotBlank()) stringResource(R.string.next_from, contextName) else stringResource(R.string.next_up),
+                            title = when {
+                                editorial && setlist.firstOrNull()?.autoplay == true -> stringResource(R.string.queue_autoplay_heading)
+                                editorial -> stringResource(R.string.next_up)
+                                contextName.isNotBlank() -> stringResource(R.string.next_from, contextName)
+                                else -> stringResource(R.string.next_up)
+                            },
                             modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
+                            editorial = editorial,
                             // The list the queue comes from, when the queue knows its page: its name
                             // is the way into it.
-                            onClick = contextRoute?.let { { openRoute(it) } },
-                            linkLabel = contextName.takeIf { contextRoute != null }?.let { stringResource(R.string.immersive_queue_open_context, it) },
-                        )
+                            onClick = contextRoute?.takeUnless { editorial }?.let { { openRoute(it) } },
+                            linkLabel = contextName.takeIf { !editorial && contextRoute != null }
+                                ?.let { stringResource(R.string.immersive_queue_open_context, it) },
+                        ) {
+                            // A link to the current context is useful, but is not the
+                            // provenance of an unknown next track or an Autoplay run.
+                            if (editorial && contextRoute != null && contextName.isNotBlank()) Text(
+                                text = contextName,
+                                color = Immersive.TextSecondary,
+                                style = Immersive.Subhead,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel = stringResource(R.string.immersive_queue_open_context, contextName),
+                                    ) { openRoute(contextRoute) }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
                     }
                     return@rowItem
                 }
@@ -427,23 +464,41 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
             }
             // A heading and a queue row are two different rows: their own content types keep the list
             // from rebuilding the rows below a heading when the drag passes it.
-            items(
-                items = if (autoAt < 0) order else order.subList(0, autoAt),
-                key = { it },
-                contentType = { k -> if (k == HEADING_NEXT) "queue:heading" else "queue:row" },
-            ) { k -> rowItem(k) }
-            if (autoAt >= 0) {
-                item(key = "heading-autoplay", contentType = "queue:heading") {
-                    QueueHeading(
-                        title = stringResource(R.string.queue_autoplay_heading),
-                        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
-                    )
-                }
+            if (editorial && setlist.isNotEmpty()) {
                 items(
-                    items = order.subList(autoAt, order.size),
+                    items = order.subList(0, setlist.first().start),
                     key = { it },
                     contentType = { k -> if (k == HEADING_NEXT) "queue:heading" else "queue:row" },
                 ) { k -> rowItem(k) }
+                setlist.forEachIndexed { index, run ->
+                    if (index != 0) item(key = run.headingKey(order), contentType = "queue:heading") {
+                        QueueHeading(
+                            title = stringResource(if (run.autoplay) R.string.queue_autoplay_heading else R.string.next_up),
+                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
+                            editorial = true,
+                        )
+                    }
+                    items(items = order.subList(run.start, run.end), key = { it }, contentType = { "queue:row" }) { k -> rowItem(k) }
+                }
+            } else {
+                items(
+                    items = if (autoAt < 0) order else order.subList(0, autoAt),
+                    key = { it },
+                    contentType = { k -> if (k == HEADING_NEXT) "queue:heading" else "queue:row" },
+                ) { k -> rowItem(k) }
+                if (autoAt >= 0) {
+                    item(key = "heading-autoplay", contentType = "queue:heading") {
+                        QueueHeading(
+                            title = stringResource(R.string.queue_autoplay_heading),
+                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
+                        )
+                    }
+                    items(
+                        items = order.subList(autoAt, order.size),
+                        key = { it },
+                        contentType = { k -> if (k == HEADING_NEXT) "queue:heading" else "queue:row" },
+                    ) { k -> rowItem(k) }
+                }
             }
             if (!hasCurrent && order.isEmpty()) {
                 item(key = "empty", contentType = "queue:empty") {
@@ -660,7 +715,8 @@ private fun QueueHeading(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     linkLabel: String? = null,
-    trailing: @Composable () -> Unit = {},
+    editorial: Boolean = false,
+    trailing: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
     Row(
         modifier = modifier
@@ -676,9 +732,10 @@ private fun QueueHeading(
     ) {
         Text(
             text = title,
-            style = Immersive.BodyStrong,
-            color = Immersive.Text.copy(alpha = 0.75f),
-            modifier = Modifier.weight(1f),
+            style = if (editorial) Immersive.Subhead.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, letterSpacing = 0.6.sp)
+                else Immersive.BodyStrong,
+            color = if (editorial) Immersive.TextSecondary else Immersive.Text.copy(alpha = 0.75f),
+            modifier = Modifier.weight(1f).then(if (editorial) Modifier.semantics { heading() } else Modifier),
         )
         trailing()
     }

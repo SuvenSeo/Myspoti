@@ -185,6 +185,8 @@ fun ImmersiveShelfCard(
     round: Boolean = false,
     playing: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    /** Optional continuity modifier applied to the image, never the card or its text. */
+    artworkModifier: Modifier = Modifier,
     /** Drawn over the cover (a "new episode" dot). */
     badge: (@Composable BoxScope.() -> Unit)? = null,
 ) {
@@ -195,7 +197,7 @@ fun ImmersiveShelfCard(
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             ImmersiveCover(
                 imageUrl,
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize().then(artworkModifier),
                 if (round) CircleShape else Immersive.CoverMedium,
             )
             if (playing) ImmersivePlayingBars(Modifier.align(Alignment.Center))
@@ -242,6 +244,7 @@ fun ImmersiveLargeAlbumCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     playing: Boolean = false,
+    artworkModifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
 ) {
     val model = spotifyImageUrl(imageUrl)
@@ -259,7 +262,7 @@ fun ImmersiveLargeAlbumCard(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 transition = CrossFade,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(artworkModifier),
             )
         }
         if (playing) ImmersivePlayingBars(Modifier.align(Alignment.Center))
