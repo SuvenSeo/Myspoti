@@ -108,7 +108,7 @@ import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.ClearSystemBars
 import com.music.spotui.ui.components.DownloadAsk
 import com.music.spotui.ui.components.FastScrollbar
-import com.music.spotui.ui.components.matchesFind
+import com.music.spotui.ui.components.FindQuery
 import com.music.spotui.ui.components.withRowKeys
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveButton
@@ -429,7 +429,9 @@ private fun ImmersiveContextContent(navController: NavController, vm: ContextVie
     // their own id, which goes with them wherever they are put.
     val shown by remember(p, find, sort, reordering) {
         derivedStateOf {
-            val found = if (findable) all.filter { matchesFind(find, it.title, it.singer, it.album) } else all
+            val query = if (findable) FindQuery.compile(find) else null
+            val found = if (query == null || query.isEmpty) all
+                else all.filter { query.matches(it.title, it.singer, it.album) }
             withRowKeys(if (findable) sort.apply(found) else found) { if (reordering) PlaylistReorder.key(it) else it.id.toString() }
         }
     }

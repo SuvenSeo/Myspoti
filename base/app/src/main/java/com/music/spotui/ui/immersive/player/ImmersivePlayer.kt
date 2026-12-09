@@ -90,6 +90,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -960,23 +961,9 @@ private fun RowScope.PlayerCredits(
             }
         }
         if (!state.adPlaying) {
-            // One tap per artist when the song's artists are known; the whole line otherwise.
-            val credit = com.music.spotui.ui.components.rememberArtistCredit(state.trackId, state.artist, tint.value.copy(alpha = 0.75f)) { a -> actions.openArtistRef(a) }
-            Text(
-                text = credit ?: androidx.compose.ui.text.AnnotatedString(state.artist),
-                // The Original player's artist line, size and weight included (one look, one
-                // player): 20 sp medium under the title, not a caption. Its line box is the
-                // Original's too, so the header of an open panel measures the same in both.
-                style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = lineH, fontWeight = FontWeight.W500),
-                // Over the sleeve itself the artist can no longer be a whisper: it is
-                // lifted well above the fade's dark.
-                color = tint.value.copy(alpha = 0.72f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.openArtist() }
-                    .titleMarquee(enabled = !scrolls, iterations = Int.MAX_VALUE),
-            )
+            // The sleeve keeps a slightly brighter link than its separators; isolate the link
+            // colour read so it cannot recompose the title, source badge, or credit layout.
+            SleeveArtistCredit(state, actions, tint, lineH, scrolls = !scrolls)
         }
         // What the sound is when Myspoti's own player plays it (an extension's stream, a
         // download); a tap opens what plays and its quality. Same state as the Classic player.
@@ -984,7 +971,9 @@ private fun RowScope.PlayerCredits(
             text = sourceLabel.ifEmpty { " " },
             style = Immersive.Caption.copy(lineHeight = 14.sp),
             // Lossless says so in the accent, lossy and Spotify stay quiet: one glance, no reading.
-            color = if (lossless) com.music.spotui.ui.immersive.Immersive.AccentInk else tint.value.copy(alpha = 0.6f),
+            color = ColorProducer {
+                if (lossless) Immersive.AccentInk else tint.value.copy(alpha = 0.6f)
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
@@ -1007,6 +996,31 @@ private fun RowScope.PlayerCredits(
             .clip(CircleShape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onMore() }
             .padding(7.dp),
+    )
+}
+
+/** The legacy sleeve's links and separators use distinct alphas, so only this line reads the link tint in composition. */
+@Composable
+private fun SleeveArtistCredit(
+    state: ImmersivePlayerState,
+    actions: ImmersivePlayerActions,
+    tint: State<Color>,
+    lineHeight: androidx.compose.ui.unit.TextUnit,
+    scrolls: Boolean,
+) {
+    val credit = com.music.spotui.ui.components.rememberArtistCredit(
+        state.trackId, state.artist, tint.value.copy(alpha = 0.75f),
+    ) { a -> actions.openArtistRef(a) }
+    val plain = remember(state.artist) { androidx.compose.ui.text.AnnotatedString(state.artist) }
+    Text(
+        text = credit ?: plain,
+        style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = lineHeight, fontWeight = FontWeight.W500),
+        color = ColorProducer { tint.value.copy(alpha = 0.72f) },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.openArtist() }
+            .titleMarquee(enabled = scrolls, iterations = Int.MAX_VALUE),
     )
 }
 
@@ -1715,11 +1729,14 @@ private fun RowScope.OriginalPlayerCredits(
         }
         if (!state.adPlaying) {
             // One tap per artist when the song's artists are known; the whole line otherwise.
-            val credit = com.music.spotui.ui.components.rememberArtistCredit(state.trackId, state.artist, tint.value.copy(alpha = 0.55f)) { a -> actions.openArtistRef(a) }
+            // Links and the rest of the line use the same tint here. Unspecified link colours
+            // inherit the draw-time text colour, without rebuilding links on every tint frame.
+            val credit = com.music.spotui.ui.components.rememberArtistCredit(state.trackId, state.artist, Color.Unspecified) { a -> actions.openArtistRef(a) }
+            val plain = remember(state.artist) { androidx.compose.ui.text.AnnotatedString(state.artist) }
             Text(
-                text = credit ?: androidx.compose.ui.text.AnnotatedString(state.artist),
+                text = credit ?: plain,
                 style = Immersive.Title.copy(fontSize = 20.sp, lineHeight = lineH, fontWeight = FontWeight.W500),
-                color = tint.value.copy(alpha = 0.55f),
+                color = ColorProducer { tint.value.copy(alpha = 0.55f) },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -1732,7 +1749,7 @@ private fun RowScope.OriginalPlayerCredits(
         if (!state.adPlaying && sourceShown) Text(
             text = sourceLabel.ifEmpty { " " },
             style = Immersive.Caption.copy(lineHeight = 14.sp),
-            color = tint.value.copy(alpha = 0.45f),
+            color = ColorProducer { tint.value.copy(alpha = 0.45f) },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier

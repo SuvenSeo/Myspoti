@@ -36,35 +36,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
-import java.text.Normalizer
-import java.util.Locale
-
-private val MARKS = Regex("""\p{M}+""")
-private val SPACES = Regex("""\s+""")
-
-/**
- * Titles and names folded once (lower case, no accents) and kept: a playlist search folds each
- * row's fields on every key typed. The patterns were compiled again for every field of every row
- * and held the main thread over a second a key on a big playlist (reported: typing in the search
- * froze the player until the app crashed).
- */
-private const val FOLDED_KEEP = 20_000
-private val folded = object : LinkedHashMap<String, String>(1024, 0.75f, true) {
-    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > FOLDED_KEEP
-}
-private fun fold(s: String): String = if (s.isEmpty()) s else synchronized(folded) {
-    folded.getOrPut(s) { Normalizer.normalize(s, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT) }
-}
-
-/**
- * "Find in…" match: every word of [query] appears in one of [fields], ignoring case and
- * accents ("beyonce hal" finds "Halo" by Beyoncé). A blank query matches everything.
- */
-fun matchesFind(query: String, vararg fields: String): Boolean {
-    val words = fold(query).split(SPACES).filter { it.isNotEmpty() }
-    if (words.isEmpty()) return true
-    return words.all { w -> fields.any { fold(it).contains(w) } }
-}
 
 /**
  * [rows] with one key each, unique and stable for that list: a playlist can hold the same song

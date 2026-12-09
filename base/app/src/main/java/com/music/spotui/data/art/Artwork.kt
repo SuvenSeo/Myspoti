@@ -8,7 +8,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -100,7 +99,7 @@ object Artwork {
     fun cover(lookup: Lookup?, url: String): String {
         val base = larger(url)
         if (lookup == null) return base
-        val known = cached(lookup.key) ?: return base
+        val known = cache.get(lookup.key) ?: return base
         return known.ifBlank { base }
     }
 
@@ -159,16 +158,19 @@ object Artwork {
      * A second call for the same track finds the first still running and does not ask again.
      */
     suspend fun resolve(lookup: Lookup, from: String): String? {
-        cached(lookup.key)?.let { return it.ifBlank { null } }
+        cache.awaitLoaded()
+        cache.get(lookup.key)?.let { return it.ifBlank { null } }
         if (DataSaver.active) return null
         if (!running.add(lookup.key)) return null
         return try {
+            // The previous lookup may have finished between the cache read and acquiring this key.
+            cache.get(lookup.key)?.let { return it.ifBlank { null } }
             // One slow catalogue may not hold the sleeve open: whatever has not answered by the
             // budget leaves the app's own cover in place, which is what was drawn anyway.
             val found = withTimeoutOrNull(BUDGET_MS) {
                 lookups.withPermit { withContext(Dispatchers.IO) { search(lookup) } }
             }
-            remember(lookup.key, found.orEmpty())
+            cache.remember(lookup.key, found.orEmpty())
             if (found == null) Log.d(TAG, "${lookup.title}: no bigger art than ${larger(from)}")
             else Log.d(TAG, "${lookup.title}: art $found")
             found
@@ -335,57 +337,26 @@ object Artwork {
     private const val FILE = "artwork_lookup.json"
     /** Tracks remembered before the least recently used are dropped: ~90 bytes each, under 1 MB. */
     private const val MAX_ENTRIES = 2000
-    /** Answers found or not, by [Lookup.key]; "" for "looked up, nothing better". Access-ordered: LRU. */
-    private val entries = object : LinkedHashMap<String, String>(MAX_ENTRIES, 0.75f, true) {}
-    private var loaded = false
     private val running = ConcurrentHashMap.newKeySet<String>()
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val file: File by lazy { File(Graph.app.filesDir, FILE) }
-
-    /** The answer kept for [key]: a url, "" when looked up with nothing better, null when never asked. */
-    private fun cached(key: String): String? = synchronized(entries) {
-        load()
-        entries[key]
-    }
-
-    private fun remember(key: String, url: String) {
-        synchronized(entries) {
-            load()
-            entries[key] = url
-            while (entries.size > MAX_ENTRIES) entries.remove(entries.keys.first())
-        }
-        // The whole cache is written as one document, and [resolve] asks for it from a screen's
-        // effect, on the main thread: the document is made on [io] like it is written there. One
-        // task at a time and in the order asked, each of the cache as it is then: the last one
-        // written holds every answer, as before.
-        io.launch {
-            runCatching {
-                val text = synchronized(entries) {
-                    val o = JSONObject()
-                    entries.forEach { (k, v) -> o.put(k, v) }
-                    o.toString()
-                }
-                writeTextSafely(file, text, sync = false)
-            }
-        }
-    }
-
-    /**
-     * Reads the cache on the app's IO thread at start-up. [cover] asks for it as a list is mapped,
-     * on the main thread: without this the first list after a launch read and parsed the whole file
-     * there. A read that has not landed yet is still done by [cached], so nothing is ever skipped.
-     */
-    fun warm() { io.launch { synchronized(entries) { load() } } }
-
-    private fun load() {
-        if (loaded) return
-        loaded = true
+    private val cache = ArtworkLookupCache(MAX_ENTRIES, io, read = {
         runCatching {
-            if (!file.exists()) return
-            val o = JSONObject(file.readText())
-            o.keys().forEach { entries[it] = o.optString(it) }
-        }.onFailure { Log.d(TAG, "artwork cache unreadable: $it") }
-    }
+            if (!file.exists()) emptyMap() else {
+                val stored = JSONObject(file.readText())
+                buildMap { stored.keys().forEach { put(it, stored.optString(it)) } }
+            }
+        }.onFailure { Log.d(TAG, "artwork cache unreadable: $it") }.getOrDefault(emptyMap())
+    }, write = { snapshot ->
+        runCatching {
+            val stored = JSONObject()
+            snapshot.forEach { (key, value) -> stored.put(key, value) }
+            writeTextSafely(file, stored.toString(), sync = false)
+        }.onFailure { Log.d(TAG, "artwork cache could not save: $it") }
+    })
+
+    /** First frame can use the base cover; the suspending resolver waits for the disk cache. */
+    fun warm() = cache.warm()
 
     // ── HTTP ──
 

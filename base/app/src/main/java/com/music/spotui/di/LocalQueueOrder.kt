@@ -1,5 +1,8 @@
 package com.music.spotui.di
 
+import java.util.Collections
+import java.util.IdentityHashMap
+
 /**
  * The local player's play order with Spotify's two parts after the current song: the songs the
  * user queued ("Next in queue", right after it, in the order they were added), then the rest of
@@ -7,13 +10,23 @@ package com.music.spotui.di
  * [isQueued] says which are queued. [cur] is the current song's index.
  */
 internal object LocalQueueOrder {
+    private fun <T> identitySet(items: List<T>): Set<T> =
+        Collections.newSetFromMap(IdentityHashMap<T, Boolean>()).apply { addAll(items) }
+
     /** Where a song added goes: right after the current one ([next]), else after the songs queued before it. */
     fun <T> insertIndex(order: List<T>, cur: Int, next: Boolean, isQueued: (T) -> Boolean): Int =
         (cur + 1 + if (next) 0 else queuedAfter(order, cur, isQueued)).coerceIn(0, order.size)
 
     /** How many queued songs follow the current one. */
-    fun <T> queuedAfter(order: List<T>, cur: Int, isQueued: (T) -> Boolean): Int =
-        order.drop(cur + 1).takeWhile(isQueued).size
+    fun <T> queuedAfter(order: List<T>, cur: Int, isQueued: (T) -> Boolean): Int {
+        require(cur >= -1)
+        // State refreshes only need the manually queued prefix, not a copy of the whole tail.
+        val from = if (cur >= order.lastIndex) order.size else cur + 1
+        val tail = order.listIterator(from)
+        var count = 0
+        while (tail.hasNext() && isQueued(tail.next())) count++
+        return count
+    }
 
     /** [order] with the queued songs after the current one moved up right after it, in their order. */
     fun <T> settle(order: List<T>, cur: Int, isQueued: (T) -> Boolean): List<T> {
@@ -57,8 +70,13 @@ internal object LocalQueueOrder {
     fun <T> unshuffled(order: List<T>, cur: Int, before: List<T>, isQueued: (T) -> Boolean): List<T> {
         val current = order.getOrNull(cur)
         val queued = order.drop(cur + 1).filter(isQueued)
-        val rest = before.filter { b -> order.any { it === b } && queued.none { it === b } } +
-            order.filter { t -> before.none { it === t } && queued.none { it === t } }
+        // Membership is by occurrence identity, not track equality. Build membership once rather
+        // than comparing every item with the whole queue in both directions.
+        val present = identitySet(order)
+        val prior = identitySet(before)
+        val manual = identitySet(queued)
+        val rest = before.filter { it in present && it !in manual } +
+            order.filter { it !in prior && it !in manual }
         val at = rest.indexOfFirst { it === current }
         return if (at < 0) queued + rest else rest.take(at + 1) + queued + rest.drop(at + 1)
     }

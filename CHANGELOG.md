@@ -8,6 +8,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 - **Strict FLAC:** Turn it on under Settings → Playback to stream through a FLAC extension without silently switching to Spotify. If a suitable stream is unavailable, playback stops with a message instead.
 - **Playback:** Improved recovery from short interruptions and kept loudness gain steady during a track. When fallback is allowed, it keeps your place.
 - **Queue:** Keeps local queue order, manual additions and repeated tracks when restoring. Spotify playback retries no longer turn on shuffle.
+- **Performance:** Faster sorting, searching and shuffle-off on large lists; less artwork-cache work during startup and track changes; less redraw work around the player controls.
 
 ## 10.4.1
 
