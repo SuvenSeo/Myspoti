@@ -24,5 +24,6 @@ object StrictLosslessPref {
         strict = enabled
         checked = enabled
         prefs(c).edit().putBoolean(KEY, enabled).apply()
+        if (!enabled) applyStreamingQuality(c)
     }
 }

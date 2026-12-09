@@ -7,98 +7,59 @@
  * player, lyrics, queue, controls or other screen is copied. This file stays
  * under the GPL 3.0, as does Myspoti, and Laya is listed in THIRD_PARTY_NOTICES.md.
  *
- * V4 fade, 2026 12 09: one continuous fade, not two. The cover fade and the wash
- * fade use the same eased stops in page coordinates, starting at 0.78 of the
- * cover, ending fully solid at the cover foot, 0.60 of the page. The solid is
- * sampled from the bottom band of the cover, not from the whole palette, so the
- * colour at the fade end matches the cover bottom. Laya TopFadeBlur is the
- * model for the eased stops: 12 stops there, 16 stops here, EaseOutCubic.
- * V3 started the fade at 0.35 and washed out the cover. V4 keeps the cover
- * sharp down to 0.78 and fades only in the last 0.22 of the cover.
- * V5 added frosted glass below the cover, a blurred wash under a tint rising
- * from 0.70 to 0.85. V6, 10.4.1, removes it again: the debug screenshot Suven
- * approved shows a flat solid below the cover, no blurred texture, and for a
- * dark cover like B.o.B the frosted tint read as flat brown anyway, so the
- * approved look is the V4 fade ending at full solid alpha 1.00, with the wash
- * ending at the cover foot. The frosted glass Suven asked for at 17:00 on
- * 9 Dec was never shown to him in a debug build, so it does not ship here.
+ * Full Bleed uses the actual artwork as a static frost behind the controls.
+ * The sharp crop fades into the frost rather than painting an opaque strip.
  */
 package com.music.spotui.ui.immersive.player
 
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
-import android.os.Build
 import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
-import app.myspoti.engine.R
 import com.bumptech.glide.Glide
-import com.bumptech.glide.integration.compose.CrossFade
-import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
-import com.bumptech.glide.integration.compose.GlideImage
-import com.bumptech.glide.integration.compose.placeholder
+import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool
+import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
+import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
 import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
 import com.music.spotui.di.COVER_DECODE_PX
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.look.MeshPalette
-import com.music.spotui.ui.look.rememberReduceMotion
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 
 /**
  * One shared portrait cover layout for every portrait player variant.
  *
  * Decisions recorded in the audit folder before this code was written:
- * share 0.60 of full page height, background by the Laya method in this file,
- * fade inside the cover box only, Canvas only inside the top cover area,
- * light appearance uses the lightest sampled colour with dark text.
+ * share 0.60 of full page height, fade inside the cover box only, Canvas
+ * only inside the top cover area, artwork-derived frost behind the controls.
  */
 const val APPLE_COVER_SHARE = 0.60f
 
-/** The wash in the Laya background ends at the cover foot, not at 0.72. */
-const val LAYA_WASH_FRACTION = APPLE_COVER_SHARE
-
-/** The one fade starts here, as a fraction of the cover height. */
+/** Start the transparent fade in the last 22% of the sharp artwork crop. */
 const val COVER_FADE_START = 0.78f
-
-/** Eased fade stops, more than the 12 stops in Laya TopFadeBlur. */
-const val COVER_FADE_STOPS = 16
-
-/** The bottom band of the cover, as fractions of its height, top to bottom. */
-const val BOTTOM_BAND_TOP = 0.82f
-const val BOTTOM_BAND_BOTTOM = 0.98f
-
-/** The wash blur, exactly as in Laya ArtworkBackdrop. */
-private val LAYA_WASH_BLUR = 72.dp
-
-/** The wash scale on both axes, exactly as in Laya ArtworkBackdrop. */
-private const val LAYA_WASH_SCALE = 1.4f
+private const val COVER_FADE_STOPS = 16
 
 /** Fallback solid when the palette has no colour yet. */
 private val APPLE_DARK_FALLBACK = Color(0xFF2A2A2A)
@@ -161,7 +122,7 @@ fun layaPaletteBackground(palette: MeshPalette): Color {
     return layaDarkLight(source)
 }
 
-/** The Laya dark and light rule, shared by the palette solid and the bottom band solid. */
+/** The Laya dark and light rule keeps the frost tint readable under the controls. */
 fun layaDarkLight(source: Color): Color {
     val hsl = FloatArray(3).also { ColorUtils.colorToHSL(source.toArgb(), it) }
     return if (Immersive.light) {
@@ -176,209 +137,125 @@ fun layaDarkLight(source: Color): Color {
 }
 
 /**
- * Mean colour of the bottom band of a cover bitmap, rows 0.82 to 0.98 of its
- * height, columns 0.05 to 0.95 of its width, sampled every 2 px on the small
- * 128 px copy the palette already uses. The bottom band is what the eye sees
- * at the cover foot, so the solid must match this band, not the whole cover.
- * For Starboy, measured on the phone screenshot, the bottom band mean is
- * RGB 51 11 41, hex 330b29, and the Laya rule below turns it into RGB 53 12 43,
- * hex 350c2b, a difference of 2 1 2, near zero. The old whole palette solid
- * for Starboy was red dominant, about RGB 53 13 13, off by 28 in blue, which
- * is the seam the eye found at the cover foot.
+ * Fade the artwork (and only the artwork) into the frost behind it. The mask belongs to
+ * the artwork's own layer, so it never masks the handle, controls or background.
  */
-fun artworkBottomBandColor(bitmap: Bitmap): Color {
-    val w = bitmap.width
-    val h = bitmap.height
-    val y0 = (h * BOTTOM_BAND_TOP).toInt().coerceIn(0, h - 1)
-    val y1 = (h * BOTTOM_BAND_BOTTOM).toInt().coerceIn(y0, h - 1)
-    val x0 = (w * 0.05f).toInt().coerceIn(0, w - 1)
-    val x1 = (w * 0.95f).toInt().coerceIn(x0, w - 1)
-    var r = 0L
-    var g = 0L
-    var b = 0L
-    var n = 0L
-    var y = y0
-    while (y <= y1) {
-        var x = x0
-        while (x <= x1) {
-            val c = bitmap.getPixel(x, y)
-            r += android.graphics.Color.red(c)
-            g += android.graphics.Color.green(c)
-            b += android.graphics.Color.blue(c)
-            n += 1
-            x += 2
-        }
-        y += 2
+fun Modifier.appleCoverArtworkFade(strength: () -> Float = { 1f }): Modifier = graphicsLayer {
+    compositingStrategy = CompositingStrategy.Offscreen
+}.drawWithCache {
+    val stops = Array(COVER_FADE_STOPS) { i ->
+        val t = i / (COVER_FADE_STOPS - 1f)
+        val y = COVER_FADE_START + (1f - COVER_FADE_START) * t
+        y to Color.Black.copy(alpha = EaseOutCubic.transform(t))
     }
-    if (n == 0L) return Color.Black
-    return Color((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
+    val mask = Brush.verticalGradient(*stops)
+    onDrawWithContent {
+        drawContent()
+        drawRect(mask, alpha = strength().coerceIn(0f, 1f), blendMode = BlendMode.DstOut)
+    }
 }
 
-/** Bottom band mean passed through the Laya dark and light rule. */
-fun bottomBandSolid(mean: Color): Color = layaDarkLight(mean)
-
 /**
- * The solid for the area below the cover, sampled from the bottom band.
- * Loads the same 128 px bitmap the palette already reads, on a worker thread,
- * so Glide reuses the cached decode. Until it loads, and on a song change
- * until the new band is known, the last solid stays, so a song change never
- * flashes through a wrong colour. Falls back to the whole palette solid when
- * there is no image to read.
+ * This filter runs on Glide's worker once per artwork, on the same small software decode
+ * used by the palette. Glide caches the result; the player just paints a bitmap, not a live
+ * backdrop, and the static frost works on older Android and with reduced motion too.
  */
+private object AppleFrostTransform : BitmapTransformation() {
+    private const val KEY = "app.myspoti.apple-cover-frost.v1"
+
+    override fun transform(pool: BitmapPool, source: Bitmap, outWidth: Int, outHeight: Int): Bitmap {
+        val width = source.width
+        val height = source.height
+        val first = IntArray(width * height)
+        val second = IntArray(first.size)
+        source.getPixels(first, 0, width, 0, 0, width, height)
+        val radius = (minOf(width, height) / 10).coerceAtLeast(1)
+        repeat(3) {
+            blurLines(first, second, lines = height, length = width, between = width, stride = 1, radius = radius)
+            blurLines(second, first, lines = width, length = height, between = 1, stride = width, radius = radius)
+        }
+        return pool.get(width, height, Bitmap.Config.ARGB_8888).apply {
+            density = source.density
+            setHasAlpha(source.hasAlpha())
+            setPixels(first, 0, width, 0, 0, width, height)
+        }
+    }
+
+    /** One separable box pass, sliding a fixed window with edges clamped. */
+    private fun blurLines(
+        from: IntArray, to: IntArray, lines: Int, length: Int, between: Int, stride: Int, radius: Int,
+    ) {
+        val window = radius * 2 + 1
+        for (line in 0 until lines) {
+            val base = line * between
+            fun at(i: Int) = from[base + i.coerceIn(0, length - 1) * stride]
+            var a = 0
+            var r = 0
+            var g = 0
+            var b = 0
+            for (i in -radius..radius) {
+                val c = at(i)
+                a += c ushr 24
+                r += (c ushr 16) and 255
+                g += (c ushr 8) and 255
+                b += c and 255
+            }
+            for (i in 0 until length) {
+                to[base + i * stride] = ((a / window) shl 24) or ((r / window) shl 16) or
+                    ((g / window) shl 8) or (b / window)
+                val remove = at(i - radius)
+                val add = at(i + radius + 1)
+                a += (add ushr 24) - (remove ushr 24)
+                r += ((add ushr 16) and 255) - ((remove ushr 16) and 255)
+                g += ((add ushr 8) and 255) - ((remove ushr 8) and 255)
+                b += (add and 255) - (remove and 255)
+            }
+        }
+    }
+
+    override fun updateDiskCacheKey(digest: MessageDigest) = digest.update(KEY.toByteArray(Charsets.UTF_8))
+    override fun equals(other: Any?): Boolean = other === this
+    override fun hashCode(): Int = KEY.hashCode()
+}
+
 @Composable
-fun rememberBottomBandSolid(imageUrl: String?, palette: MeshPalette): Color {
-    val context = LocalContext.current
-    var solid by remember { mutableStateOf(layaPaletteBackground(palette)) }
-    val scope = rememberCoroutineScope()
-    DisposableEffect(imageUrl) {
-        var target: CustomTarget<Bitmap>? = null
-        var job: Job? = null
-        if (!imageUrl.isNullOrBlank()) {
-            target = Glide.with(context.applicationContext)
-                .asBitmap()
-                .load(imageUrl)
-                .override(COVER_DECODE_PX, COVER_DECODE_PX)
-                .disallowHardwareConfig()
+internal fun AppleCoverBackground(palette: MeshPalette, imageUrl: String?, modifier: Modifier = Modifier) {
+    val context = LocalContext.current.applicationContext
+    var frost by remember(imageUrl) { mutableStateOf<Bitmap?>(null) }
+    DisposableEffect(context, imageUrl) {
+        val requests = Glide.with(context)
+        val target = imageUrl?.takeIf(String::isNotBlank)?.let { url ->
+            requests.asBitmap().load(url).override(COVER_DECODE_PX, COVER_DECODE_PX)
+                .downsample(DownsampleStrategy.FIT_CENTER).disallowHardwareConfig().transform(AppleFrostTransform)
                 .into(object : CustomTarget<Bitmap>() {
                     override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
-                        job = scope.launch(Dispatchers.Default) {
-                            val next = bottomBandSolid(artworkBottomBandColor(resource))
-                            withContext(Dispatchers.Main) { solid = next }
-                        }
+                        frost = resource
                     }
-                    override fun onLoadCleared(placeholder: Drawable?) = Unit
+
+                    override fun onLoadCleared(placeholder: Drawable?) {
+                        frost = null
+                    }
                 })
         }
-        onDispose { job?.cancel(); target?.let { Glide.with(context.applicationContext).clear(it) } }
-    }
-    return solid
-}
-
-/**
- * The solid colour for the area below the cover. This is the bottom band
- * solid, not the whole palette solid. Kept under its old name so the two
- * player variants need no other change except passing the cover url.
- */
-@Composable
-fun appleCoverSolid(palette: MeshPalette, imageUrl: String?): Color =
-    rememberBottomBandSolid(imageUrl, palette)
-
-/**
- * Eased fade alpha, as in Laya TopFadeBlur: EaseOutCubic, slope 0 at the
- * end, so the fade arrives at solid with no kink and no line at its foot.
- */
-fun coverFadeAlpha(t: Float): Float = EaseOutCubic.transform(t.coerceIn(0f, 1f))
-
-/**
- * The 16 eased fade stops inside the cover box, fractions 0.78 to 1.00.
- * The alpha ends at full solid, so the sharp cover dissolves into the solid
- * below it with no hard edge at its foot, as in the debug screenshot Suven
- * approved.
- */
-fun appleCoverFadeStops(solid: Color): List<Pair<Float, Color>> =
-    (0 until COVER_FADE_STOPS).map { i ->
-        val t = i / (COVER_FADE_STOPS - 1f)
-        val fraction = COVER_FADE_START + (1f - COVER_FADE_START) * t
-        fraction to solid.copy(alpha = coverFadeAlpha(t))
+        onDispose { target?.let(requests::clear) }
     }
 
-/**
- * The fade at the foot of the top cover, one continuous eased fade, 16 stops,
- * starting at 0.78 of the cover, ending fully solid at its foot. Applied
- * inside the cover box only, so it never darkens the credits below. The V3
- * fade started at 0.35 and washed out the lower half of the cover. The V4
- * fade keeps the cover sharp down to 0.78 and fades only in the last 0.22,
- * just above the title, as in the Apple references.
- */
-fun Modifier.appleCoverFade(solid: Color): Modifier = background(
-    Brush.verticalGradient(*appleCoverFadeStops(solid).toTypedArray()),
-)
-
-/**
- * The same eased fade in page coordinates, for the wash behind the cover.
- * Start page is 0.78 times the 0.60 cover share, 0.468 of the page, end page
- * is the cover foot, 0.60 of the page. The cover fade and the wash fade are
- * the same function of page height, so at any height the solid alpha over
- * the sharp cover and over the blurred wash agree, and there is no second
- * seam at 0.72, where the old wash ended.
- */
-fun washFadeStops(solid: Color): List<Pair<Float, Color>> {
-    val startPage = COVER_FADE_START * APPLE_COVER_SHARE
-    val endPage = APPLE_COVER_SHARE
-    val stops = mutableListOf<Pair<Float, Color>>()
-    stops += 0f to solid.copy(alpha = 0f)
-    for (i in 0 until COVER_FADE_STOPS) {
-        val t = i / (COVER_FADE_STOPS - 1f)
-        val fraction = startPage + (endPage - startPage) * t
-        stops += fraction to solid.copy(alpha = coverFadeAlpha(t))
-    }
-    return stops
-}
-
-/** The wash decode size: the 640 px size the list already has in cache. */
-private const val LAYA_WASH_DECODE_PX = 640
-
-/** Hoisted wash request, so a fresh lambda per composition never reruns it. */
-private val WashRequest:
-    com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> =
-    { it.override(LAYA_WASH_DECODE_PX) }
-
-/**
- * The Laya background, adapted to Myspoti Glide image loading and the
- * Myspoti palette code. No new image library is added for this.
- *
- * Stack, exactly as in Laya ArtworkBackdrop, with the V3 unification: one
- * flat bottom band solid, then a blurred copy of the artwork filling the top
- * 0.60 of the page, scaled 1.4 on both axes so blur edges never show, blurred
- * 72 dp, then the one unified eased fade over the blur, the same stops as the
- * cover fade, so the blur dissolves into the solid with no hard line and no
- * second seam. Below API 31, and when reduce motion is on, the flat tint
- * carries the page on its own. Myspoti has no reduce dynamic blur setting,
- * so reduce motion is the gate, as in ImmersiveLyricsPanel.
- *
- * The sharp Apple cover sits on top of this background, covering its top
- * 0.60, so the wash shows only through the cover fade, as the sharp texture
- * dissolves into the blurred texture, then into the solid, in one ramp.
- * Only AppleMusicPlayer, the Full bleed portrait player, uses this
- * background, so Original and the podcast players are untouched by it.
- */
-@OptIn(ExperimentalGlideComposeApi::class)
-@Composable
-fun AppleCoverBackground(
-    palette: MeshPalette,
-    imageUrl: String?,
-    modifier: Modifier = Modifier,
-) {
-    val background = rememberBottomBandSolid(imageUrl, palette)
-    val reduceMotion = rememberReduceMotion()
-    val canBlur = !reduceMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    Box(modifier.background(background)) {
-        if (canBlur && !imageUrl.isNullOrBlank()) {
-            GlideImage(
-                model = imageUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                transition = CrossFade,
-                loading = placeholder(R.drawable.placeholder),
-                failure = placeholder(R.drawable.placeholder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(LAYA_WASH_FRACTION)
-                    .graphicsLayer {
-                        scaleX = LAYA_WASH_SCALE
-                        scaleY = LAYA_WASH_SCALE
-                    }
-                    .blur(LAYA_WASH_BLUR, BlurredEdgeTreatment.Unbounded),
-                requestBuilderTransform = WashRequest,
-            )
-        }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(*washFadeStops(background).toTypedArray()),
-                ),
+    val tint = layaPaletteBackground(palette)
+    // A translucent scrim carries the foreground without replacing the album pigments.
+    // The top is covered by the sharp artwork, the whole lower 40% retains the frost.
+    val scrim = remember(tint) {
+        Brush.verticalGradient(
+            0f to tint.copy(alpha = 0.48f),
+            APPLE_COVER_SHARE to tint.copy(alpha = 0.68f),
+            1f to tint.copy(alpha = 0.76f),
         )
+    }
+    Box(modifier.background(tint)) {
+        frost?.let {
+            Image(it.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.FillBounds)
+        }
+        Box(Modifier.fillMaxSize().background(scrim))
     }
 }
 

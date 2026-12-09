@@ -48,6 +48,7 @@ object LocalPlayer {
     private var listUri: String = ""
     private var exo: ExoPlayer? = null
     private val errors = StreamErrors()
+    private val losslessRecovery = com.music.spotui.extensions.LosslessRoutePolicy.Recovery()
     private var streamRetry: kotlinx.coroutines.Job? = null
     private var streamSteady: Runnable? = null
     private const val STREAM_STEADY_MS = 10_000L
@@ -64,6 +65,7 @@ object LocalPlayer {
 
     private fun resetStreamErrors() {
         errors.reset()
+        losslessRecovery.reset()
         cancelStreamWork()
     }
 
@@ -299,6 +301,7 @@ object LocalPlayer {
             if (exo === p && reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                 cancelStreamWork()
                 errors.newItem()
+                losslessRecovery.reset()
                 watchSteadyPlayback(p)
             }
             // A pair that cannot overlap: its ramp out carries into the song coming on, which comes
@@ -336,37 +339,59 @@ object LocalPlayer {
             val t = current() ?: return
             val noAudio = com.music.spotui.extensions.AudioRoute.isNoAudio(error)
             // No extension had it (the data source already asked twice): Spotify, no new ask.
-            val again = errors.alreadyRetried(item.toString())
-            if (!noAudio && !again) {
-                log("${t.title}: the stream failed, the extensions are asked again once")
-                val at = p.currentPosition
-                val generation = errors.generation
-                streamRetry?.cancel()
-                streamRetry = prefetch.launch {
-                    if (!isActive) return@launch
-                    val reopened = try {
-                        kotlinx.coroutines.runInterruptible { com.music.spotui.extensions.ExtensionAudio.resolve(item, again = true) }
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        null
-                    }
-                    if (!isActive) return@launch
-                    handler.post {
-                        if (!errors.accepts(generation) || exo !== p || !active.value || CastPlayback.active ||
-                            !p.playWhenReady || p.playerError !== error || current() !== t) return@post
-                        streamRetry = null
-                        if (reopened == null) finishStreamError(p, t, item)
-                        else {
-                            p.seekTo(at)
-                            // playWhenReady is already true. Never override a newer pause.
-                            p.prepare()
-                        }
-                    }
-                }
+            if (streamRetry != null) return
+            if (noAudio && !com.music.spotui.data.preferences.StrictLosslessPref.on)
+                errors.alreadyRetried(item.toString()) // The resolver already made the ordinary source attempt.
+            if (!noAudio && canRecoverExtension(item)) {
+                recoverExtension(p, t, item, error, wrongFormat = false)
                 return
             }
             finishStreamError(p, t, item)
+        }
+    }
+
+    private fun canRecoverExtension(item: android.net.Uri): Boolean =
+        if (com.music.spotui.data.preferences.StrictLosslessPref.on)
+            losslessRecovery.failed(com.music.spotui.extensions.ExtensionAudio.providerOf(item.lastPathSegment.orEmpty()))
+        else !errors.alreadyRetried(item.toString())
+
+    /** A retry follows this exact player, queue entry and transport generation. */
+    private fun recoverExtension(
+        p: ExoPlayer, t: LocalTrack, item: android.net.Uri,
+        error: androidx.media3.common.PlaybackException?, wrongFormat: Boolean,
+    ) {
+        if (streamRetry != null) return
+        val strict = com.music.spotui.data.preferences.StrictLosslessPref.on
+        val excluded = if (strict) losslessRecovery.excluded() else emptySet()
+        log("${t.title}: retrying ${if (strict) "another FLAC source" else "the extension stream"}")
+        val at = p.currentPosition
+        val generation = errors.generation
+        if (wrongFormat) p.pause() // Do not play the rejected audio while finding another source.
+        streamRetry = prefetch.launch {
+            val reopened = try {
+                kotlinx.coroutines.withTimeoutOrNull(if (strict) 8_000L else 18_000L) {
+                    kotlinx.coroutines.runInterruptible {
+                        com.music.spotui.extensions.ExtensionAudio.resolve(item, again = true, excludedProviders = excluded)
+                    }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (!isActive) return@launch
+            handler.post {
+                if (!errors.accepts(generation) || exo !== p || current() !== t) return@post
+                streamRetry = null
+                if (!active.value || CastPlayback.active || (!wrongFormat && (!p.playWhenReady || p.playerError !== error))) return@post
+                if (reopened == null) finishStreamError(p, t, item)
+                else {
+                    if (wrongFormat) p.stop() // Drop the already-prepared, rejected sample.
+                    p.seekTo(at)
+                    p.prepare()
+                    if (wrongFormat) p.play() // A newer pause would invalidate this generation.
+                }
+            }
         }
     }
 
@@ -385,9 +410,12 @@ object LocalPlayer {
 
     private fun rejectNonFlac(p: ExoPlayer, tracks: androidx.media3.common.Tracks): Boolean {
         if (exo !== p || CastPlayback.active || !hasNonFlacExtensionTrack(p, tracks)) return false
-        if (p.playWhenReady) {
-            log("stopped: the extension media is not FLAC")
-            pauseUnavailableLossless(p)
+        if (p.playWhenReady && streamRetry == null) {
+            val t = current() ?: return true
+            val item = p.currentMediaItem?.localConfiguration?.uri ?: return true
+            log("rejected: the extension media is not FLAC")
+            if (canRecoverExtension(item)) recoverExtension(p, t, item, p.playerError, wrongFormat = true)
+            else finishStreamError(p, t, item)
         }
         return true
     }
@@ -398,12 +426,12 @@ object LocalPlayer {
     }
 
     private fun finishStreamError(p: ExoPlayer, t: LocalTrack, item: android.net.Uri) {
+        if (SongPlayer.playUnavailableOnSpotify(t, p.currentPosition)) return
         if (com.music.spotui.data.preferences.StrictLosslessPref.on) {
-            log("stopped on ${t.title}: no usable lossless stream; queue kept")
+            log("stopped on ${t.title}: neither FLAC nor Spotify can start; queue kept")
             pauseUnavailableLossless(p)
             return
         }
-        if (SongPlayer.playUnavailableOnSpotify(t, p.currentPosition)) return
         when (errors.failed(item.toString(), p.hasNextMediaItem())) {
             StreamErrors.Step.SKIP -> {
                 log("skipped ${t.title}: no extension had it and Spotify cannot play it now")
@@ -1846,7 +1874,10 @@ object LocalPlayer {
         if (CastPlayback.active) return CastPlayback.play()
         val p = exo ?: return
         if (p.playbackState == Player.STATE_READY && hasNonFlacExtensionTrack(p, p.currentTracks)) {
-            pauseUnavailableLossless(p)
+            val t = current() ?: return
+            val item = p.currentMediaItem?.localConfiguration?.uri ?: return
+            if (canRecoverExtension(item)) recoverExtension(p, t, item, p.playerError, wrongFormat = true)
+            else finishStreamError(p, t, item)
             return
         }
         if (p.playbackState == Player.STATE_IDLE && p.mediaItemCount > 0) { log("resume after an error: preparing again"); p.prepare() }

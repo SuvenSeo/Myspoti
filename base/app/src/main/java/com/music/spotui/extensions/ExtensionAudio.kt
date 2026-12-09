@@ -224,7 +224,7 @@ object ExtensionAudio {
      * [again]: the answer kept is dropped and the extensions are asked anew (its address was refused).
      * [ahead]: asked before the song plays (the extension is told so).
      */
-    fun resolve(u: Uri, again: Boolean = false, ahead: Boolean = false): AudioStream? {
+    fun resolve(u: Uri, again: Boolean = false, ahead: Boolean = false, excludedProviders: Set<String> = emptySet()): AudioStream? {
         Saved.load()
         val key = u.lastPathSegment.orEmpty()
         if (again) {
@@ -242,7 +242,8 @@ object ExtensionAudio {
         val mine = java.util.concurrent.CompletableFuture<AudioStream?>()
         asking[key] = mine
         return try {
-            Extensions.audioBlocking(track(u), ahead)?.takeIf(::admits)?.also { keep(key, it) }.also { mine.complete(it) }
+            Extensions.audioBlocking(track(u), ahead, excludedProviders)
+                ?.takeIf(::admits)?.also { keep(key, it) }.also { mine.complete(it) }
         } catch (t: Throwable) {
             mine.complete(null); throw t
         } finally {

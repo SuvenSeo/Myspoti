@@ -940,6 +940,7 @@ internal fun OriginalActionRow(
     // "Show lyrics and queue buttons in the player": off, the two glyphs leave this row too (the
     // menu has the same two actions), so the setting means the same thing in both styles.
     val buttons = com.music.spotui.data.preferences.PlayerButtonsPref.on
+    val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val widestRow = ORIGINAL_BOTTOM_ACTION_SIZE * 2 + originalPillWidth(if (modes) 3 else 2)
         val edgeInset = if (buttons) ((maxWidth - widestRow) / 4).coerceAtLeast(0.dp) else 0.dp
@@ -947,7 +948,7 @@ internal fun OriginalActionRow(
         // lyrics glyph sits. Read only while placing, so the slide relays out the row and recomposes nothing.
         val toStart = animateFloatAsState(
             targetValue = if (queueOpen && buttons) 1f else 0f,
-            animationSpec = tween(ORIGINAL_PILL_SLIDE_MS, easing = FastOutSlowInEasing),
+            animationSpec = if (reduce) androidx.compose.animation.core.snap() else tween(ORIGINAL_PILL_SLIDE_MS, easing = FastOutSlowInEasing),
             label = "playerBottomPillSlide",
         )
         Box(
@@ -957,8 +958,8 @@ internal fun OriginalActionRow(
             // Gone while the queue is up: the capsule slides over into its place.
             AnimatedVisibility(
                 visible = buttons && !queueOpen,
-                enter = fadeIn(tween(180, delayMillis = 120)),
-                exit = fadeOut(tween(120)),
+                enter = if (reduce) androidx.compose.animation.EnterTransition.None else fadeIn(tween(180, delayMillis = 120)),
+                exit = if (reduce) androidx.compose.animation.ExitTransition.None else fadeOut(tween(120)),
                 modifier = Modifier.align(Alignment.CenterStart),
             ) {
                 OriginalBottomGlyph(
