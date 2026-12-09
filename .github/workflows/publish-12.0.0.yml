@@ -1,0 +1,209 @@
+name: Publish verified Sonnet 12.0.0
+
+on:
+  push:
+    branches: ["release/publish-12.0.0"]
+    paths: [".github/workflows/publish-12.0.0.yml"]
+
+concurrency:
+  group: sonnet-stable-publish
+  cancel-in-progress: false
+
+env:
+  RELEASE_COMMIT: 41368b5a6a4e9ac2b86225b3e79757fdc581cd4a
+  RELEASE_TAG: v12.0.0
+  CANDIDATE_SHA: dc25443738a639ec58a154526955e1aefb9b7574
+  CANDIDATE_TREE: 42cd94d8f7d311916c46000be6c360ba3cb8ef33
+  CANDIDATE_CI: "48382961519"
+  EMULATOR_CI: "48382961528"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: base
+
+jobs:
+  build:
+    name: Verify candidate evidence
+    if: github.repository == 'SuvenSeo/Myspoti'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+      - name: Require green CI on the exact tree
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse 'HEAD^{tree}')" = "$CANDIDATE_TREE"
+          for run in "$CANDIDATE_CI" "$EMULATOR_CI"; do
+            if [[ "$run" == "$CANDIDATE_CI" ]]; then expected_path=.github/workflows/immersive-candidate.yml; else expected_path=.github/workflows/immersive-emulator.yml; fi
+            check="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run")"
+            jq -e --arg h "$CANDIDATE_SHA" --arg p "$expected_path" '.path == $p and .head_sha == $h and .status == "completed" and .conclusion == "success" and .event == "push" and .head_branch == "release/sonnet-12.0.0"' <<< "$check" >/dev/null
+          done
+
+  release:
+    needs: build
+    timeout-minutes: 40
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          fetch-depth: 0  # inspect existing stable tags
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 platform-tools emulator system-images;android-30;google_apis;x86_64"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Strict semver tags, so Obtainium and the app compare versions right: "v2.2.1-beta.1" (a beta
+      # of the next version, above the last stable) or "v2.2.1". See tools/check_tag.py.
+      - name: Tag format
+        working-directory: .
+        run: python3 tools/check_tag.py "$RELEASE_TAG"
+
+      - name: Verify stable release target
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$RELEASE_COMMIT"
+          test -z "$(git ls-remote origin "refs/tags/$RELEASE_TAG")"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v11.1.0
+
+      - name: Signing key
+        env:
+          STABLE_KEYSTORE: ${{ secrets.MYSPOTI_STABLE_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$STABLE_KEYSTORE" || { echo "::error::Existing stable signing key is missing"; exit 1; }
+          umask 077
+          printf '%s' "$STABLE_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Release APK
+        env:
+          MYSPOTI_KEYSTORE: ${{ runner.temp }}/release.jks
+          MYSPOTI_KEYSTORE_PASSWORD: ${{ secrets.MYSPOTI_STABLE_KEYSTORE_PASSWORD }}
+          MYSPOTI_KEY_ALIAS: ${{ secrets.MYSPOTI_STABLE_KEY_ALIAS }}
+          MYSPOTI_KEY_PASSWORD: ${{ secrets.MYSPOTI_STABLE_KEY_PASSWORD }}
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          # One build, every APK (ABI splits), same versionCode, named by :app:collectApks:
+          # Myspoti-2.4.0-ARMv8.apk, -ARMv7.apk, -universal.apk, -TV.apk (betas: Myspoti-Beta-...).
+          # The app's update check picks this phone's one (UpdateChecker.apkAsset).
+          # The versionCode comes from the version, not the run number: 9.0.1 is 9001, 9.0.0 was
+          # 9000. A run-number code (1000 + runs) is read by Android as a downgrade over a build
+          # numbered from its version, and the phone refuses it: INSTALL_FAILED_VERSION_DOWNGRADE.
+          IFS=. read -r MAJOR MINOR PATCH <<< "${VERSION%%-*}"
+          CODE=$(( 10#${MAJOR:-0} * 1000 + 10#${MINOR:-0} * 100 + 10#${PATCH:-0} ))
+          echo "versionCode $CODE for $VERSION"
+          ./gradlew assembleRelease :app:collectApks \
+            -PappVersionName="$VERSION" \
+            -PappVersionCode="$CODE" \
+            -PupdateRepo="$GITHUB_REPOSITORY"
+
+      - name: Verify Android upgrade metadata and signatures
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          certificate=b934b20ce8147214e0652117414b18d4dbfb3c55d54490459071502adba0511d
+          version="${RELEASE_TAG#v}"
+          for variant in ARMv8 ARMv7 universal TV; do
+            apk="app/build/release-apks/V5-Sonnet-$version-$variant.apk"
+            test -s "$apk"
+            signature="$("$tools/apksigner" verify --print-certs "$apk")"
+            digest="$(echo "$signature" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+            test "$digest" = "$certificate"
+            test -z "$(echo "$signature" | grep -F 'Signer #2 certificate SHA-256 digest:' || true)"
+            package="$("$tools/aapt2" dump badging "$apk" | sed -n '1p')"
+            [[ "$package" == "package: name='app.myspoti.stable' versionCode='12000' versionName='12.0.0'"* ]]
+            native="$("$tools/aapt2" dump badging "$apk" | grep '^native-code:')"
+            case "$variant" in
+              ARMv8) [[ "$native" == "native-code: 'arm64-v8a'"* && "$native" != *armeabi-v7a* ]] ;;
+              ARMv7) [[ "$native" == "native-code: 'armeabi-v7a'"* && "$native" != *arm64-v8a* ]] ;;
+              *) [[ "$native" == *arm64-v8a* && "$native" == *armeabi-v7a* ]] ;;
+            esac
+            sha256sum "$apk"
+          done
+
+      - name: Check usable-Home marker survived release optimization
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('app/build/release-apks/V5-Sonnet-12.0.0-ARMv8.apk') as z:
+              dex = [z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex')]
+              for marker in (b'SonnetStartup', b'home_usable_ms='):
+                  if not any(marker in item for item in dex):
+                      raise SystemExit(f'Missing retained startup marker: {marker!r}')
+          PY
+
+      - name: Upgrade from stable 11.1.0 on Android
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          printf 'no\n' | avdmanager create avd -n sonnet-stable --force -k 'system-images;android-30;google_apis;x86_64'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd sonnet-stable -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/sonnet-signed-emu.log" 2>&1 &
+          timeout 240 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
+          adb shell getprop ro.product.cpu.abilist | grep -F arm64-v8a
+          gh release download v11.1.0 --repo "$GITHUB_REPOSITORY" --pattern V5-Sonnet-11.1.0-ARMv8.apk --output "$RUNNER_TEMP/sonnet-before.apk"
+          echo "12dd7853668078558380dd76c102a164833fe7c8721c5ec48cc41d1b45e161f8  $RUNNER_TEMP/sonnet-before.apk" | sha256sum -c -
+          adb install "$RUNNER_TEMP/sonnet-before.apk"
+          before="$(adb shell dumpsys package app.myspoti.stable | awk '!done && /firstInstallTime/ {print; done=1}' | tr -d '\r')"
+          test -n "$before"
+          adb shell dumpsys package app.myspoti.stable | grep 'versionCode=11100 '
+          adb install -r app/build/release-apks/V5-Sonnet-12.0.0-ARMv8.apk
+          after="$(adb shell dumpsys package app.myspoti.stable | awk '!done && /firstInstallTime/ {print; done=1}' | tr -d '\r')"
+          test "$before" = "$after"
+          adb shell dumpsys package app.myspoti.stable | grep 'versionCode=12000 '
+          component="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p app.myspoti.stable | tr -d '\r' | tail -1)"
+          [[ "$component" == app.myspoti.stable/* ]]
+          adb shell am start -W -n "$component" | tee "$RUNNER_TEMP/sonnet-signed-launch.txt"
+          grep -F 'Status: ok' "$RUNNER_TEMP/sonnet-signed-launch.txt"
+          sleep 6
+          adb shell pidof app.myspoti.stable
+
+      - name: Save signed Android test evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: signed-upgrade-logs
+          path: |
+            ${{ runner.temp }}/sonnet-signed-emu.log
+            ${{ runner.temp }}/sonnet-signed-launch.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Publish the verified stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          awk -v v="$version" '$0 == "## " v {f=1; next} /^## / && f {exit} f' ../CHANGELOG.md > release-notes.md
+          test -s release-notes.md
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$RELEASE_COMMIT"
+          test -z "$(git ls-remote origin "refs/tags/$RELEASE_TAG")"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v11.1.0
+          gh release create "$RELEASE_TAG" app/build/release-apks/*.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$RELEASE_COMMIT" \
+            --title "$RELEASE_TAG" --notes-file release-notes.md --latest
