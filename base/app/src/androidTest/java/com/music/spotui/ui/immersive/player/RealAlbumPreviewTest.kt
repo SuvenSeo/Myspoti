@@ -1,9 +1,11 @@
 package com.music.spotui.ui.immersive.player
 
+import android.content.ContentValues
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.SystemClock
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
@@ -33,6 +35,20 @@ class RealAlbumPreviewTest {
         val app = inst.targetContext
         fun asset(name: String) = File(app.cacheDir, name).also { file ->
             inst.context.assets.open(name).use { input -> file.outputStream().use { input.copyTo(it) } }
+        }
+        // Gradle removes the test app and its private directory after execution. Save this
+        // scratch emulator's evidence to its own public Downloads subfolder before that happens.
+        fun export(name: String, mime: String, write: (java.io.OutputStream) -> Unit) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/SonnetAlbumPreview")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val resolver = app.contentResolver
+            val uri = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
+            checkNotNull(resolver.openOutputStream(uri)).use(write)
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         }
         val audio = asset("real-track.mp3")
         val cover = asset("real-cover.jpg")
@@ -75,7 +91,7 @@ class RealAlbumPreviewTest {
             SystemClock.sleep(1800)
             fun capture(name: String) {
                 val screenshot = checkNotNull(inst.uiAutomation.takeScreenshot())
-                File(app.filesDir, name).outputStream().use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                export(name, "image/png") { check(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)) }
                 screenshot.recycle()
             }
             var before = 0L
@@ -93,10 +109,10 @@ class RealAlbumPreviewTest {
                 ImmersiveGlassRefreshPref.set(app, false)
             }
             assertTrue("Playback must progress while switching the appearance", after - before >= 1200)
-            File(app.filesDir, "real-album-proof.txt").writeText(
-                "${track.title} | ${track.artist} | ${track.album}\n" +
-                    "Media3 ready and playing; position off=$before ms, on=$after ms\n"
-            )
+            export("real-album-proof.txt", "text/plain") {
+                it.write(("${track.title} | ${track.artist} | ${track.album}\n" +
+                    "Media3 ready and playing; position off=$before ms, on=$after ms\n").toByteArray())
+            }
         }
     }
 }
