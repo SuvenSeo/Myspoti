@@ -526,7 +526,12 @@ object Extensions {
         // A source whose last `status` said it does not answer is skipped: the next one, or Spotify, plays.
         val skip = { id: String -> hook in SOURCE_HOOKS && health.inactive(id) }
         // A source: the extensions above Spotify only (all of them while Spotify is last).
-        val ordered = if (action?.mode == app.myspoti.extensions.Mode.ORDERED) line(r, action).takeWhile { it != SPOTIFY_SOURCE }.mapNotNull(r::find)
+        val ordered = if (action?.mode == app.myspoti.extensions.Mode.ORDERED) {
+            val ids = line(r, action)
+            LosslessRoutePolicy.ordered(ids, SPOTIFY_SOURCE,
+                preferFlac = hook == Hook.AUDIO_SOURCE && com.music.spotui.data.preferences.StrictLosslessPref.on,
+                explicitSpotify = _sessionSource.value == SPOTIFY_SOURCE).mapNotNull(r::find)
+        }
             else r.byPriority(area, r.extensions) { it.id }
         val all = ordered.mapNotNull { e -> runtimes[e.id]?.takeIf { e.enabled && it.provides(hook) && !skip(e.id) }?.let { e.id to it } }
         if (action == null || action.mode != app.myspoti.extensions.Mode.EXCLUSIVE) all
@@ -930,13 +935,16 @@ object Extensions {
      * asked before the song plays (the next one of the queue), which the extension is told. Each
      * call is one [PlayAttempt] ([attempts]): the sources asked or skipped, and the one chosen.
      */
-    suspend fun audio(track: TrackInfo, timeoutMs: Long = AUDIO_MS, ahead: Boolean = false): AudioStream? {
+    suspend fun audio(
+        track: TrackInfo, timeoutMs: Long = AUDIO_MS, ahead: Boolean = false,
+        excludedProviders: Set<String> = emptySet(),
+    ): AudioStream? {
         if (!isReady) return null
         val strict = com.music.spotui.data.preferences.StrictLosslessPref.on
-        val fallback = if (strict) "Strict FLAC: no Spotify fallback" else "Spotify"
+        val fallback = if (strict) "FLAC first: Spotify may play if no FLAC is usable" else "Spotify"
         val attempt = attempts.start(track.id, track.title, ahead)
         // None had it a moment ago: not asked again (a queue reaching it, a replay, a resume).
-        if (misses.skips(track.id, ahead)) {
+        if (excludedProviders.isEmpty() && (!strict || ahead) && misses.skips(track.id, ahead)) {
             Logbook.log("audio: ${track.title}${if (ahead) " (ahead)" else ""} not asked again: no extension had it under a minute ago")
             attempts.update(attempt) { it.copy(fallback = "$fallback: no extension had it under a minute ago, not asked again") }
             return null
@@ -964,7 +972,7 @@ object Extensions {
                 Logbook.log("audio: ${it.id} skipped ($why)")
                 skipped += PlayAttempt.Ask(it.id, Outcome.Skipped().key, 0, why)
             }
-        val asked = available(Hook.AUDIO_SOURCE, skipped)
+        val asked = LosslessRoutePolicy.alternatives(available(Hook.AUDIO_SOURCE, skipped), excludedProviders)
         if (asked.isEmpty()) {
             attempts.update(attempt) { it.copy(asked = skipped.toList(), fallback = "$fallback: no source to ask") }
             return null
@@ -986,7 +994,8 @@ object Extensions {
         // A source cut short because one above it answered was not needed.
         val all = skipped + asked.map { (id, _) -> answers[id] ?: PlayAttempt.Ask(id, Outcome.Skipped().key, ms, "not needed: another source answered first") }
         if (found == null) {
-            Logbook.log("audio: no extension had $label ($ms ms)"); misses.record(track.id, ahead)
+            Logbook.log("audio: no extension had $label ($ms ms)")
+            if (excludedProviders.isEmpty()) misses.record(track.id, ahead)
             attempts.update(attempt) { it.copy(asked = all, fallback = "$fallback: no extension had it") }
             return null
         }
@@ -1076,7 +1085,8 @@ object Extensions {
     private const val ISRC_WAIT_MS = 10_000L
 
     /** For the player's loading thread (never the main one). */
-    fun audioBlocking(track: TrackInfo, ahead: Boolean = false): AudioStream? = runBlocking(Dispatchers.IO) { audio(track, ahead = ahead) }
+    fun audioBlocking(track: TrackInfo, ahead: Boolean = false, excludedProviders: Set<String> = emptySet()): AudioStream? =
+        runBlocking(Dispatchers.IO) { audio(track, ahead = ahead, excludedProviders = excludedProviders) }
 
     // ── How a source call ended: outcomes, cooldowns, sign-in ──
 

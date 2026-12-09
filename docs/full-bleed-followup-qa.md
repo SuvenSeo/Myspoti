@@ -1,0 +1,5 @@
+# Full Bleed player follow-up
+- Compare portrait Full Bleed to the previous compact-header transition: open Lyrics and Queue from the footer, tap Play/Pause while open, close with the same footer button or Back, and verify the title and artwork return. Repeat with Android Remove animations on.
+- With both warm and cool artwork, check that the cover stays sharp above the transition and the lower controls have a readable, softened background from that same artwork. Original player and landscape routing are unchanged.
+- With FLAC first enabled, try a track that streams as FLAC, then one that is unavailable through enabled lossless extensions. Spotify is the fallback, and the source should be shown accurately. Try pausing or choosing another track during lookup, and skipping through a saved local queue.
+- The web player is asked for its highest known quality for the current account on fallback, subject to data restrictions; a requested level is not a guarantee of decoded bitrate or lossless output.

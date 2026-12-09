@@ -1,7 +1,12 @@
 package com.music.spotui.extensions
 
 import app.myspoti.extensions.AudioStream
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,5 +25,41 @@ class LosslessRoutePolicyTest {
     @Test fun preferenceOffKeepsPriorSourceBehavior() {
         assertTrue(LosslessRoutePolicy.accept(false, stream(codec = "aac")))
         assertTrue(LosslessRoutePolicy.accept(false, stream()))
+    }
+
+    @Test fun preferFlacTriesAllEnabledPositionsButAnExplicitSpotifyPickStillWins() {
+        val ids = listOf("first", "spotify", "alternative")
+        assertEquals(listOf("first", "alternative"), LosslessRoutePolicy.ordered(ids, "spotify", true, false))
+        assertEquals(listOf("first"), LosslessRoutePolicy.ordered(ids, "spotify", false, false))
+        assertEquals(emptyList<String>(), LosslessRoutePolicy.ordered(listOf("spotify", "alternative"), "spotify", true, true))
+    }
+
+    @Test fun anAlreadyFailedProviderDoesNotWinRetryAndAnotherFlacCanPlay() = runBlocking {
+        val providers = listOf("failedFlac" to stream("flac"), "aac" to stream("aac"), "alternative" to stream("FLAC"))
+        val eligible = LosslessRoutePolicy.alternatives(providers, setOf("failedFlac"))
+        val chosen = HookDispatch.firstInOrderWithin(eligible, 20) { (_, result) ->
+            result.takeIf { LosslessRoutePolicy.accept(true, it) }
+        }
+        assertEquals("alternative", chosen?.first?.first)
+    }
+
+    @Test fun unboundedProviderIsCancelledAndLossyCandidatesCannotDelayFallbackIndefinitely() = runBlocking {
+        val chosen = withTimeoutOrNull(50) {
+            HookDispatch.firstInOrderWithin(listOf("aac", "hung"), 10) { id ->
+                if (id == "hung") awaitCancellation()
+                stream("aac").takeIf { LosslessRoutePolicy.accept(true, it) }
+            }
+        }
+        assertNull(chosen)
+    }
+    @Test fun failedSourcesAreNotRetriedIndefinitelyAndTheNextQueueEntryGetsAFreshBudget() {
+        val recovering = LosslessRoutePolicy.Recovery()
+        assertTrue(recovering.failed("first"))
+        assertTrue(recovering.failed("second"))
+        assertFalse(recovering.failed("third"))
+        assertEquals(setOf("first", "second", "third"), recovering.excluded())
+        recovering.reset()
+        assertEquals(emptySet<String>(), recovering.excluded())
+        assertTrue(recovering.failed(null))
     }
 }
