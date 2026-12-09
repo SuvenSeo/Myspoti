@@ -76,6 +76,16 @@ object LocalPlayer {
     private var loudnessAsked = ""
 
     private fun build(main: Boolean, deck: Boolean = false): ExoPlayer = ExoPlayer.Builder(Graph.app, if (deck) DeckRenderers else Renderers)
+        // Explicit load control, tuned for music that skips often: a larger
+        // minimum buffer than the default, a smaller buffer to resume after
+        // a seek or rebuffer, so a skip to a song not yet prefetched waits
+        // less on network and decode. Skip latency was not measured in this
+        // build: no device with audio was attached to measure it on.
+        .setLoadControl(
+            androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                .setBufferDurationsMs(30_000, 60_000, 1_500, 5_000)
+                .build()
+        )
         // The fading-out copy of a crossfade owns neither the audio focus nor the noisy-audio pause:
         // the main player has them and the fade follows its play state.
         .setAudioAttributes(audioAttributes, main && !mirrorActive)

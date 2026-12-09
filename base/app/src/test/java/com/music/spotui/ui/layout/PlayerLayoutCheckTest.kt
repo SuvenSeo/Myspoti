@@ -34,9 +34,7 @@ import org.robolectric.annotation.GraphicsMode
  * test saw it: this one fails if any control loses its size, if the sleeve squeezes the controls
  * off the page, or if the screen's own controls are missing.
  *
- * The three drawings: Original ([PlayerStyle.ORIGINAL]), Full bleed ([PlayerStyle.FULL_BLEED]) and
- * the glass page — Full bleed with the app's Liquid Glass backdrop provided, which is the path the
- * player takes in the Immersive look on Android 12+ (the lens, instead of the frost fallback).
+ * The two drawings: Original ([PlayerStyle.ORIGINAL]) and Full bleed ([PlayerStyle.FULL_BLEED]).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -135,24 +133,5 @@ class PlayerLayoutCheckTest {
     @Test fun fullBleedLandscape() {
         show(PlayerStyle.FULL_BLEED, glass = false)
         assertControls("player/fullbleed/891x411")
-    }
-
-    // ── The glass page ──────────────────────────────────────────────────────
-
-    @Test fun glassPortrait() {
-        show(PlayerStyle.GLASS, glass = true)
-        assertControls("player/glass/411x891")
-    }
-
-    @Config(qualifiers = "w320dp-h700dp-xhdpi")
-    @Test fun glassPortraitNarrow() {
-        show(PlayerStyle.GLASS, glass = true)
-        assertControls("player/glass/320x700")
-    }
-
-    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
-    @Test fun glassLandscape() {
-        show(PlayerStyle.GLASS, glass = true)
-        assertControls("player/glass/891x411")
     }
 }

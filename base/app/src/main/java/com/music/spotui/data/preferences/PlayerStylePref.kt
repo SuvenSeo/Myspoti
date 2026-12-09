@@ -2,7 +2,8 @@ package com.music.spotui.data.preferences
 
 /*
  * "Player style" (Settings > Display, both looks): the player as it was before 2.9 (Original), or
- * the sleeve-as-page player (Full bleed). Original by default.
+ * the sleeve-as-page player (Full bleed). Original by default. A stored value that is no
+ * longer offered, such as Glass, falls back to Original.
  */
 
 import android.content.Context
@@ -15,11 +16,11 @@ private const val PREF = "settings_prefs"
 private const val KEY = "player_style"
 
 /**
- * The three players: [ORIGINAL] is the one the app had before 2.9, [FULL_BLEED] the sleeve as the
- * page, [GLASS] the same page with the words and every control on one plate of the app's glass.
+ * The two players: [ORIGINAL] is the one the app had before 2.9, [FULL_BLEED] the sleeve as the
+ * page with the Apple cover.
  */
 enum class PlayerStyle {
-    ORIGINAL, FULL_BLEED, GLASS;
+    ORIGINAL, FULL_BLEED;
 
     companion object {
         /** The stored style; nothing stored (or a value from a later version) gives [ORIGINAL]. */
@@ -35,9 +36,6 @@ object PlayerStylePref {
 
     /** The sleeve-as-page player; false is the player as it was. */
     val fullBleed: Boolean get() = style == PlayerStyle.FULL_BLEED
-
-    /** The glass player: the sleeve as the page, with the controls on one plate of glass over it. */
-    val glass: Boolean get() = style == PlayerStyle.GLASS
 
     fun set(c: Context, value: PlayerStyle) {
         style = value
