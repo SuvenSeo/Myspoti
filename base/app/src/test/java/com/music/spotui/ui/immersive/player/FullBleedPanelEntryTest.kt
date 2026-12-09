@@ -271,7 +271,7 @@ class FullBleedPanelEntryTest {
         assertTrue("A vertical drag must not seek", seeks.isEmpty())
         slider.performTouchInput {
             down(center)
-            moveTo(center + Offset(height * 1.1f, height))
+            moveTo(center + Offset(height * 1.1f, height.toFloat()))
             up()
         }
         assertTrue("A nearly diagonal drag must not seek", seeks.isEmpty())
