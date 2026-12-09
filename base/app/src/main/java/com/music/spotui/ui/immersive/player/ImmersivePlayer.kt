@@ -87,6 +87,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -381,14 +382,15 @@ private fun AppleMusicPlayer(
                 // ---- The sleeve: the page's top, edge to edge under both bars ----
                 // On the Cover ground the space is kept as air (the words keep their place at the
                 // foot of the page) and nothing is drawn in it.
-                if (coverPage) Spacer(Modifier.weight(1f))
-                else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     Box(
                         Modifier
-                            .fillMaxSize()
+                            // Cover: the sleeve is the page's top, a full-width crop that fades into
+                            // the wash at its foot; otherwise it is a card lying on that wash.
+                            .then(if (coverPage) Modifier.fillMaxWidth().height(maxHeight * COVER_ART_SHARE) else Modifier.fillMaxSize())
                             // The sleeve is a thing lying on the wash, not a hole in it: it casts a
                             // soft shadow under its own foot, and answers the finger like a card.
-                            .graphicsLayer { shadowElevation = SLEEVE_SHADOW.toPx() }
+                            .graphicsLayer { shadowElevation = if (coverPage) 0f else SLEEVE_SHADOW.toPx() }
                             .dragToClose()
                             .swipeToChangeTrack(enabled = panel == Panel.NONE, actions = actions)
                             .immersiveClickable(pressedScale = 0.97f, onClick = {
@@ -1211,6 +1213,12 @@ internal val ORIGINAL_PLAYER_GUTTER = 30.dp
 /** How long the sleeve takes to travel between the full player and the header. */
 private const val ORIGINAL_PANEL_TRAVEL_MS = com.music.spotui.ui.immersive.motion.ImmersiveMotion.LONG_MS
 
+/** How much of the player's page the Cover ground's artwork takes: a crop across its top. */
+private const val ORIGINAL_COVER_ART_SHARE = 0.56f
+
+/** The same share in the Apple arrangement (the sleeve has the whole weighted box there). */
+private const val COVER_ART_SHARE = 0.62f
+
 private val OriginalArtCorner = RoundedCornerShape(8.dp)
 /** How much bigger the cover is on an AutoMix beat (the player draws in around it meanwhile). */
 private const val ORIGINAL_MIX_BEAT_GROW = 0.025f
@@ -1296,6 +1304,8 @@ fun OriginalImmersivePlayer(
     var showNerd by remember { mutableStateOf(false) }
     val lyricsOpen = panel == OriginalPanel.LYRICS
     val queueOpen = panel == OriginalPanel.QUEUE
+    // "Cover": the sleeve is a full-width crop of the page rather than a card (see the layout below).
+    val coverPage = com.music.spotui.data.preferences.PlayerBackdropPref.coverPage
 
     // 0 with the full player, 1 with the cover in the header. Read at measure, placement and draw.
     val collapse = animateFloatAsState(
@@ -1419,10 +1429,16 @@ fun OriginalImmersivePlayer(
                     val groupTop = spare / 2
                     // Functions of the collapse, called at placement and measure: composition never reads them.
                     fun p() = collapse.value
-                    fun artSize(): Dp = lerp(fullArt, ORIGINAL_THUMB_SIZE, p())
-                    fun artTop(): Dp = ORIGINAL_ART_BOX_TOP_PAD + lerp(groupTop, 0.dp, p())
-                    fun artStart(): Dp = left + lerp((contentWidth - fullArt) / 2, 0.dp, p())
-                    fun titleTop(): Dp = ORIGINAL_ART_BOX_TOP_PAD + lerp(spare + fullArt + ORIGINAL_ART_TITLE_GAP, 0.dp, p())
+                    // The Cover ground is not a card: the artwork is a full-width crop across the top
+                    // of the page whose foot dissolves into the wash, the way a full-bleed player
+                    // shows it, so the words and the controls sit on the colour and never on the
+                    // picture. Its height is a share of the page rather than the sleeve's square.
+                    val coverArt = if (coverPage) maxHeight * ORIGINAL_COVER_ART_SHARE else fullArt
+                    fun artSize(): Dp = if (coverPage) maxWidth else lerp(fullArt, ORIGINAL_THUMB_SIZE, p())
+                    fun artHeight(): Dp = if (coverPage) coverArt else artSize()
+                    fun artTop(): Dp = if (coverPage) 0.dp else ORIGINAL_ART_BOX_TOP_PAD + lerp(groupTop, 0.dp, p())
+                    fun artStart(): Dp = if (coverPage) 0.dp else left + lerp((contentWidth - fullArt) / 2, 0.dp, p())
+                    fun titleTop(): Dp = if (coverPage) coverArt + ORIGINAL_ART_TITLE_GAP else ORIGINAL_ART_BOX_TOP_PAD + lerp(spare + fullArt + ORIGINAL_ART_TITLE_GAP, 0.dp, p())
                     fun titleStart(): Dp = lerp(0.dp, ORIGINAL_THUMB_SIZE + 12.dp, p())
                     // The credits only crawl while they are the screen: over a list they would pull the eye.
                     val scrolls by remember { derivedStateOf { collapse.value < 0.01f } }
@@ -1447,15 +1463,18 @@ fun OriginalImmersivePlayer(
                     }
 
                     // ---- The cover: the whole sleeve, then the header's thumbnail ----
-                    // On the Cover ground the sleeve is the page itself (PlayerBackdrop draws it edge
-                    // to edge), so the card is left out and the credits keep their place at the foot.
-                    if (!com.music.spotui.data.preferences.PlayerBackdropPref.coverPage) Box(
+                    // On the Cover ground the sleeve is no longer a card: it runs the full width of
+                    // the page from its very top, square-cornered and without a shadow, and its foot
+                    // fades into the wash so the words below sit on colour rather than on a picture
+                    // that stops at a line.
+                    Box(
                         modifier = Modifier
                             .offset { IntOffset(artStart().roundToPx(), artTop().roundToPx()) }
                             .layout { measurable, _ ->
                                 val side = artSize().roundToPx()
-                                val placeable = measurable.measure(Constraints.fixed(side, side))
-                                layout(side, side) { placeable.place(0, 0) }
+                                val tall = artHeight().roundToPx()
+                                val placeable = measurable.measure(Constraints.fixed(side, tall))
+                                layout(side, tall) { placeable.place(0, 0) }
                             }
                             .graphicsLayer {
                                 // The pause step back, let go of as the cover collapses into the header.
@@ -1467,8 +1486,8 @@ fun OriginalImmersivePlayer(
                                 scaleX = scale
                                 scaleY = scale
                                 alpha = 1f - opened
-                                shadowElevation = 10.dp.toPx() * (1f - p()) * (1f - opened)
-                                shape = OriginalArtCorner
+                                shadowElevation = if (coverPage) 0f else 10.dp.toPx() * (1f - p()) * (1f - opened)
+                                shape = if (coverPage) RectangleShape else OriginalArtCorner
                                 clip = true
                             }
                             .background(Color.Black.copy(alpha = 0.18f))
@@ -1492,6 +1511,16 @@ fun OriginalImmersivePlayer(
                             requestBuilderTransform = OriginalCoverRequest,
                         )
                         SongBlendCover(blend, Modifier.fillMaxSize()) { it.override(ORIGINAL_COVER_DECODE_PX) }
+                        if (coverPage) Box(
+                            Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(
+                                    0.55f to Color.Transparent,
+                                    0.78f to Immersive.Page.copy(alpha = 0.55f),
+                                    0.92f to Immersive.Page.copy(alpha = 0.92f),
+                                    1.00f to Immersive.Page,
+                                ),
+                            ),
+                        )
                     }
 
                     // ---- Title + round glyphs ----
@@ -1647,8 +1676,11 @@ private fun BackdropGround(palette: MeshPalette, outgoing: MeshPalette, blend: S
                 colorFadeMillis = fadeMillis,
             )
         }
+        // The Cover page draws the artwork itself, as a crop across its top that fades into this
+        // wash (see the two player arrangements); the ground under it is the cover's colours, so
+        // the fade lands on the sleeve's own light instead of on the page's grey.
         com.music.spotui.data.preferences.PlayerBackdrop.COVER ->
-            com.music.spotui.ui.look.PlayerArtworkGround(trackKey.takeIf { it.isNotBlank() }, sharp = true)
+            MeshGradientBackground(palette = colors, trackKey = trackKey, colorFadeMillis = fadeMillis)
         com.music.spotui.data.preferences.PlayerBackdrop.MESH -> MeshGradientBackground(
             palette = colors,
             trackKey = trackKey,
