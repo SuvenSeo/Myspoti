@@ -5,14 +5,17 @@ import app.myspoti.spotify.bridge.AdBlock
 import app.myspoti.spotify.bridge.Bridge
 import app.myspoti.spotify.bridge.BridgeHost
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -169,7 +172,7 @@ class PlaybackFollowUpTest {
         val watch = scope.launch { player.refusedAll.collect { told++ } }
         player.play("spotify:playlist:C", trackUri = "spotify:track:P")
         val plays = called("player.play")
-        // The play refused: the first fallback (the list without the song) runs.
+        // The play refused: the first retry keeps the song.
         host.post("""{"type":"refused","status":402,"kind":"play"}""")
         waitFor("first fallback") { called("player.play") == plays + 1 }
         // Its transfer refused too: no more fallbacks, one reload, the song asked again there.
@@ -182,6 +185,29 @@ class PlaybackFollowUpTest {
         assertEquals(plays + 2, called("player.play"), "no fallback play: ${host.calls.map { it.first }}")
         assertFalse(host.calls.any { "pullToLocalDevice" in it.second }, "no transfer fallback")
         watch.cancel()
+    }
+
+    @Test fun `exhausted play retries never shuffle or replace the requested song`() = runBlocking {
+        host.post("""{"type":"ready"}""")
+        host.post(state(track("A")))
+        player.play("spotify:playlist:C", trackUri = "spotify:track:P", positionMs = 45_000,
+            order = listOf("spotify:track:Q", "spotify:track:P"))
+
+        val refused = """{"type":"refused","status":402,"kind":"play"}"""
+        host.post(refused)
+        waitFor("same song re-asked") { called("player.play") == 2 }
+        host.post(refused)
+        waitFor("play after transfer") { called("player.play") == 3 }
+        val reported = async(start = CoroutineStart.UNDISPATCHED) { player.refused.first() }
+        host.post(refused)
+        withTimeout(4_000) { reported.await() }
+
+        val plays = host.calls.filter { it.first == "player.play" }
+        assertEquals(3, plays.size)
+        assertTrue(plays.all { "\"trackUri\":\"spotify:track:P\"" in it.second })
+        assertTrue(plays.all { "\"positionMs\":45000" in it.second })
+        assertTrue(plays.all { "\"order\":[\"spotify:track:Q\",\"spotify:track:P\"]" in it.second })
+        assertEquals(0, called("player.setShuffle"))
     }
 
     @Test fun `a webview without widevine is reported`() = runBlocking {

@@ -1,6 +1,7 @@
 package com.music.spotui.data.preferences
 
 import com.music.spotui.data.entity.SongsModel
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
@@ -14,6 +15,44 @@ object LastSession {
 
     private const val MAX_QUEUE = 100
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    /** An occurrence, not a song ID: the same song may appear more than once. */
+    @Serializable
+    data class QueueEntry(
+        val occurrenceId: String,
+        val song: SongsModel,
+        val source: String,
+        val manual: Boolean = false,
+    )
+
+    /**
+     * [upcoming] is already in playback order, even when shuffled. Restoring it must not shuffle it
+     * again. [unshuffledOccurrenceIds] optionally records the original order for toggling shuffle off.
+     */
+    @Serializable
+    data class QueueSnapshot(
+        val current: QueueEntry,
+        val upcoming: List<QueueEntry> = emptyList(),
+        val shuffled: Boolean = false,
+        val unshuffledOccurrenceIds: List<String> = emptyList(),
+        val version: Int = 1,
+    )
+
+    fun encodeSnapshot(snapshot: QueueSnapshot): String =
+        json.encodeToString(QueueSnapshot.serializer(), snapshot)
+
+    /** Older flat saves have no manual/shuffle information; keep every occurrence in their order. */
+    fun decodeSnapshot(raw: String?, legacySource: String = SOURCE_SPOTIFY): QueueSnapshot? {
+        val data = raw?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        if (data.startsWith("[")) {
+            val entries = decodeQueue(data).mapIndexed { index, song ->
+                QueueEntry("legacy-$index", song, legacySource)
+            }
+            return entries.firstOrNull()?.let { QueueSnapshot(it, entries.drop(1)) }
+        }
+        return runCatching { json.decodeFromString(QueueSnapshot.serializer(), data) }
+            .getOrNull()?.takeIf { it.version == 1 }
+    }
 
     /** The songs of the session's queue as stored; capped so the preferences stay small. */
     fun encodeQueue(songs: List<SongsModel>): String =

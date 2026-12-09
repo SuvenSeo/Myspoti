@@ -2,6 +2,8 @@ package com.music.spotui.di
 
 import com.music.spotui.di.StreamErrors.Step
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StreamErrorsTest {
@@ -31,6 +33,44 @@ class StreamErrorsTest {
         e.played()
         e.failed("c", true)
         assertEquals(Step.SKIP, e.failed("c", true))
+    }
+
+    @Test fun `even sustained playback never regrants the current item retry`() {
+        val e = StreamErrors()
+        assertFalse(e.alreadyRetried("a"))
+        e.played()
+        assertTrue(e.alreadyRetried("a"))
+    }
+
+    @Test fun `pause or seek invalidates the in flight retry without regranting it`() {
+        val e = StreamErrors()
+        assertFalse(e.alreadyRetried("a"))
+        val token = e.generation
+        assertTrue(e.accepts(token))
+        e.invalidate()
+        assertFalse(e.accepts(token))
+        assertTrue(e.alreadyRetried("a"))
+    }
+
+    @Test fun `the next occurrence can retry the same song without resetting the skip cap`() {
+        val e = StreamErrors(maxSkips = 1)
+        assertEquals(Step.RETRY, e.failed("a", true))
+        assertEquals(Step.SKIP, e.failed("a", true))
+        val token = e.generation
+        e.newItem()
+        assertFalse(e.accepts(token))
+        assertEquals(Step.RETRY, e.failed("a", true))
+        assertEquals(Step.STOP, e.failed("a", true))
+    }
+
+    @Test fun `an explicit source reset regrants the retry and skip limits`() {
+        val e = StreamErrors(maxSkips = 1)
+        e.failed("a", true); e.failed("a", true)
+        val token = e.generation
+        e.reset()
+        assertFalse(e.accepts(token))
+        assertEquals(Step.RETRY, e.failed("a", true))
+        assertEquals(Step.SKIP, e.failed("a", true))
     }
 
     @Test fun `the last song of the queue stops`() {
