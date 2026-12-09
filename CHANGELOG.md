@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 10.5.1
+
+- **Full Bleed:** The sharp cover fades into a frosted background made from the same artwork, so the controls pick up the album's colours instead of sitting on a flat tint.
+- **Lyrics and Queue:** The cover and song details collapse into a compact header within the player. Playback controls stay visible and usable while either panel is open.
+- **FLAC first:** The setting previously called Strict FLAC tries enabled FLAC sources first, then falls back to Spotify if no usable FLAC is available. Spotify is asked for the highest supported quality for the account when data settings allow it. Mid-track fallback retains the playhead and local queue.
+
 ## 10.5.0
 
 - **Full bleed:** The queue slides up from the player and slides back down when dismissed. The Apple-style cover and controls are unchanged.
