@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -331,7 +332,8 @@ private fun PlayerScrubTimes(
     val (elapsedText, remainingText) = remember(elapsed, remaining, format) {
         format(elapsed * 1000L) to "-" + format(remaining * 1000L)
     }
-    val color = LocalPlayerTint.current.value.copy(alpha = alpha)
+    val tint = LocalPlayerTint.current
+    val color = remember(tint, alpha) { ColorProducer { tint.value.copy(alpha = alpha) } }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -346,7 +348,7 @@ private fun PlayerScrubTimes(
 
 /** One clock, in the tabular figures that keep it from shivering as the seconds change. */
 @Composable
-private fun ClockText(text: String, style: androidx.compose.ui.text.TextStyle, color: Color) {
+private fun ClockText(text: String, style: androidx.compose.ui.text.TextStyle, color: ColorProducer) {
     Text(text = text, style = style.copy(fontFeatureSettings = "tnum"), color = color)
 }
 
@@ -468,15 +470,17 @@ internal fun CircleGlyph(
     onClick: () -> Unit,
     active: Boolean = false,
 ) {
-    val discAlpha by animateFloatAsState(
+    val discAlpha = animateFloatAsState(
         targetValue = if (active) 0.34f else 0.18f,
         label = "glyphDisc",
     )
+    val tint = LocalPlayerTint.current
     Box(
         modifier = Modifier
             .size(34.dp)
             .clip(CircleShape)
-            .background(LocalPlayerTint.current.value.copy(alpha = discAlpha))
+            // Rounded by the existing clip; the fade only repaints the disc.
+            .drawBehind { drawRect(tint.value.copy(alpha = discAlpha.value)) }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -494,7 +498,7 @@ internal fun CircleGlyph(
             Icon(
                 imageVector = glyph,
                 contentDescription = contentDescription,
-                tint = LocalPlayerTint.current.value,
+                tint = tint.value,
                 modifier = Modifier.size(19.dp),
             )
         }

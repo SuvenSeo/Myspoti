@@ -1,6 +1,7 @@
 package com.music.spotui.di
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class LocalQueueOrderTest {
@@ -46,5 +47,35 @@ class LocalQueueOrderTest {
 
     @Test fun aSongDraggedAmongTheQueuedOnesIsMovedUp() {
         assertEquals(listOf("P", "C", "Q1", "Q2", "Q3", "A", "B"), LocalQueueOrder.settle(listOf("P", "C", "Q1", "A", "Q2", "B", "Q3"), 1, queued))
+    }
+
+    @Test fun aQueueRefreshOnlyReadsTheManuallyQueuedPrefix() {
+        var reads = 0
+        val many = object : AbstractList<Int>() {
+            override val size = 10_000
+            override fun get(index: Int): Int { reads++; return index }
+        }
+        assertEquals(2, LocalQueueOrder.queuedAfter(many, 127) { it < 130 })
+        assertEquals(3, reads)
+        assertEquals(0, LocalQueueOrder.queuedAfter(many, many.lastIndex) { true })
+        assertEquals(3, reads)
+        assertEquals(1, LocalQueueOrder.queuedAfter(many, -1) { it == 0 })
+        assertEquals(5, reads)
+    }
+
+    @Test fun turningOffShuffleKeepsSeparateEqualTrackOccurrences() {
+        data class Track(val name: String)
+        val first = Track("repeat")
+        val second = Track("repeat")
+        val manual = Track("repeat")
+        val removed = Track("removed")
+        val added = Track("added")
+        val current = Track("current")
+        val before = listOf(first, removed, current, second)
+        val order = listOf(current, manual, second, added, first)
+        val actual = LocalQueueOrder.unshuffled(order, 0, before) { it === manual }
+        val expected = listOf(first, current, manual, second, added)
+        assertEquals(expected.size, actual.size)
+        expected.indices.forEach { assertSame(expected[it], actual[it]) }
     }
 }

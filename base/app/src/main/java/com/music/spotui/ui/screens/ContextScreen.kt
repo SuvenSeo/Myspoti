@@ -794,7 +794,9 @@ private fun ContextContent(navController: NavController, vm: ContextViewModel, p
         derivedStateOf {
             // "Downloaded": the same test the rows' badge draws from, so a row that shows the mark is a row kept.
             val pool = if (downloadsOnly) all.filter { com.music.spotui.data.offline.OfflineStore.isDownloaded(it.spotifyTrackId) } else all
-            val found = if (findable) pool.filter { com.music.spotui.ui.components.matchesFind(find, it.title, it.singer, it.album) } else pool
+            val query = if (findable) com.music.spotui.ui.components.FindQuery.compile(find) else null
+            val found = if (query == null || query.isEmpty) pool
+                else pool.filter { query.matches(it.title, it.singer, it.album) }
             // A tag, the AI guess, and what the app-wide preferences leave out of every list.
             val filter = com.music.spotui.data.index.TrackFilter(
                 tag = tagFilter, genres = genreFilter, aiGuessOnly = aiOnly,
@@ -1781,41 +1783,6 @@ object SmartShuffle {
             ?: SongPlayer.engineQueue.value.current?.takeIf { it.spotifyTrackId == currentTrackId }
         start(page, current, SongPlayer.getCurrentPosition())
         return true
-    }
-}
-
-/** Text order for sorting (accents ignored): one collator per thread, none is thread-safe. */
-private val textOrder = ThreadLocal.withInitial {
-    java.text.Collator.getInstance().apply { strength = java.text.Collator.PRIMARY }
-}
-
-enum class TrackSort(val label: Int) {
-    CUSTOM(R.string.your_library_sort_order_custom),
-    TITLE(R.string.track_sort_title),
-    ARTIST(R.string.track_sort_artist),
-    ALBUM(R.string.track_sort_album),
-    DURATION(R.string.track_sort_duration),
-    ADDED(R.string.track_sort_added),
-    YEAR(R.string.track_sort_year),
-    PLAYS(R.string.track_sort_plays);
-
-    internal fun natural(songs: List<SongsModel>, index: Map<String, com.music.spotui.data.index.IndexedItem> = emptyMap()): List<SongsModel> {
-        // One collator per thread: sorting runs at every sort change, not at every recomposition.
-        val text = textOrder.get() ?: java.text.Collator.getInstance()
-        fun item(s: SongsModel) = index["spotify:track:${s.spotifyTrackId}"]
-        return when (this) {
-            CUSTOM -> songs
-            TITLE -> songs.sortedWith { a, b -> text.compare(a.title, b.title) }
-            ARTIST -> songs.sortedWith { a, b -> text.compare(a.singer, b.singer).takeIf { it != 0 } ?: text.compare(a.album, b.album) }
-            ALBUM -> songs.sortedWith { a, b -> text.compare(a.album, b.album).takeIf { it != 0 } ?: text.compare(a.title, b.title) }
-            DURATION -> songs.sortedBy { it.durationMs }
-            // Newest first; ISO 8601 dates sort as text.
-            ADDED -> songs.sortedByDescending { it.addedAt }
-            // The index holds what Spotify does not send per row; its unknown values (0) sort first,
-            // so the reversed order puts them last.
-            YEAR -> songs.sortedWith(compareBy({ com.music.spotui.data.index.IndexRules.yearOf(item(it)) }, { it.title }))
-            PLAYS -> songs.sortedWith(compareBy({ com.music.spotui.data.index.IndexRules.playsOf(item(it)) }, { it.title }))
-        }
     }
 }
 
