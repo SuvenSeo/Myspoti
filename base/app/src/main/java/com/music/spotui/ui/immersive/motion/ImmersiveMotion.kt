@@ -148,9 +148,25 @@ object ImmersiveMotion {
     object Pages {
         private val tabOrder = listOf(Routes.Home.route, Routes.Search.route, Routes.Library.route)
         private val tabRoutes = tabOrder.toSet()
+        // Matches the Immersive dock: Search is separate, at the far end.
+        private val springOrder = listOf(Routes.Home.route, Routes.Library.route, Routes.Radio.route, Routes.Search.route)
+        private val springRoutes = springOrder.toSet()
 
-        private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
-            initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes
+        internal fun isSpringTab(route: String?) = route in springRoutes
+
+        internal fun springTabStep(from: String?, to: String?): Int =
+            step(springOrder, from, to)
+
+        private fun step(order: List<String>, from: String?, to: String?): Int {
+            val a = order.indexOf(from)
+            val b = order.indexOf(to)
+            return if (a < 0 || b < 0) 0 else b.compareTo(a)
+        }
+
+        private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(springTabs: Boolean): Boolean {
+            val routes = if (springTabs) springRoutes else tabRoutes
+            return initialState.destination.route in routes && targetState.destination.route in routes
+        }
 
         /**
          * Which way the tabs moved: +1 when the new one sits after the old in the bar (it comes in
@@ -158,11 +174,8 @@ object ImmersiveMotion {
          * The bar's pill slides with the finger, so the page behind it now moves with it instead of
          * dissolving under it.
          */
-        private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabStep(): Int {
-            val from = tabOrder.indexOf(initialState.destination.route)
-            val to = tabOrder.indexOf(targetState.destination.route)
-            return if (from < 0 || to < 0 || from == to) 0 else if (to > from) 1 else -1
-        }
+        private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabStep(springTabs: Boolean): Int =
+            step(if (springTabs) springOrder else tabOrder, initialState.destination.route, targetState.destination.route)
 
         /**
          * A tab switch: one sheet of pages moving together, [TAB_MOVE_MS] on the Standard curve and
@@ -174,14 +187,20 @@ object ImmersiveMotion {
         private const val TAB_SHIFT = 0.20f
         private val Standard = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
-        private fun tabIn(step: Int): EnterTransition =
-            slideInHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (it * TAB_SHIFT * step).toInt() }
+        private const val SPRING_TAB_SHIFT = 0.32f
+        private fun tabSpring() = spring<IntOffset>(
+            dampingRatio = 0.73f, stiffness = 550f, visibilityThreshold = IntOffset(1, 1),
+        )
+        private fun tabIn(step: Int, springTabs: Boolean): EnterTransition =
+            if (springTabs) slideInHorizontally(tabSpring()) { (it * SPRING_TAB_SHIFT * step).toInt() }
+            else slideInHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (it * TAB_SHIFT * step).toInt() }
 
-        private fun tabOut(step: Int): ExitTransition =
-            slideOutHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (-it * TAB_SHIFT * step).toInt() }
+        private fun tabOut(step: Int, springTabs: Boolean): ExitTransition =
+            if (springTabs) slideOutHorizontally(tabSpring()) { (-it * SPRING_TAB_SHIFT * step).toInt() }
+            else slideOutHorizontally(tween(TAB_MOVE_MS, easing = Standard)) { (-it * TAB_SHIFT * step).toInt() }
 
-        fun enter(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-            val tab = isTabSwitch()
+        fun enter(reduce: Boolean, springTabs: Boolean = false): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+            val tab = isTabSwitch(springTabs)
             // A tab move is a slide, not a fade: the page stays opaque for the whole of it.
             PageFade.enterMs = if (reduce) 1 else if (tab) 1 else PAGE_MS / 2
             when {
@@ -191,37 +210,37 @@ object ImmersiveMotion {
                 reduce -> EnterTransition.None
                 // Tabs: the page moves with the bar. Without an enter transition Compose detaches
                 // the outgoing tab immediately (#172), so there is always one.
-                tab -> tabStep().let { step -> if (step == 0) fadeIn(tween(FADE_MS)) else tabIn(step) }
+                tab -> tabStep(springTabs).let { step -> if (step == 0) fadeIn(tween(FADE_MS)) else tabIn(step, springTabs) }
                 else -> slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset(1, 1))) { it }
             }
         }
 
-        fun exit(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-            val tab = isTabSwitch()
+        fun exit(reduce: Boolean, springTabs: Boolean = false): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+            val tab = isTabSwitch(springTabs)
             PageFade.exitMs = if (reduce) 1 else if (tab) 1 else PAGE_MS
             when {
                 reduce -> ExitTransition.None
-                tab -> tabStep().let { step -> if (step == 0) fadeOut(tween(FADE_MS)) else tabOut(step) }
+                tab -> tabStep(springTabs).let { step -> if (step == 0) fadeOut(tween(FADE_MS)) else tabOut(step, springTabs) }
                 else -> slideOutHorizontally(tween(PAGE_MS)) { -it / 3 }
             }
         }
 
-        fun popEnter(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-            val tab = isTabSwitch()
+        fun popEnter(reduce: Boolean, springTabs: Boolean = false): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+            val tab = isTabSwitch(springTabs)
             PageFade.enterMs = if (reduce) 1 else if (tab) 1 else PAGE_MS
             when {
                 reduce -> EnterTransition.None
-                tab -> tabStep().let { step -> if (step == 0) fadeIn(tween(FADE_MS)) else tabIn(step) }
+                tab -> tabStep(springTabs).let { step -> if (step == 0) fadeIn(tween(FADE_MS)) else tabIn(step, springTabs) }
                 else -> slideInHorizontally(tween(PAGE_MS)) { -it / 3 }
             }
         }
 
-        fun popExit(reduce: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-            val tab = isTabSwitch()
+        fun popExit(reduce: Boolean, springTabs: Boolean = false): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+            val tab = isTabSwitch(springTabs)
             PageFade.exitMs = if (reduce) 1 else if (tab) 1 else PAGE_MS / 2
             when {
                 reduce -> ExitTransition.None
-                tab -> tabStep().let { step -> if (step == 0) fadeOut(tween(FADE_MS)) else tabOut(step) }
+                tab -> tabStep(springTabs).let { step -> if (step == 0) fadeOut(tween(FADE_MS)) else tabOut(step, springTabs) }
                 else -> slideOutHorizontally(tween(PAGE_MS)) { it }
             }
         }

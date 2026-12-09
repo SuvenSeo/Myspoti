@@ -121,7 +121,7 @@ import com.music.spotui.ui.look.UNSUNG_ALPHA
 import com.music.spotui.ui.look.rememberReduceMotion
 import com.music.spotui.ui.look.lastPress
 import com.music.spotui.ui.look.tapTime
-import com.music.spotui.ui.look.toSwept
+import com.music.spotui.ui.look.toSourceTimedSweep
 import com.music.spotui.ui.viewmodel.LyricsViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -319,7 +319,7 @@ private const val INTRO_GAP_MIN_MS = 3_000L
 /** How long a break at the very end is counted over. */
 private const val TRAILING_GAP_MS = 5_000L
 
-private fun panelLines(lyrics: Lyrics, synced: Boolean): List<PanelLine> {
+private fun panelLines(lyrics: Lyrics, synced: Boolean, wordSync: Boolean): List<PanelLine> {
     val source = lyrics.lines
     val out = ArrayList<PanelLine>(source.size + 1)
     if (synced) {
@@ -337,9 +337,9 @@ private fun panelLines(lyrics: Lyrics, synced: Boolean): List<PanelLine> {
             val background = line.background?.trim()?.takeIf { it.isNotEmpty() }
             val romanization = line.romanization?.trim()?.takeIf { it.isNotEmpty() && !it.equals(line.text.trim(), ignoreCase = true) }
             out += PanelLine(
-                line.timeMs, line.text, false, 0L, line.toSwept(next), index,
+                line.timeMs, line.text, false, 0L, line.toSourceTimedSweep(synced && wordSync), index,
                 voice = line.voice, background = background,
-                backgroundSwept = if (synced && background != null) backgroundSwept(line, next) else null,
+                backgroundSwept = if (synced && wordSync && background != null) backgroundSwept(line) else null,
                 romanization = romanization,
             )
         }
@@ -348,13 +348,13 @@ private fun panelLines(lyrics: Lyrics, synced: Boolean): List<PanelLine> {
 }
 
 /** The backing vocals of [line] as the sweep draws them, brackets off the words; null when they are not timed. */
-private fun backgroundSwept(line: LyricLine, nextLineMs: Long?): SweptLine? {
+private fun backgroundSwept(line: LyricLine): SweptLine? {
     val words = line.backgroundWords.orEmpty()
         .map { it.copy(text = it.text.replace("(", "").replace(")", "")) }
         .filter { it.text.isNotBlank() }
     if (words.isEmpty()) return null
     val text = words.joinToString("") { it.text }.trim()
-    return LyricLine(words.first().startMs, text, words).toSwept(nextLineMs).takeIf { it.isWordSynced }
+    return LyricLine(words.first().startMs, text, words).toSourceTimedSweep(enabled = true).takeIf { it.isWordSynced }
 }
 
 /**
@@ -438,7 +438,10 @@ private fun LyricsList(
     val picked by vm.picked.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     val isSynced = remember(lyrics) { lyrics.synced && lyrics.lines.any { it.timeMs > 0L } }
-    val rows = remember(lyrics, isSynced) { panelLines(lyrics, isSynced) }
+    // The same persisted setting that changes provider ordering also governs the rendering of
+    // cached, manually chosen and extension lyrics. Opening a panel always reads the latest value.
+    val wordSync = remember(context) { com.music.spotui.data.preferences.isLyricsWordSync(context) }
+    val rows = remember(lyrics, isSynced, wordSync) { panelLines(lyrics, isSynced, wordSync) }
     val duet = remember(lyrics) { lyrics.hasDuet }
     val playing = Graph.currentSongState.playingState.value
     val head = rememberLyricsPlayhead(trackKey, playing && isSynced)
@@ -510,6 +513,11 @@ private fun LyricsList(
     var browsing by remember { mutableStateOf(false) }
 
     val reduceMotion = rememberReduceMotion()
+    val listeningFocus = LyricsListeningFocus.applies(
+        edition = com.music.spotui.data.preferences.ImmersiveEditionPref.on,
+        synced = isSynced,
+        browsing = browsing || selecting,
+    )
     val blurOk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !reduceMotion
 
     LaunchedEffect(listState) {
@@ -614,6 +622,7 @@ private fun LyricsList(
                 // Reading to pick lines flattens the stack the way reading by hand does.
                 browsing = browsing || selecting,
                 reduceMotion = reduceMotion,
+                listeningFocus = listeningFocus,
                 blurOk = blurOk,
                 glowing = blurOk,
                 clock = clock,
@@ -666,6 +675,7 @@ private fun PanelRow(
     since: FloatState,
     browsing: Boolean,
     reduceMotion: Boolean,
+    listeningFocus: Boolean,
     blurOk: Boolean,
     glowing: Boolean,
     clock: MutableLongState,
@@ -708,7 +718,7 @@ private fun PanelRow(
     // so a line settling redraws the rows it touches without recomposing them and their text.
     val blur = animateDpAsState(
         targetValue = when {
-            !synced || !blurOk || browsing || (focusLine >= 0 && index == focusLine) -> 0.dp
+            !synced || !blurOk || listeningFocus || browsing || (focusLine >= 0 && index == focusLine) -> 0.dp
             else -> LINE_FALLOFF_BLUR[focusStep]
         },
         animationSpec = tween(BLUR_SWITCH_MS, easing = LYRIC_EASING),
@@ -720,9 +730,10 @@ private fun PanelRow(
             isActive || selected -> 1f
             // Reading by hand is not following along: the stack flattens to one brightness.
             browsing -> BROWSING_ALPHA
+            listeningFocus -> LyricsListeningFocus.rowAlpha(activeRow, index, selected)
             else -> LINE_FALLOFF_ALPHA[step].coerceAtLeast(0.70f)
         },
-        animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
+        animationSpec = if (listeningFocus) androidx.compose.animation.core.snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
         label = "lyricAlpha",
     )
 
@@ -753,7 +764,7 @@ private fun PanelRow(
     // from arrive together.
     val sung = offset < 0
     val behind = if (run.delta >= 0f) index - focusLine else focusLine - index
-    val staggerDelay = if (reduceMotion) 0f else behind.coerceIn(0, STAGGER_STEPS) * STAGGER_FRACTION * run.durationMs
+    val staggerDelay = if (reduceMotion || listeningFocus) 0f else behind.coerceIn(0, STAGGER_STEPS) * STAGGER_FRACTION * run.durationMs
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     // Where the finger went down and how wide the row was: a tap plays from the word it hit.
@@ -762,7 +773,7 @@ private fun PanelRow(
     val density = LocalDensity.current
     val scale = animateFloatAsState(
         targetValue = when {
-            reduceMotion -> 1f
+            reduceMotion || listeningFocus -> 1f
             pressed -> PRESSED_SCALE
             isActive || !synced -> 1f
             else -> INACTIVE_SCALE
@@ -775,7 +786,7 @@ private fun PanelRow(
     )
     // The bloom on the line being sung fades in and out with the line rather than switching.
     val glow by animateFloatAsState(
-        targetValue = if (isActive && glowing) GLOW_ALPHA else 0f,
+        targetValue = if (isActive && glowing && !listeningFocus) GLOW_ALPHA else 0f,
         animationSpec = tween(durationMillis = 420),
         label = "lyricGlow",
     )
@@ -811,6 +822,10 @@ private fun PanelRow(
         }
         .clip(RoundedCornerShape(10.dp))
         .background(pickedFill)
+        .then(if (listeningFocus && LyricsListeningFocus.showCue(isActive, row.isGap, selected)) {
+            // An ink wash marks the playing row without a new layer or shifting its text bounds.
+            Modifier.background(Immersive.Text.copy(alpha = 0.065f))
+        } else Modifier)
         .then(if (onNote != null) Modifier.drawWithCache {
             // Genius explains this line: each row of its words sits on a faint pill, as Genius
             // marks the lines it explains. Drawn behind the words, inside the row, so the sweep
@@ -866,6 +881,7 @@ private fun PanelRow(
                     synced = synced,
                     browsing = browsing,
                     glowAlpha = glow,
+                    rise = !listeningFocus,
                     room = GLOW_ROOM,
                     lane = lane,
                     modifier = Modifier.fillMaxWidth(),
@@ -1089,6 +1105,7 @@ private fun PanelVoice(
     synced: Boolean,
     browsing: Boolean,
     glowAlpha: Float,
+    rise: Boolean,
     room: Dp,
     /** The duet side: see [endLane]. */
     lane: Boolean?,
@@ -1106,11 +1123,12 @@ private fun PanelVoice(
         // already sung is fully revealed and one still to come is not, which falls out of the
         // same arithmetic. Animating the tail lets a finished line close up as it dims away.
         val tail by animateFloatAsState(
-            targetValue = if (sung) 1f else UNSUNG_ALPHA.coerceAtLeast(0.78f),
+            targetValue = if (sung) 1f else if (isActive && !browsing) 0.60f else 0.78f,
             label = "lyricTail",
         )
         SweptLyricLine(
             line = row.swept,
+            sourceTimedOnsets = true,
             clock = clock,
             style = style,
             dimAlpha = tail,
@@ -1118,7 +1136,8 @@ private fun PanelVoice(
             // Browsing keeps the sweep but skips the bloom: a playback flourish, not a reading aid.
             glowAlpha = if (browsing) 0f else glowAlpha,
             glowRoom = room,
-            feather = isActive,
+            feather = false,
+            rise = rise,
             color = color,
             alignEnd = lane == true,
             laneLocked = lane != null,
@@ -1164,7 +1183,9 @@ private fun PanelBackground(
     if (swept != null && synced) {
         val tail by animateFloatAsState(if (sung) 1f else UNSUNG_ALPHA, label = "lyricBackgroundTail")
         SweptLyricLine(
-            line = swept, clock = clock, style = style, dimAlpha = tail, modifier = dimmer,
+            line = swept,
+            sourceTimedOnsets = true,
+            clock = clock, style = style, dimAlpha = tail, modifier = dimmer,
             rise = false, color = color, alignEnd = lane == true, laneLocked = lane != null,
         )
     } else {
