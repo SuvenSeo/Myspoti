@@ -396,8 +396,14 @@ private fun AppleMusicPlayer(
         CompositionLocalProvider(LocalPlayerTint provides tint) {
             Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-                    // Leave the transport and the track title usable on a short phone too.
-                    val fullArtHeight = minOf(expandedHeight, (maxHeight - ORIGINAL_HEADER_HEIGHT).coerceAtLeast(1.dp))
+                    // Reserve the compact header's actual scaled text room at larger system
+                    // font sizes. Keep its approved dimensions at the standard font scale.
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val headerHeight = with(density) {
+                        if (fontScale <= 1f) ORIGINAL_HEADER_HEIGHT
+                        else maxOf(ORIGINAL_HEADER_HEIGHT, 22.sp.toDp() * 2 + 14.sp.toDp() + 4.dp)
+                    }
+                    val fullArtHeight = minOf(expandedHeight, (maxHeight - headerHeight).coerceAtLeast(1.dp))
                     val headerTop = statusBar + ORIGINAL_DISMISS_STRIP + ORIGINAL_ART_BOX_TOP_PAD
                     val contentWidth = minOf((maxWidth - PLAYER_GUTTER * 2).coerceAtLeast(1.dp), PLAYER_MAX_WIDTH)
                     val left = (maxWidth - contentWidth) / 2
@@ -409,7 +415,7 @@ private fun AppleMusicPlayer(
                         targetState = panel,
                         animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(),
                         modifier = Modifier.fillMaxSize()
-                            .padding(top = headerTop + ORIGINAL_HEADER_HEIGHT)
+                            .padding(top = headerTop + headerHeight)
                             .graphicsLayer { alpha = ((p() - 0.6f) / 0.4f).coerceIn(0f, 1f) },
                         label = "fullBleedInlinePanel",
                     ) { shown ->
@@ -486,7 +492,7 @@ private fun AppleMusicPlayer(
                                     title.placeRelative(start, 0)
                                 }
                             }
-                            .heightIn(min = ORIGINAL_HEADER_HEIGHT)
+                            .heightIn(min = headerHeight)
                             .testTag("fullBleedTitleHeader"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -499,11 +505,9 @@ private fun AppleMusicPlayer(
                     }
 
                     // Keep the approved visual handle; make its surrounding area a named button.
-                    val dismissLabel = stringResource(when (panel) {
-                        Panel.QUEUE -> R.string.immersive_player_queue_close
-                        Panel.LYRICS -> R.string.immersive_player_lyrics_close
-                        else -> R.string.immersive_player_dismiss
-                    })
+                    val dismissLabel = stringResource(
+                        if (panel == Panel.NONE) R.string.immersive_player_dismiss else R.string.immersive_player_return
+                    )
                     Box(
                         Modifier.align(Alignment.TopCenter).statusBarsPadding()
                             .size(width = 72.dp, height = 48.dp)
@@ -1817,6 +1821,7 @@ private fun OriginalControlsBlock(
     OriginalTransportRow(
         isPlaying = state.playing,
         isLoading = state.buffering,
+        playbackRequested = state.playbackRequested,
         onPrevious = actions.previous,
         onPlayPause = actions.playPause,
         onNext = actions.next,

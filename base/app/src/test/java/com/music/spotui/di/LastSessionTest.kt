@@ -60,4 +60,13 @@ class LastSessionTest {
         assertFalse(LastSession.engineStateIsStale(LastSession.SOURCE_LOCAL, 2000, 1000, false))
         assertFalse(LastSession.engineStateIsStale(LastSession.SOURCE_SPOTIFY, 2000, 1000, true))
     }
+    @Test fun delayedEncodeFromOlderQueueCannotCommitAfterNextRevisionOrLogout() {
+        val saves = LastSession.SaveGeneration()
+        val first = saves.next()
+        val afterReorder = saves.next()
+        org.junit.Assert.assertFalse(saves.isCurrent(first))
+        org.junit.Assert.assertTrue(saves.isCurrent(afterReorder))
+        saves.next() // The owner or current track has moved on.
+        org.junit.Assert.assertFalse(saves.isCurrent(afterReorder))
+    }
 }

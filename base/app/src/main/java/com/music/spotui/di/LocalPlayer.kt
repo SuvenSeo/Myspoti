@@ -236,7 +236,9 @@ object LocalPlayer {
     private var mainListener: Player.Listener? = null
 
     private fun listenerFor(p: ExoPlayer): Player.Listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = publish()
+        override fun onEvents(player: Player, events: Player.Events) = publish(includeQueue = events.containsAny(
+            Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+        ))
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             if (exo !== p || !com.music.spotui.automix.AutoMix.on || !com.music.spotui.automix.AutoMix.djEq) return
             deckEq?.release()
@@ -282,7 +284,7 @@ object LocalPlayer {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             log("isPlaying $isPlaying at ${p.currentPosition} ms")
             if (exo === p) watchSteadyPlayback(p)
-            if (isPlaying) tick.run()
+            if (isPlaying) { tick.run(); if (exo === p) prefetchNext(p) }
             // A station that plays on for a while has its reconnect tries back (see reconnectRadio).
             handler.removeCallbacks(radioSteady)
             if (isPlaying && current()?.isRadio == true) handler.postDelayed(radioSteady, RADIO_STEADY_MS)
@@ -386,10 +388,10 @@ object LocalPlayer {
                 if (!active.value || CastPlayback.active || (!wrongFormat && (!p.playWhenReady || p.playerError !== error))) return@post
                 if (reopened == null) finishStreamError(p, t, item)
                 else {
-                    if (wrongFormat) p.stop() // Drop the already-prepared, rejected sample.
+                    p.stop() // Rebuild the media period, dropping the failed, pinned representation.
                     p.seekTo(at)
                     p.prepare()
-                    if (wrongFormat) p.play() // A newer pause would invalidate this generation.
+                    p.play() // A newer pause would invalidate this generation.
                 }
             }
         }
@@ -460,40 +462,41 @@ object LocalPlayer {
     private val prefetch = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
     private var ahead: kotlinx.coroutines.Job? = null
+    private var aheadUri: android.net.Uri? = null
 
-    /**
-     * Resolves the next item's audio ahead (ExtensionAudio keeps the answer for its data source),
-     * and reads its start: the first bytes of a url (StreamHead), the index and first segment of a
-     * DASH answer, so a skip starts at once, then the song itself into the cache (ExtStreamCache).
-     * Off a metered network only, apart from the answer and the DASH index; the next song
-     * changing abandons it.
-     */
-    private fun prefetchNext(p: ExoPlayer) {
+    private fun cancelPrefetch() {
         ahead?.cancel()
+        ahead = null
+        aheadUri = null
+    }
+
+    /** Resolve and warm a small prefix of the next item, only while this local queue plays. */
+    private fun prefetchNext(p: ExoPlayer) {
         val i = p.nextMediaItemIndex
-        if (i == C.INDEX_UNSET) return
-        val uri = p.getMediaItemAt(i).localConfiguration?.uri ?: return
-        if (uri.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME) return
+        val uri = if (i == C.INDEX_UNSET) null else p.getMediaItemAt(i).localConfiguration?.uri
+        if (!p.playWhenReady || uri?.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME) {
+            cancelPrefetch()
+            return
+        }
+        if (aheadUri == uri && ahead != null) return
+        cancelPrefetch()
+        aheadUri = uri
         ahead = prefetch.launch {
-            // Not at once: a song skipped in its first seconds would have cost its source an ask
-            // for nothing, and sources limit how often they are asked (the song is asked anyway
-            // when it starts).
             kotlinx.coroutines.delay(AHEAD_DELAY_MS)
-            runCatching {
-                val s = com.music.spotui.extensions.ExtensionAudio.resolve(uri, ahead = true) ?: return@launch
-                val cheap = !com.music.spotui.data.DataSaver.metered
-                if (s.manifest != null) {
-                    val live = com.music.spotui.data.offline.DashLive.open(s.manifest!!, s.headers, com.music.spotui.data.offline.OfflineDownloader.DownloadUa)
-                    if (cheap && isActive) live.warm()
-                } else if (cheap && isActive) {
-                    com.music.spotui.data.offline.StreamHead.fetch(uri.lastPathSegment.orEmpty(), s.url, s.headers,
-                        System.currentTimeMillis() + s.keepMs(HEAD_KEEP_MS)) { isActive }
-                }
-                // The whole next song (or its start, a long one) into the cache: it plays on if
-                // the network drops meanwhile, airplane mode included (reported: the song after
-                // skipped a few seconds into a flight).
-                if (cheap && isActive && !com.music.spotui.data.DataSaver.active)
-                    com.music.spotui.data.offline.ExtStreamCache.cacheAhead(Graph.app, uri) { isActive }
+            fun onUnmetered() = !com.music.spotui.data.DataSaver.metered && !com.music.spotui.data.DataSaver.active
+            if (!onUnmetered()) return@launch
+            try {
+                kotlinx.coroutines.runInterruptible {
+                    com.music.spotui.extensions.ExtensionAudio.resolve(uri, ahead = true)
+                } ?: return@launch
+                if (isActive && onUnmetered())
+                    kotlinx.coroutines.runInterruptible {
+                        com.music.spotui.data.offline.ExtStreamCache.cacheAhead(Graph.app, uri, { isActive && onUnmetered() }, capBytes = 4L * 1024 * 1024)
+                    }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                log("next track cache skipped: ${e.javaClass.simpleName}")
             }
         }
     }
@@ -709,6 +712,7 @@ object LocalPlayer {
 
     /** Back to Spotify: stop and forget the local queue. */
     fun stop() {
+        cancelPrefetch()
         if (!active.value) return
         resetStreamErrors()
         CastPlayback.stop(back = false)
@@ -1893,10 +1897,12 @@ object LocalPlayer {
      */
     fun setDjDuck(level: Float) { if (outgoing == null && mix == null && levelOut == 0L && levelIn == 0L) exo?.volume = level }
     fun pause() {
+        cancelPrefetch()
         invalidateStreamRetry()
         if (CastPlayback.active) CastPlayback.pause() else exo?.pause()
     }
     fun next() {
+        cancelPrefetch()
         invalidateStreamRetry()
         // In the first half of a crossfade the main player is on the next song already, while the
         // screens (and the ear) are still on the one going out: a skip there went two songs on.
@@ -1940,6 +1946,7 @@ object LocalPlayer {
         }
     }
     fun previous() {
+        cancelPrefetch()
         invalidateStreamRetry()
         // As in next(): a skip already being readied makes this press skip at once.
         val pendingSkip = fadeIsSkip && fadeCopy != null
@@ -2032,6 +2039,7 @@ object LocalPlayer {
     fun skipTo(index: Int) {
         val p = exo ?: return
         if (index !in tracks.indices) return
+        cancelPrefetch()
         invalidateStreamRetry()
         endFade()
         cancelLevel()
@@ -2596,18 +2604,23 @@ object LocalPlayer {
 
     private var arranging = false
 
-    private fun publish() {
+    private fun publish(includeQueue: Boolean = true) {
         if (!active.value || arranging) return
         val t = current() ?: return
         // The vocal fader follows the track: its remembered amount, or the default (see VocalFaderPref).
         com.music.spotui.data.preferences.VocalFaderPref.follow(t.uri.toString())
         // A queued song that started (or was skipped past) leaves the queue: it plays from there now.
-        if (t in queued) playingQueued = t
-        exo?.currentMediaItemIndex?.let { cur -> for (i in 0..minOf(cur, tracks.lastIndex)) queued -= tracks[i] }
+        if (includeQueue) {
+            if (t in queued) playingQueued = t
+            exo?.currentMediaItemIndex?.let { cur -> for (i in 0..minOf(cur, tracks.lastIndex)) queued -= tracks[i] }
+        }
         if (CastPlayback.active) CastPlayback.follow(t, exo?.currentPosition ?: 0L)
         SongPlayer.onLocalState(t, playWhenReady(), position(), duration(), buffering = isBuffering() && playWhenReady())
-        SongPlayer.onLocalQueue(t, upcoming(), queuedCount())
-        QueueSync.localChanged(queuedUris())
+        if (includeQueue) {
+            exo?.let(::prefetchNext)
+            SongPlayer.onLocalQueue(t, upcoming(), queuedCount())
+            QueueSync.localChanged(queuedUris())
+        }
         updateCue()
     }
 }

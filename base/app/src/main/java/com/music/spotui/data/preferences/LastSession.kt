@@ -16,6 +16,13 @@ object LastSession {
     private const val MAX_QUEUE = 100
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
+    /** Only the current session/queue may commit an asynchronous encode result. Main-thread owned. */
+    internal class SaveGeneration {
+        private var current = 0L
+        fun next(): Long = ++current
+        fun isCurrent(value: Long): Boolean = value == current
+    }
+
     /** An occurrence, not a song ID: the same song may appear more than once. */
     @Serializable
     data class QueueEntry(

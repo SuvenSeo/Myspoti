@@ -33,7 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -104,6 +103,7 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
     val playing = vm.currentSongPlayingState.value
     val adPlaying = SongPlayer.adPlaying
     val buffering = SongPlayer.isBuffering
+    val playbackRequested = SongPlayer.playbackRequested
     val shape = RoundedCornerShape(MINI_HEIGHT / 2)
     val capsuleSource = remember { MutableInteractionSource() }
 
@@ -166,9 +166,14 @@ fun ImmersiveMiniPlayer(modifier: Modifier = Modifier) {
             // The spinner and the button hand over in a short fade, not in one frame.
             com.music.spotui.ui.components.LoadedFade(buffering) { loading ->
             if (loading) {
-                Box(Modifier.size(GLYPH_SLOT), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Immersive.Text, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
-                }
+                BufferingTransportTarget(
+                    requested = buffering && playbackRequested,
+                    onPause = { if (SongPlayer.playbackRequested) SongPlayer.pause() },
+                    modifier = Modifier.size(GLYPH_SLOT),
+                    tint = Immersive.Text,
+                    indicatorSize = 22.dp,
+                    strokeWidth = 2.dp,
+                )
             } else {
                 Box(
                     Modifier.size(GLYPH_SLOT).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {

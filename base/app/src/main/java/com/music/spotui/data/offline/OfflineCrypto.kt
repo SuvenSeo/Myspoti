@@ -124,13 +124,20 @@ object OfflineCrypto {
 
     /** The player's data source: decrypts downloaded files, reads anything else as usual. */
     @OptIn(UnstableApi::class)
-    class Factory(private val context: Context) : DataSource.Factory {
+    class Factory(
+        private val context: Context,
+        private val pinnedStream: app.myspoti.extensions.AudioStream? = null,
+    ) : DataSource.Factory {
         private val fallback = DefaultDataSource.Factory(context)
-        override fun createDataSource(): DataSource = Switching(context, fallback.createDataSource())
+        override fun createDataSource(): DataSource = Switching(context, fallback.createDataSource(), pinnedStream)
     }
 
     @OptIn(UnstableApi::class)
-    private class Switching(private val context: Context, private val other: DataSource) : BaseDataSource(false) {
+    private class Switching(
+        private val context: Context,
+        private val other: DataSource,
+        private val pinnedStream: app.myspoti.extensions.AudioStream?,
+    ) : BaseDataSource(false) {
         private var raf: RandomAccessFile? = null
         private var cipher: Cipher? = null
         private var uri: Uri? = null
@@ -161,20 +168,22 @@ object OfflineCrypto {
                 val t0 = android.os.SystemClock.elapsedRealtime()
                 var tried: app.myspoti.extensions.AudioStream? = null
                 val length = try {
-                    com.music.spotui.extensions.AudioRoute.openStream(
-                        ask = { again -> com.music.spotui.extensions.ExtensionAudio.resolve(dataSpec.uri, again) },
-                        open = { stream ->
-                            tried = stream
-                            try {
-                                if (stream.manifest != null) openDash(dataSpec, stream) else openUrl(dataSpec, stream)
-                            } catch (e: IOException) {
-                                // Closed before it is opened again (it keeps the source that failed).
-                                runCatching { net.close() }
-                                throw e
-                            }
-                        },
-                        status = status,
-                    )
+                    val openOne: (app.myspoti.extensions.AudioStream) -> Long = { stream ->
+                        tried = stream
+                        try {
+                            if (stream.manifest != null) openDash(dataSpec, stream) else openUrl(dataSpec, stream)
+                        } catch (e: IOException) {
+                            runCatching { net.close() }
+                            throw e
+                        }
+                    }
+                    // A cache span belongs to this exact response. A failed pinned address is
+                    // recovered at the player/item boundary, never spliced into an old span.
+                    if (pinnedStream != null) openOne(pinnedStream) else
+                        com.music.spotui.extensions.AudioRoute.openStream(
+                            ask = { again -> com.music.spotui.extensions.ExtensionAudio.resolve(dataSpec.uri, again) },
+                            open = openOne, status = status,
+                        )
                 } catch (e: IOException) {
                     val code = generateSequence<Throwable>(e) { it.cause }.take(8).mapNotNull(status).firstOrNull()
                     com.music.spotui.extensions.Extensions.noteAttempt(trackId) {

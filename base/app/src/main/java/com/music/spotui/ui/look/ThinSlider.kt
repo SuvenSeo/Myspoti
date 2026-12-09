@@ -115,6 +115,7 @@ fun ThinSlider(
     /** The mix's beat, 0..1, read in the draw: the stretch thickens and glows with it. */
 ) {
     var dragging by remember { mutableStateOf(false) }
+    val reduceMotion = rememberReduceMotion()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     // Where the last tick fired, on the 0..1 scale of the bar.
     var lastTick by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
@@ -127,7 +128,7 @@ fun ThinSlider(
     // grow past the place you are aiming at (it used to overshoot by ~16% on a medium-bouncy spring).
     val height by animateDpAsState(
         targetValue = if (dragging) activeHeight else idleHeight,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 900f),
+        animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 900f),
         label = "sliderHeight",
     )
     // The sheen gets a minimum beat even when the wait resolves instantly, so
@@ -149,7 +150,7 @@ fun ThinSlider(
     }
     val sheenVisible = shownLoading
     val fillFactor by animateFloatAsState(
-        targetValue = if (sheenVisible) 0f else 1f,
+        targetValue = if (sheenVisible && !reduceMotion) 0f else 1f,
         animationSpec = tween(durationMillis = MORPH_MS, easing = FastOutSlowInEasing),
         label = "fillFactor",
     )
@@ -204,7 +205,9 @@ fun ThinSlider(
                             }
                         }
                     } finally {
-                        if (dragging) cancelled?.invoke()
+                        // Legacy callers commit continuously or use release to end their local
+                        // drag state. Immersive scrubbers supply a real cancel (no playback seek).
+                        if (dragging) (cancelled ?: finished)?.invoke()
                         dragging = false
                     }
                 }
@@ -242,7 +245,7 @@ fun ThinSlider(
         // Composed only while loading. The infinite animation therefore costs no
         // frames during ordinary playback, and AnimatedVisibility lets it leave gracefully.
         AnimatedVisibility(
-            visible = sheenVisible,
+            visible = sheenVisible && !reduceMotion,
             // Grown out of the bar's own left end — where the progress fill
             // begins — instead of slid in from outside the bar. Same duration
             // and curve as the fill's retraction, so the swap reads as one morph.

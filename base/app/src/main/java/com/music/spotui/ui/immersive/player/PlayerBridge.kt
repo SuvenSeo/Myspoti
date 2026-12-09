@@ -89,6 +89,8 @@ data class ImmersivePlayerState(
     /** An AutoMix mix planned or playing (see [com.music.spotui.ui.components.rememberMixCue]), and its beat. */
     val mixCue: com.music.spotui.di.LocalPlayer.MixCue? = null,
     val mixPulse: com.music.spotui.ui.components.MixPulse? = null,
+    /** Unlike [playing], this stays true while an accepted play request is loading. */
+    val playbackRequested: Boolean = playing,
 )
 
 /** What the player does; nothing here touches the UI, the screen owns its sheets and panels. */
@@ -194,6 +196,7 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
         blend = blend,
         mixCue = mixCue,
         mixPulse = mixPulse,
+        playbackRequested = SongPlayer.playbackRequested,
     )
 
     // Read at the moment of the tap, not captured: the lambdas below live as long as the screen.
@@ -201,7 +204,7 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
         ImmersivePlayerActions(
             playPause = {
                 // The same optimistic update as the Classic player: the glyph flips at once.
-                val nowPlaying = vm.currentSongPlayingState.value
+                val nowPlaying = vm.currentSongPlayingState.value || SongPlayer.playbackRequested
                 if (nowPlaying) SongPlayer.pause() else SongPlayer.play()
                 vm.updateSongState(
                     vm.currentSongCoverUri.value,

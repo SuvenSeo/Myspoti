@@ -20,6 +20,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
@@ -379,6 +381,7 @@ internal fun PlayerControlsBlock(
             OriginalTransportRow(
                 isPlaying = state.playing,
                 isLoading = state.buffering,
+                playbackRequested = state.playbackRequested,
                 onPrevious = actions.previous,
                 onPlayPause = actions.playPause,
                 onNext = actions.next,
@@ -503,6 +506,34 @@ internal fun CircleGlyph(
     }
 }
 
+/** While the engine is starting a requested song, its spinner remains a Pause target. */
+@Composable
+internal fun BufferingTransportTarget(
+    requested: Boolean,
+    onPause: () -> Unit,
+    modifier: Modifier,
+    tint: Color,
+    indicatorSize: Dp,
+    strokeWidth: Dp,
+) {
+    val pauseLabel = stringResource(R.string.immersive_player_pause)
+    val bufferingLabel = stringResource(R.string.immersive_player_buffering)
+    Box(
+        modifier = modifier.then(if (requested) Modifier
+            .clickable(role = Role.Button, onClick = onPause)
+            .clearAndSetSemantics {
+                // Do not announce the spinner as another control inside the named button.
+                contentDescription = pauseLabel
+                stateDescription = bufferingLabel
+                role = Role.Button
+                onClick { onPause(); true }
+            } else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularProgressIndicator(color = tint, strokeWidth = strokeWidth, modifier = Modifier.size(indicatorSize))
+    }
+}
+
 /** The skip glyphs' touch box, beside the larger play button. */
 private val ORIGINAL_SKIP_TOUCH_SIZE = 64.dp
 
@@ -518,6 +549,7 @@ internal fun OriginalTransportRow(
     isPlaying: Boolean,
     /** While the stream resolves and buffers, the play glyph would be a lie. */
     isLoading: Boolean,
+    playbackRequested: Boolean,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -546,9 +578,14 @@ internal fun OriginalTransportRow(
         com.music.spotui.ui.components.LoadedFade(isLoading) { loading ->
         if (loading) {
             // Same footprint as the play/pause target: a smaller box would shunt everything below it.
-            Box(Modifier.size(playTouch), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Immersive.OnArtwork, strokeWidth = 3.dp, modifier = Modifier.size(38.dp))
-            }
+            BufferingTransportTarget(
+                requested = isLoading && playbackRequested,
+                onPause = onPlayPause,
+                modifier = Modifier.size(playTouch),
+                tint = Immersive.OnArtwork,
+                indicatorSize = 38.dp,
+                strokeWidth = 3.dp,
+            )
         } else {
             OriginalTransportGlyph(
                 icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
