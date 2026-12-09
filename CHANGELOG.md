@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 10.3.2
+
+- 🖼️ **Cover is the reference layout now, not a photo with controls on it.** The artwork is a full-width crop across the top of the player — about 55 % of the page, square-cornered, no card, no shadow — and its foot dissolves into the sleeve's own colours, so the title, the scrubber, the transport and the buttons sit on a clean wash rather than on the picture. That is how Apple Music and Laya draw it: the sleeve fades out as it comes down to the player.
+- Both player arrangements follow the same rule (the Original player and the Apple/full-bleed one), and the podcast players drop their card too.
+
 ## 10.3.1
 
 - 🩹 **Cover works in every player style now.** 10.3.0 hid the sleeve card only in the Apple/full-bleed arrangement, so on the **Original** player — the default — nothing looked different: the card stayed, the artwork doubled behind it, and the setting read as broken. The card is now left out (its room kept, so the words and the transport do not move) in the Original player and in both podcast players, and the light appearance's white wash no longer erases the sleeve.
