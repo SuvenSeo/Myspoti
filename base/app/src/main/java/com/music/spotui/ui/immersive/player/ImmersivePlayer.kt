@@ -358,7 +358,8 @@ private fun AppleMusicPlayer(
     val queueOpen = panel == Panel.QUEUE
 
     // The song's Canvas, in the top cover area only, never behind the credits.
-    val canvasUrl = rememberImmersiveCanvas(state)
+    val reduce = com.music.spotui.ui.look.rememberReduceMotion()
+    val canvasUrl = if (reduce) null else rememberImmersiveCanvas(state)
     var canvasShown by remember(canvasUrl) {
         mutableStateOf(canvasUrl != null && com.music.spotui.ui.components.CanvasPlayer.isReady(canvasUrl))
     }
@@ -376,7 +377,6 @@ private fun AppleMusicPlayer(
 
     // The same in-place spring and panel reveal as the Original player. The cover and credits
     // keep their own composition, and the bottom controls are never behind a panel.
-    val reduce = com.music.spotui.ui.look.rememberReduceMotion()
     val collapse = animateFloatAsState(
         targetValue = if (panel == Panel.NONE) 0f else 1f,
         animationSpec = if (reduce) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(
@@ -483,7 +483,8 @@ private fun AppleMusicPlayer(
                                     title.placeRelative(start, 0)
                                 }
                             }
-                            .heightIn(min = ORIGINAL_HEADER_HEIGHT),
+                            .heightIn(min = ORIGINAL_HEADER_HEIGHT)
+                            .testTag("fullBleedTitleHeader"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         OriginalPlayerCredits(

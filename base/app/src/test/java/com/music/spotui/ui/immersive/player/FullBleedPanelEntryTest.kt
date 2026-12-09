@@ -19,7 +19,6 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -167,7 +166,8 @@ class FullBleedPanelEntryTest {
     private fun SemanticsNodeInteraction.bounds(): Rect = fetchSemanticsNode().boundsInRoot
 
     private fun exercise(open: Int, close: Int, panelTag: String, motionMs: Long, screenshot: String? = null) {
-        val titleNode = rule.onNodeWithText(title)
+        // The queue legitimately repeats the playing title in one of its own rows.
+        val titleNode = rule.onNodeWithTag("fullBleedTitleHeader")
         val transport = control(R.string.immersive_player_play)
         val oldTitleTop = titleNode.bounds().top
         val oldTransportTop = transport.bounds().top
