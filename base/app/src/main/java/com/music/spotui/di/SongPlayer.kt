@@ -120,7 +120,7 @@ object SongPlayer {
     /** The transport's play intent, including an accepted request which is still resolving. */
     val playbackRequested: Boolean
         get() = routing ||
-            if (LocalPlayer.active.value) LocalPlayer.playWhenReady()
+            if (LocalPlayer.active.value) LocalPlayer.playWhenReady() || (isBuffering && LocalPlayer.awaitingExtensionRecovery())
             else SystemClock.elapsedRealtime() >= wantPausedUntil && (isBuffering || isPlaying())
 
     /**
@@ -1496,6 +1496,7 @@ object SongPlayer {
                     app.myspoti.host.android.Logbook.log("audio: no extension had ${song?.title ?: trackId}, Spotify plays")
                     // Not when its answer is still awaited: the song goes back to the extension then.
                     if (!com.music.spotui.extensions.ExtensionAudio.awaiting(trackId)) spotifyPlayed.add(trackId)
+                    com.music.spotui.extensions.Extensions.noteAttempt(trackId) { it.copy(fallback = "Spotify: no playable extension source") }
                     routingState.value = null; spotifyFallbackId = trackId; fallback()
                 }
             }
@@ -1516,6 +1517,7 @@ object SongPlayer {
         app.myspoti.host.android.Logbook.log("local: ${t.title} $why, Spotify plays it")
         spotifyPlayed.add(id)
         spotifyFallbackId = id
+        com.music.spotui.extensions.Extensions.noteAttempt(id) { it.copy(fallback = "Spotify: ${why}") }
         // The local queue after it, for the extensions to go on with once Spotify has played it.
         fallbackLocalQueue = makeLocalSnapshot(t, LocalPlayer.upcoming(), LocalPlayer.queuedCount())
         fallbackRest = Triple(id, fallbackLocalQueue?.upcoming.orEmpty().map { it.song }, LocalPlayer.contextName)
@@ -1533,7 +1535,7 @@ object SongPlayer {
     private fun watchFallback(id: String, title: String, timing: FallbackTiming, action: Long) {
         fallbackWatch?.cancel()
         val initial = api.player.state.value
-        val before = trackIdOf(_nowPlaying.value.uri)
+        val before = trackIdOf(initial?.item?.uri.orEmpty()).ifBlank { trackIdOf(_nowPlaying.value.uri) }
         // Looked at twice a second (the scope is the main thread's): the song seen playing once is
         // a success. Only one never seen playing within the time, with nobody else having moved
         // on, is skipped. Looked at once at the end, it took a song played then skipped or paused

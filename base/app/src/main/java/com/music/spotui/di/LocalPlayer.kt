@@ -50,6 +50,8 @@ object LocalPlayer {
     private val errors = StreamErrors()
     private val losslessRecovery = com.music.spotui.extensions.LosslessRoutePolicy.Recovery()
     private var streamRetry: kotlinx.coroutines.Job? = null
+    /** The decoder may be intentionally paused while a replacement source is pending. */
+    internal fun awaitingExtensionRecovery(): Boolean = streamRetry != null
     private var streamSteady: Runnable? = null
     private const val STREAM_STEADY_MS = 10_000L
 
@@ -395,6 +397,7 @@ object LocalPlayer {
                 }
             }
         }
+        publish(includeQueue = false)
     }
 
     /** The declared extension format is checked again once Media3 has a selected audio track. */
@@ -2615,7 +2618,8 @@ object LocalPlayer {
             exo?.currentMediaItemIndex?.let { cur -> for (i in 0..minOf(cur, tracks.lastIndex)) queued -= tracks[i] }
         }
         if (CastPlayback.active) CastPlayback.follow(t, exo?.currentPosition ?: 0L)
-        SongPlayer.onLocalState(t, playWhenReady(), position(), duration(), buffering = isBuffering() && playWhenReady())
+        SongPlayer.onLocalState(t, playWhenReady(), position(), duration(),
+            buffering = (isBuffering() && playWhenReady()) || awaitingExtensionRecovery())
         if (includeQueue) {
             exo?.let(::prefetchNext)
             SongPlayer.onLocalQueue(t, upcoming(), queuedCount())
