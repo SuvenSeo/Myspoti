@@ -1,6 +1,5 @@
 package com.music.spotui.ui.immersive.screens
 
-import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertHasClickAction
@@ -21,9 +20,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.captureRoboImage
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class, qualifiers = "w360dp-h640dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = app.myspoti.MyspotiApplication::class, qualifiers = "w360dp-h640dp")
 class ImmersiveFrontRowTest {
     @get:Rule val compose = createComposeRule()
 
@@ -81,6 +84,7 @@ class ImmersiveFrontRowTest {
             }
         }
         compose.onNodeWithText("Olive Horizon").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/edition-front-row.png")
         compose.onNodeWithTag("sonnet_front_row_continue").assertHasClickAction()
         compose.onNodeWithContentDescription("Resume playback", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("sonnet_front_row_toggle", useUnmergedTree = true).performClick()
