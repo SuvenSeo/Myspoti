@@ -2,6 +2,13 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 10.4.0
+
+• 🖼️ **The Apple cover now lives under Full bleed.** Picking Settings → Display → Player style → **Full bleed** draws the new Apple Music style player: the sleeve as a full width crop across the top of the page, about 60% of the page, fading into frosted glass below it. The glass is the cover artwork blurred across the whole page with a dark tint over it, so the title, the scrubber, the transport and the buttons sit on soft blurred colour, not on flat paint, and the tint darkens gently toward the bottom so white text stays clear. The cover stays sharp down to about 78% of its height and fades only in its last 22%, just above the title, so there is no visible line at its foot. Paused, the cover stays the same size as playing, with no shrink and no rectangle, and the play and pause change, the panels and the collapse all move smoothly.
+• **Original is the old player again, and stays the default.** Player style → **Original** draws the player exactly as it was in 10.3.2, with its card, its mesh background, its pause step back and its dismiss strip. Nothing about the default player changes unless Full bleed is picked.
+• **Glass is gone.** Player style is Original and Full bleed only. A phone that had Glass picked falls back to Original.
+• ⚙️ **Settings → Display is simpler.** The Player background and Cover colours rows are removed. Player style, Playlist colours in the player, Apple Music style pages and Capsule in the player stay where they were.
+
 ## 10.3.2
 
 - 🖼️ **Cover is the reference layout now, not a photo with controls on it.** The artwork is a full-width crop across the top of the player — about 55 % of the page, square-cornered, no card, no shadow — and its foot dissolves into the sleeve's own colours, so the title, the scrubber, the transport and the buttons sit on a clean wash rather than on the picture. That is how Apple Music and Laya draw it: the sleeve fades out as it comes down to the player.

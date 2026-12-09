@@ -68,6 +68,19 @@ Code that BitChord itself carries from other projects, kept with its own header:
   (https://github.com/EchoMusicApp/Echo-Music), GPL-3.0. The lens of `shell/GlassSelectionPill.kt` and
   the minimizing chrome of `shell/ImmersiveChrome.kt` follow BitChord's `floatingtabbar/` files.
 
+## Laya — GPL-3.0
+https://github.com/impin2rex/Laya
+
+By the Laya contributors. The player background in
+`base/app/src/main/java/com/music/spotui/ui/immersive/player/AppleCover.kt` is adapted from
+its background method, stays under the GPL-3.0, and says so in that file header: the flat
+palette background from the artwork dominant and vibrant colours, with the chroma check and
+the saturation adaptation, and the blurred wash with its gradient, from
+`app/src/main/java/com/music/laya/ui/components/ArtworkBackdrop.kt` and
+`sharedUi/src/commonMain/kotlin/com/music/laya/ui/theme/ArtworkPalette.kt`. Only the
+background method is used: no Laya player, lyrics, queue, controls or other screen, and no
+Laya brand, images or icons.
+
 ## Apple Music TV — GPL-3.0
 https://github.com/JObersi10/apple-music-tv (commit `7e5c594`)
 

@@ -998,7 +998,6 @@ private fun PlayerStyleRow() {
             for ((value, label) in listOf(
                 com.music.spotui.data.preferences.PlayerStyle.ORIGINAL to R.string.settings_player_style_original,
                 com.music.spotui.data.preferences.PlayerStyle.FULL_BLEED to R.string.settings_player_style_full_bleed,
-                com.music.spotui.data.preferences.PlayerStyle.GLASS to R.string.settings_player_style_glass,
             )) {
                 val selected = style == value
                 Text(

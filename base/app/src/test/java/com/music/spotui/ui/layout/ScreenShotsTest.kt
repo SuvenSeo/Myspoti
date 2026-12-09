@@ -406,6 +406,4 @@ class ScreenShotsTest {
     @Test fun playerCoverOriginalDark() = dark("player-cover-original", ::assertSleeveShown) { player(PlayerStyle.ORIGINAL, cover = true) }
     @Test fun playerCoverFullBleedDark() = dark("player-cover-fullbleed", ::assertSleeveShown) { player(PlayerStyle.FULL_BLEED, cover = true) }
     @Test fun playerCoverOriginalMeshDark() = dark("player-mesh-original") { player(PlayerStyle.ORIGINAL, cover = false) }
-    @Test fun playerGlassDark() = dark("player-glass") { player(PlayerStyle.GLASS) }
-    @Test fun playerGlassLight() = light("player-glass") { player(PlayerStyle.GLASS) }
 }

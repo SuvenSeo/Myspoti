@@ -116,9 +116,7 @@ fun PlayerScreen(navController: NavController) {
     // The player's style is a choice (Settings > Display): the page as it was, or the sleeve as the
     // page. Each style is its own drawing, so switching shows the other whole and nothing of the
     // one is left inside the other.
-    // The glass player is the Immersive look's (it is glass the Classic look has no material for):
-    // there this style draws the sleeve-as-page player it is built on.
-    if (com.music.spotui.data.preferences.PlayerStylePref.fullBleed || com.music.spotui.data.preferences.PlayerStylePref.glass) FullBleedPlayerScreen(navController)
+    if (com.music.spotui.data.preferences.PlayerStylePref.fullBleed) FullBleedPlayerScreen(navController)
     else OriginalPlayerScreen(navController)
 }
 
