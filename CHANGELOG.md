@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 11.1.0
+
+- **Optional Immersive glass:** Turn on **Immersive glass refresh** in Settings → Display to match the floating mini-player and navigation on Home, Search, and Library, with lighter Home album shelves. In portrait Full Bleed, the sharp artwork extends farther down and fades closer to the song title. Off by default. Classic is unchanged.
+- **Home:** Isolate playback badge updates so other cards don't have to recompose, and warm album and playlist shortcuts by their actual IDs even when two titles look the same.
+- **Performance verification:** Add repeatable launch and Home-scroll measurement tools, with a separate physical-device protocol for weak connections and screen-off battery.
+
 ## 11.0.0
 
 - **Playback recovery:** FLAC-first retries keep each stream's cached bytes separate. Spotify fallback waits for the play command to go out before timing it. Pause can cancel a pending start, and a skip or pause cancels stale next-track work.

@@ -391,7 +391,10 @@ private fun AppleMusicPlayer(
     val sheetDrag = if (panel == Panel.NONE) Modifier.dragToClose() else Modifier
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     BoxWithConstraints(modifier.fillMaxSize().then(sheetDrag)) {
-        val expandedHeight = maxHeight * APPLE_COVER_SHARE
+        val extendedArt = com.music.spotui.data.preferences.ImmersiveGlassRefreshPref.on
+        // The artwork and title share an anchor; the compact screen/font-size limit below still
+        // reserves the title's room, and the transport retains its existing position.
+        val expandedHeight = maxHeight * APPLE_COVER_SHARE + if (extendedArt) 12.dp else 0.dp
         AppleCoverBackground(palette, sleeveUrl, Modifier.fillMaxSize())
         CompositionLocalProvider(LocalPlayerTint provides tint) {
             Column(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -450,7 +453,7 @@ private fun AppleMusicPlayer(
                                 pressedScale = 0.97f, onClick = { panel = Panel.NONE },
                             ) else Modifier),
                     ) {
-                        Box(Modifier.fillMaxSize().appleCoverArtworkFade { 1f - p() }) {
+                        Box(Modifier.fillMaxSize().appleCoverArtworkFade(extended = extendedArt) { 1f - p() }) {
                             GlideImage(
                                 model = sleeveUrl.takeIf { it.isNotBlank() },
                                 contentDescription = stringResource(R.string.fullbleed_artwork_description),

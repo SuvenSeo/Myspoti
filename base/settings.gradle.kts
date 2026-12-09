@@ -40,3 +40,6 @@ include(":extensions-cli")
 include(":api-spotify")
 include(":host-cdp")
 include(":host-android")
+
+// Developer-only measurement tooling; ordinary builds do not configure this module.
+if (providers.gradleProperty("sonnetMacrobenchmark").isPresent) include(":macrobenchmark")
