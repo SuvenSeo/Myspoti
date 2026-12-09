@@ -277,6 +277,25 @@ fun com.music.spotui.data.entity.LyricLine.toSwept(nextLineMs: Long? = null): Sw
     return SweptLine(timeMs, text, swept)
 }
 
+/** Immersive karaoke: duration only when supplied; starts-only words light on their marks. */
+internal fun com.music.spotui.data.entity.LyricLine.toSourceTimedSweep(enabled: Boolean): SweptLine {
+    if (!enabled) return SweptLine(timeMs, text)
+    var previous = -1L
+    var textOffset = 0
+    val timed = ArrayList<SweptWord>()
+    for (entry in words.orEmpty()) {
+        val word = entry.text.trim()
+        if (word.isEmpty()) continue
+        val offset = text.indexOf(word, textOffset)
+        if (entry.startMs < 0 || entry.startMs < previous || offset < 0) return SweptLine(timeMs, text)
+        previous = entry.startMs
+        textOffset = offset + word.length
+        val end = if (entry.hasSourceEnd && entry.endMs > entry.startMs) entry.endMs else entry.startMs
+        timed += SweptWord(entry.startMs, end, word)
+    }
+    return SweptLine(timeMs, text, timed)
+}
+
 /**
  * One word held long enough to be animated a letter at a time.
  *
