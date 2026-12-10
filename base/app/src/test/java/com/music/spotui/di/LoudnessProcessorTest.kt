@@ -50,4 +50,25 @@ class LoudnessProcessorTest {
         p.flush()
         assertEquals(0.250594f, sample(p), 0.00001f)
     }
+    @Test fun `normalization off copies even near clipping and after a seek`() {
+        Loudness.level = null
+        val p = LoudnessProcessor().apply {
+            follow(-25f)
+            configure(AudioProcessor.AudioFormat(48_000, 1, C.ENCODING_PCM_16BIT))
+            flush()
+        }
+        fun copy() {
+            val samples = shortArrayOf(Short.MIN_VALUE, -2345, 0, 2345, Short.MAX_VALUE)
+            val input = ByteBuffer.allocateDirect(samples.size * 2).order(ByteOrder.nativeOrder())
+            samples.forEach { input.putShort(it) }
+            input.flip()
+            p.queueInput(input)
+            val output = p.output.order(ByteOrder.nativeOrder())
+            for (sample in samples) assertEquals(sample, output.short)
+        }
+        copy()
+        p.flush()
+        copy()
+    }
+
 }

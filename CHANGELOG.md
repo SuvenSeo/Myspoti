@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 12.0.3
+
+- **Home Glass:** Optional artwork-tinted glass for the Immersive Home screen. To try it, turn on Immersive Edition and then Home Glass in Settings → Display. Off by default.
+- **Volume:** Loudness normalization for FLAC, downloads, and local music is now off after updating. To opt back in, open Settings → Playback → Equalizer → Same level for every song. Spotify playback and your EQ settings are unchanged.
+
 ## 12.0.2
 
 - **MySpoti branding:** New green and black icon and MySpoti name. Existing installations can update in place.

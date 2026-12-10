@@ -1129,6 +1129,16 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     detail = stringResource(R.string.settings_immersive_edition_detail),
                 )
             }
+            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE &&
+                com.music.spotui.data.preferences.ImmersiveEditionPref.on
+            ) row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_immersive_home_glass_title),
+                    checked = com.music.spotui.data.preferences.ImmersiveHomeGlassPref.on,
+                    onChecked = { com.music.spotui.data.preferences.ImmersiveHomeGlassPref.set(ctx, it) },
+                    detail = stringResource(R.string.settings_immersive_home_glass_detail),
+                )
+            }
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
                 ImmersiveSwitchRow(
                     stringResource(R.string.settings_immersive_glass_refresh_title),

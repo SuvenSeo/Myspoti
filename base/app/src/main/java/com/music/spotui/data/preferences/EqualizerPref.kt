@@ -48,8 +48,8 @@ enum class EqPreset(val gains: FloatArray, val preamp: Float) {
  * chain is exactly what it was before the stage existed.
  *
  * Loudness: every song brought to one level (see LoudnessProcessor), Spotify's own three (about
- * -11, -14 and -18 LUFS), on by default at Normal and on its own switch: a shuffle of recordings
- * mastered at different levels no longer jumps from one to the next.
+ * -11, -14 and -18 LUFS), off by default and available on its own switch. Normal is the starting
+ * level if the listener chooses to enable it.
  */
 object EqualizerPref {
     private const val PREF = "equalizer_prefs"
@@ -77,7 +77,7 @@ object EqualizerPref {
     var crossfeedStrength by mutableStateOf(
         p.getFloat("crossfeed_strength", Crossfeed.DEFAULT_STRENGTH).coerceIn(Crossfeed.MIN_STRENGTH, Crossfeed.MAX_STRENGTH))
         private set
-    var loudness by mutableStateOf(p.getBoolean("loudness", true))
+    var loudness by mutableStateOf(LoudnessOptIn.read(p))
         private set
     var loudnessLevel by mutableStateOf(runCatching { Loudness.Level.valueOf(p.getString("loudness_level", null) ?: "NORMAL") }
         .getOrDefault(Loudness.Level.NORMAL))
@@ -169,9 +169,9 @@ object EqualizerPref {
 
     fun setLoudness(c: Context, on: Boolean) {
         loudness = on
-        prefs(c).edit().putBoolean("loudness", on).apply()
+        LoudnessOptIn.write(prefs(c), on)
         push()
-        // The song playing takes it now: its analysis is asked for if none was made yet.
+        // A deliberate setting change takes effect now; late analysis still waits for a later play.
         com.music.spotui.di.LocalPlayer.applyLoudness()
     }
 
