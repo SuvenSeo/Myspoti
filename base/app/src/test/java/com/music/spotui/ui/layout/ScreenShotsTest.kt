@@ -232,6 +232,29 @@ class ScreenShotsTest {
     }
 
     @Test
+    fun calSansHomeGlassDark() = withCalSans {
+        dark("cal-sans-home-glass", ::assertHomeGlass) {
+            homeGlassFixture(title = "Café del Mar", artist = "José Padilla")
+        }
+    }
+
+    @Test
+    fun calSansPlayerDark() = withCalSans {
+        dark("cal-sans-player") { player(PlayerStyle.FULL_BLEED) }
+    }
+
+    private fun withCalSans(block: () -> Unit) {
+        val pref = com.music.spotui.data.preferences.AppFontPref
+        val before = pref.current(com.music.spotui.data.preferences.Look.IMMERSIVE)
+        pref.set(app, com.music.spotui.data.preferences.AppFont.CAL_SANS)
+        try {
+            block()
+        } finally {
+            pref.set(app, before)
+        }
+    }
+
+    @Test
     fun homeGlassPhotographyDark() {
         val file = java.io.File(app.cacheDir, "cassini-home-preview.jpg")
         requireNotNull(javaClass.getResourceAsStream("/preview/cassini-pia17172.jpg")).use { source ->
