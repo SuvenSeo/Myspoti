@@ -173,9 +173,12 @@ class ScreenShotsTest {
     }
 
     @Composable
-    private fun shelf(prefix: String) {
+    private fun shelf(prefix: String, sampleCover: String? = null) {
         ImmersiveShelfRow {
-            items(6) { i -> ImmersiveShelfCard("$prefix ${i + 1}", "M83, Tame Impala", null, {}) }
+            items(6) { i ->
+                val photo = sampleCover?.let { if (i == 0) it else sleeve() }
+                ImmersiveShelfCard("$prefix ${i + 1}", if (sampleCover == null) "M83, Tame Impala" else "Preview library", photo, {})
+            }
         }
     }
 
@@ -204,6 +207,25 @@ class ScreenShotsTest {
     @Test
     fun homeGlassLight() = light("home-glass", ::assertHomeGlass) { homeGlassFixture() }
 
+    @Test
+    fun homeGlassPhotographyDark() {
+        val file = java.io.File(app.cacheDir, "cassini-home-preview.jpg")
+        requireNotNull(javaClass.getResourceAsStream("/preview/cassini-pia17172.jpg")).use { source ->
+            file.outputStream().use { sink -> source.copyTo(sink) }
+        }
+        val photo = "file://" + file.absolutePath
+        dark("home-glass-photography", { frame ->
+            val highlight = (frame.width / 5..frame.width * 4 / 5 step 12).sumOf { x ->
+                (frame.height / 6..frame.height / 3 step 12).count { y ->
+                    val pixel = frame.getPixel(x, y)
+                    android.graphics.Color.blue(pixel) > 50 &&
+                        android.graphics.Color.blue(pixel) > android.graphics.Color.red(pixel) + 16
+                }
+            }
+            assertTrue("Dark photographic art did not load", highlight > 10)
+        }) { homeGlassFixture(photo, "Night Rings", "Cassini", photo) }
+    }
+
     private fun assertHomeGlass(frame: Bitmap) {
         val width = frame.width
         val height = frame.height
@@ -223,17 +245,22 @@ class ScreenShotsTest {
 
     /** Test-only layout with the production Home stage, controls and exact sharp/frost request. */
     @Composable
-    private fun homeGlassFixture() = page {
-        val session = FrontRowSession("spotify:track:fixture", "Afterglow", "North Coast", sleeve(), false)
+    private fun homeGlassFixture(
+        artwork: String = sleeve(),
+        title: String = "Afterglow",
+        artist: String = "North Coast",
+        sampleCover: String? = null,
+    ) = page {
+        val session = FrontRowSession("spotify:track:fixture", title, artist, artwork, false)
         val ready = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         val frost = rememberFrontRowFrost(session.cover.takeIf { ready.value })
         FrontRowAtmosphere(frost, Modifier.fillMaxWidth().height(545.dp))
         Column(Modifier.fillMaxWidth().padding(top = immersiveHeaderContentPadding() + 56.dp)) {
             FrontRowGlassContinueCard(session, frost, { ready.value = true }, {}, {})
             SectionHeader("Recently opened")
-            shelf("Recently opened")
+            shelf("Recently opened", sampleCover)
             SectionHeader("For your library")
-            shelf("For your library")
+            shelf("For your library", sampleCover)
         }
         ImmersiveFloatingHeader("Good evening", collapse = { 0f }) { profileDisc() }
         HomeFacetsBar(

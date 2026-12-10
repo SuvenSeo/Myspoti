@@ -178,7 +178,8 @@ internal fun FrontRowGlassContinueCard(
     onToggle: () -> Unit,
 ) {
     val shape = RoundedCornerShape(30.dp)
-    val footerShape = RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp, topStart = 19.dp, topEnd = 19.dp)
+    val footerShape = RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
+    val transitionColor = Color(0xFF17161D)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter).padding(top = 8.dp, bottom = 20.dp)
             .clip(shape).background(Color(0xFF17161C))
@@ -191,7 +192,8 @@ internal fun FrontRowGlassContinueCard(
             FrontRowSharpArtwork(session.cover, onArtworkReady, Modifier.matchParentSize())
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                 0f to Color.Black.copy(alpha = 0.40f), 0.36f to Color.Transparent,
-                0.75f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.22f),
+                0.67f to Color.Transparent, 0.86f to transitionColor.copy(alpha = 0.38f),
+                1f to transitionColor,
             )))
             Text(
                 stringResource(R.string.immersive_front_row_continue),
@@ -208,9 +210,9 @@ internal fun FrontRowGlassContinueCard(
                     Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
                 )
             }
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
-                Color(0xC717161D), Color(0xDC141319),
-            ))))
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                0f to transitionColor, 0.28f to transitionColor.copy(alpha = 0.74f), 1f to Color(0xDC141319),
+            )))
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 19.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
