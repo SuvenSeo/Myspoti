@@ -31,9 +31,8 @@ android {
     namespace = "app.myspoti.engine"
     compileSdk = 37
 
-    // Two channels that install side by side: betas ("5.0.0-beta.3") stay "app.sonnet.v5",
-    // as "Sonnet Beta"; releases are "app.sonnet.v5.stable", signed with their own key, as
-    // "Sonnet v5". Local builds (no version given) are on the beta side, like the phone test builds.
+    // Keep the installed package IDs and signing channels; only the Android-visible labels change.
+    // Local builds (no version given) are on the beta side, like the phone test builds.
     val version = (findProperty("appVersionName") as String?) ?: "13.0.0-beta.1"
     // "-beta" as in UpdateChecker.isBeta, one predicate for the app id, the label and the log stripping.
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
@@ -42,7 +41,7 @@ android {
         // it runs in through Android key attestation, whose chain carries the package name, so the
         // id does not move again: 5.0.0–5.2.1's rename had every song answer "not available".
         applicationId = if (automixLab) "app.myspoti.automixlab" else if (beta) "app.myspoti" else "app.myspoti.stable"
-        manifestPlaceholders["appLabel"] = if (automixLab) "MySpoti Mix Lab" else if (beta) "MySpoti Beta" else "MySpoti"
+        manifestPlaceholders["appLabel"] = if (automixLab) "Spotless Mix Lab" else if (beta) "Spotless Beta" else "Spotless"
         // The adb command line (com.music.spotui.cli): betas and debug builds only.
         manifestPlaceholders["cliEnabled"] = beta.toString()
         minSdk = 29
@@ -92,7 +91,7 @@ android {
         debug {
             // Installs next to the release apps (own data, own sign-in).
             if (!automixLab) applicationIdSuffix = ".dev"
-            manifestPlaceholders["appLabel"] = if (automixLab) "MySpoti Mix Lab" else "MySpoti dev"
+            manifestPlaceholders["appLabel"] = if (automixLab) "Spotless Mix Lab" else "Spotless dev"
             manifestPlaceholders["cliEnabled"] = "true"
         }
         release {
@@ -103,7 +102,7 @@ android {
             // beta on the test phone without replacing the signed beta installed there.
             if (findProperty("overDev") != null && !automixLab) {
                 applicationIdSuffix = ".dev"
-                manifestPlaceholders["appLabel"] = "MySpoti dev"
+                manifestPlaceholders["appLabel"] = "Spotless dev"
             }
             isMinifyEnabled = true
             isShrinkResources = true
