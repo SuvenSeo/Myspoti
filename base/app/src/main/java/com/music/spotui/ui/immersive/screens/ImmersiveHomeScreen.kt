@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -52,7 +53,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -101,6 +104,7 @@ import com.music.spotui.ui.immersive.shell.LocalImmersiveBackdrop
 import com.music.spotui.ui.immersive.shell.ImmersiveHeaderContentHeight
 import com.music.spotui.ui.immersive.shell.rememberImmersiveBackdrop
 import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
+import com.music.spotui.ui.immersive.shell.immersiveBrowsingChromeSurface
 import com.music.spotui.ui.immersive.shell.immersiveAlbumShelfSurface
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.layerBackdrop
 import com.music.spotui.ui.immersive.shell.backdrop.backdrops.LayerBackdrop
@@ -225,6 +229,8 @@ fun ImmersiveHomeScreen(navController: NavController) {
         "podcasts-chip" to stringResource(R.string.ad_category_title_podcasts),
         "audiobooks-chip" to stringResource(R.string.audiobooks_title),
     )
+    val density = LocalDensity.current
+    var facetsHeight by remember(homeGlass, density) { mutableStateOf(homeFacetsHeight(homeGlass)) }
     // What the cards' glass refracts (see HomeCardGlass): one recording for the whole page, drawn
     // in the place and the light of the page's own wash below, and never moving, so scrolling the
     // feed does not redraw a card's blur.
@@ -235,84 +241,89 @@ fun ImmersiveHomeScreen(navController: NavController) {
     LaunchedEffect(wash) { atmosphere.moves++ }
 
     Box(Modifier.fillMaxSize().background(Immersive.Page)) {
-        FrontRowAtmosphere(stageFrost, Modifier.fillMaxWidth().height(545.dp).align(Alignment.TopCenter))
+        if (!homeGlass) FrontRowAtmosphere(stageFrost, Modifier.fillMaxWidth().height(545.dp).align(Alignment.TopCenter))
         // The cards' recording, behind the feed: it draws the page's own wash, which the page
         // draws again below, so nothing extra shows; it is there to be sampled, and not blitted
         // back over the page that already draws it (one full-screen pass per frame, saved).
         Box(Modifier.fillMaxSize().layerBackdrop(atmosphere, drawToScreen = false).drawBehind { drawHomeWash(wash) })
-        // One sweep for every placeholder the feed draws while it loads (see ImmersiveSkeletonSweep).
-        ImmersiveSkeletonSweep(active = home is Response.Loading) {
-            LazyColumn(
-                state = listState,
-                // The greeting is the floating header's own title and the facets have a bar of their
-                // own, so the feed starts clear of both.
-                contentPadding = PaddingValues(
-                    top = immersiveHeaderContentPadding() + homeFacetsHeight(homeGlass) + HomeFacetsBarGap,
-                    bottom = Immersive.BottomChrome,
-                ),
-                // The wash is drawn after immersiveHazeSource, i.e. inside the recorded page, so the
-                // bars' glass refracts the same light the cards' glass does.
-                modifier = Modifier.fillMaxSize().immersiveHazeSource()
-                    .drawBehind { if (stageFrost == null) drawHomeWash(wash) }
-                    .immersiveChromeScroll()
-                    .then(if (usableRows.isNotEmpty()) {
-                        val tag = if (usableRows.any { it == "home:shortcuts" || it.startsWith("home:section:") })
-                            "sonnet_home_scroll" else "sonnet_home_usable"
-                        Modifier.semantics { testTagsAsResourceId = true }.testTag(tag)
-                    } else Modifier),
-            ) {
-                frontSession?.let { session ->
-                    item(key = FRONT_ROW_HERO_KEY, contentType = FRONT_ROW_HERO_KEY) {
-                        val open = { if (currentFrontRowSession()?.uri == session.uri) PlayerSheet.show() }
-                        val toggle = {
-                            when (frontRowAction(session.uri, currentFrontRowSession())) {
-                                FrontRowAction.Resume -> SongPlayer.play(by = "Front Row")
-                                FrontRowAction.OpenPlayer -> PlayerSheet.show()
-                                FrontRowAction.None -> Unit
-                            }
-                        }
-                        if (homeGlass) FrontRowGlassContinueCard(session, stageFrost, { artReady.value = true }, open, toggle)
-                        else FrontRowContinueCard(session, open, toggle)
-                    }
-                }
-                if (frontRecents.isNotEmpty()) {
-                    item(key = FRONT_ROW_RECENTS_KEY, contentType = FRONT_ROW_RECENTS_KEY) {
-                        FrontRowRecents(navController, frontRecents) { onHomeItemClick(navController, it) }
-                    }
-                }
-                when {
-                    feed != null && feed.sections.isNotEmpty() -> {
-                        renderedShortcuts?.let { tiles ->
-                            item(key = "home:shortcuts", contentType = "home:shortcuts") {
-                                if (frontRow) ShortcutGrid(navController, tiles, playingContext, compact = true)
-                                else Box(arrivingRow()) {
-                                    HomeCardGlass(atmosphere) { ShortcutGrid(navController, tiles, playingContext) }
+        // Keep artwork and feed in the same shared recording, with the pinned controls outside it.
+        // When Home Glass is off the list still records itself just as before.
+        Box(Modifier.fillMaxSize().then(if (homeGlass) Modifier.immersiveHazeSource() else Modifier)) {
+            if (homeGlass) FrontRowAtmosphere(stageFrost, Modifier.fillMaxWidth().height(545.dp))
+            // One sweep for every placeholder the feed draws while it loads (see ImmersiveSkeletonSweep).
+            ImmersiveSkeletonSweep(active = home is Response.Loading) {
+                LazyColumn(
+                    state = listState,
+                    // The greeting is the floating header's own title and the facets have a bar of their
+                    // own, so the feed starts clear of both.
+                    contentPadding = PaddingValues(
+                        top = immersiveHeaderContentPadding() + facetsHeight + HomeFacetsBarGap,
+                        bottom = Immersive.BottomChrome,
+                    ),
+                    // The wash is drawn after immersiveHazeSource, i.e. inside the recorded page, so the
+                    // bars' glass refracts the same light the cards' glass does.
+                    modifier = Modifier.fillMaxSize().then(if (homeGlass) Modifier else Modifier.immersiveHazeSource())
+                        .drawBehind { if (stageFrost == null) drawHomeWash(wash) }
+                        .immersiveChromeScroll()
+                        .then(if (usableRows.isNotEmpty()) {
+                            val tag = if (usableRows.any { it == "home:shortcuts" || it.startsWith("home:section:") })
+                                "sonnet_home_scroll" else "sonnet_home_usable"
+                            Modifier.semantics { testTagsAsResourceId = true }.testTag(tag)
+                        } else Modifier),
+                ) {
+                    frontSession?.let { session ->
+                        item(key = FRONT_ROW_HERO_KEY, contentType = FRONT_ROW_HERO_KEY) {
+                            val open = { if (currentFrontRowSession()?.uri == session.uri) PlayerSheet.show() }
+                            val toggle = {
+                                when (frontRowAction(session.uri, currentFrontRowSession())) {
+                                    FrontRowAction.Resume -> SongPlayer.play(by = "Front Row")
+                                    FrontRowAction.OpenPlayer -> PlayerSheet.show()
+                                    FrontRowAction.None -> Unit
                                 }
                             }
+                            if (homeGlass) FrontRowGlassContinueCard(session, stageFrost, { artReady.value = true }, open, toggle)
+                            else FrontRowContinueCard(session, open, toggle)
                         }
-                        carousels.forEachIndexed { index, section ->
-                            item(key = "home:section:$index:${section.title}", contentType = "home:section") {
-                                // The lead carousel gets the big cards, unless it is a row of artists.
-                                val hero = frontSession == null && index == 0 && section.items.none { it is HomeItem.Artist }
-                                Box(arrivingRow()) {
-                                    HomeCardGlass(atmosphere) {
-                                        if (hero) HeroSection(navController, section, playingContext) else ShelfSection(navController, section, playingContext)
+                    }
+                    if (frontRecents.isNotEmpty()) {
+                        item(key = FRONT_ROW_RECENTS_KEY, contentType = FRONT_ROW_RECENTS_KEY) {
+                            FrontRowRecents(navController, frontRecents) { onHomeItemClick(navController, it) }
+                        }
+                    }
+                    when {
+                        feed != null && feed.sections.isNotEmpty() -> {
+                            renderedShortcuts?.let { tiles ->
+                                item(key = "home:shortcuts", contentType = "home:shortcuts") {
+                                    if (frontRow) ShortcutGrid(navController, tiles, playingContext, compact = true)
+                                    else Box(arrivingRow()) {
+                                        HomeCardGlass(atmosphere) { ShortcutGrid(navController, tiles, playingContext) }
                                     }
                                 }
                             }
+                            carousels.forEachIndexed { index, section ->
+                                item(key = "home:section:$index:${section.title}", contentType = "home:section") {
+                                    // The lead carousel gets the big cards, unless it is a row of artists.
+                                    val hero = frontSession == null && index == 0 && section.items.none { it is HomeItem.Artist }
+                                    Box(arrivingRow()) {
+                                        HomeCardGlass(atmosphere) {
+                                            if (hero) HeroSection(navController, section, playingContext) else ShelfSection(navController, section, playingContext)
+                                        }
+                                    }
+                                }
+                            }
+                            // Sections from extensions (home.sections), after Spotify's own.
+                            item(key = "home:extensions", contentType = "home:extensions") {
+                                com.music.spotui.extensions.ExtensionBlocks(app.myspoti.extensions.Hook.HOME, app.myspoti.extensions.Surface.HOME, "{}")
+                            }
                         }
-                        // Sections from extensions (home.sections), after Spotify's own.
-                        item(key = "home:extensions", contentType = "home:extensions") {
-                            com.music.spotui.extensions.ExtensionBlocks(app.myspoti.extensions.Hook.HOME, app.myspoti.extensions.Surface.HOME, "{}")
+                        home is Response.Loading -> immersiveFeedSkeleton(firstIsHero = true)
+                        else -> item(key = "home:message", contentType = "home:message") {
+                            ImmersiveMessageState(
+                                message = stringResource(if (home is Response.Error) R.string.home_error else R.string.home_empty),
+                                actionLabel = if (home is Response.Error) stringResource(R.string.home_retry) else null,
+                                onAction = if (home is Response.Error) ({ homeViewModel.retry() }) else null,
+                            )
                         }
-                    }
-                    home is Response.Loading -> immersiveFeedSkeleton(firstIsHero = true)
-                    else -> item(key = "home:message", contentType = "home:message") {
-                        ImmersiveMessageState(
-                            message = stringResource(if (home is Response.Error) R.string.home_error else R.string.home_empty),
-                            actionLabel = if (home is Response.Error) stringResource(R.string.home_retry) else null,
-                            onAction = if (home is Response.Error) ({ homeViewModel.retry() }) else null,
-                        )
                     }
                 }
             }
@@ -370,12 +381,13 @@ fun ImmersiveHomeScreen(navController: NavController) {
             visible = collapse,
             homeGlass = homeGlass,
             modifier = Modifier.align(Alignment.TopCenter),
+            onBarHeightChanged = if (homeGlass) ({ px -> facetsHeight = with(density) { px.toDp() } }) else null,
         )
     }
 }
 
 /** How tall the facets bar is at the smallest text size, and how far it sits under the header. */
-private fun homeFacetsHeight(homeGlass: Boolean) = if (homeGlass) 50.dp else 44.dp
+private fun homeFacetsHeight(homeGlass: Boolean) = if (homeGlass) 56.dp else 44.dp
 private val HomeFacetsBarGap = 6.dp
 
 /** The facets bar's corner: between a chip's (12 dp) and a sheet's (28 dp). */
@@ -388,9 +400,8 @@ private val HomeFacetsChipInset = 12.dp
 private val HomeCardInset = 8.dp
 
 /**
- * The Home facets on a floating bar of the app's glass, under the floating header and over the
- * feed: the same plate as the tab bar, fading in with the header as [visible] goes 0 to 1 (read
- * in the draw phase, so a scroll recomposes nothing).
+ * Home Glass shares the browsing chrome material with the mini-player and bottom tabs.
+ * Without Home Glass, keep the existing plate that fades in with [visible] on scroll.
  */
 @Composable
 internal fun HomeFacetsBar(
@@ -401,6 +412,7 @@ internal fun HomeFacetsBar(
     visible: () -> Float,
     homeGlass: Boolean,
     modifier: Modifier = Modifier,
+    onBarHeightChanged: ((Int) -> Unit)? = null,
 ) {
     Box(
         modifier
@@ -412,15 +424,19 @@ internal fun HomeFacetsBar(
             .holdsTouches(),
     ) {
         // The glass is a plate of its own so it can fade as a whole; the chips stay above it.
-        Box(
+        if (!homeGlass) Box(
             Modifier
                 .matchParentSize()
                 .graphicsLayer { alpha = visible() }
                 .immersiveGlassSurface(HomeFacetsBarShape),
         )
-        Box(Modifier.fillMaxWidth().heightIn(min = homeFacetsHeight(homeGlass)).then(
-            if (homeGlass) Modifier.frontRowGlass(HomeFacetsBarShape) else Modifier.clip(HomeFacetsBarShape),
-        )) {
+        Box(
+            Modifier.fillMaxWidth()
+                .heightIn(min = homeFacetsHeight(homeGlass))
+                .then(if (homeGlass) Modifier.immersiveBrowsingChromeSurface(CircleShape)
+                    else Modifier.clip(HomeFacetsBarShape))
+                .onSizeChanged { onBarHeightChanged?.invoke(it.height) },
+        ) {
             ImmersiveHomeFacets(
                 facet = facet,
                 labels = labels,

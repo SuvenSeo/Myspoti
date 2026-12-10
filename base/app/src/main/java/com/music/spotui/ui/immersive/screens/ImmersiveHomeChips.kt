@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -34,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import com.music.spotui.ui.immersive.Immersive
 
 /** Rounded, but well short of a capsule: the corner reads as a cut, not a curve. */
@@ -76,7 +79,7 @@ internal fun ImmersiveChip(
     val chipShape = if (homeGlass) CircleShape else shape
     Box(
         modifier = (if (homeGlass) {
-            if (selected) Modifier.frontRowGlass(chipShape, selected = true) else Modifier.clip(chipShape)
+            Modifier.clip(chipShape).then(if (selected) Modifier.background(Immersive.PressedFill) else Modifier)
         } else Modifier.clip(chipShape).background(if (selected) Immersive.Text else Immersive.Raised))
             // Only a pill that is not already selected has anything to report: re-tapping the
             // current one changes nothing, so buzzing for it would be feedback for a no-op.
@@ -85,7 +88,7 @@ internal fun ImmersiveChip(
                 onClick()
             }
             .then(if (homeGlass) Modifier.heightIn(min = 48.dp).widthIn(min = 56.dp).semantics { this.selected = selected } else Modifier)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = if (homeGlass) 6.dp else 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -94,7 +97,8 @@ internal fun ImmersiveChip(
                 color = if (selected && !homeGlass) Immersive.Page else Immersive.Text,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
             ),
-            maxLines = 1,
+            maxLines = if (homeGlass) 2 else 1,
+            overflow = if (homeGlass) TextOverflow.Ellipsis else TextOverflow.Clip,
         )
     }
 }
@@ -109,6 +113,7 @@ private val JoinedEnd = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, 
  * follows), which slide out of it. Home Glass keeps even joined chips fully rounded.
  * A label Spotify sent is shown as it came (in the app's language).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ImmersiveHomeFacets(
     facet: String,
@@ -121,10 +126,26 @@ internal fun ImmersiveHomeFacets(
 ) {
     val parent = com.music.spotui.data.entity.HomeSubChips.parentOf(facet) ?: facet
     val subs = com.music.spotui.data.entity.HomeSubChips.byParent[parent].orEmpty()
-    ImmersiveChipRow(horizontalPadding = horizontalPadding, verticalPadding = if (homeGlass) 1.dp else 6.dp) {
+    val categoryIds = listOfNotNull("music-chip", "podcasts-chip".takeIf { podcasts }, "audiobooks-chip".takeIf { podcasts })
+    if (homeGlass && facet.isEmpty()) {
+        // Let large fonts and long translations wrap whole chips rather than clipping the last
+        // label against the plate. Natural chip widths remain unchanged at ordinary text sizes.
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            ImmersiveChip(labels[""].orEmpty(), selected = true, homeGlass = true) {}
+            for (id in categoryIds) {
+                ImmersiveChip(labels[id].orEmpty(), selected = false, homeGlass = true) { select(id) }
+            }
+        }
+        return
+    }
+    ImmersiveChipRow(horizontalPadding = horizontalPadding, verticalPadding = if (homeGlass) 4.dp else 6.dp) {
         if (facet.isEmpty()) {
             ImmersiveChip(labels[""].orEmpty(), selected = true, homeGlass = homeGlass) {}
-            for (id in listOfNotNull("music-chip", "podcasts-chip".takeIf { podcasts }, "audiobooks-chip".takeIf { podcasts })) {
+            for (id in categoryIds) {
                 ImmersiveChip(labels[id].orEmpty(), selected = false, homeGlass = homeGlass) { select(id) }
             }
             return@ImmersiveChipRow
