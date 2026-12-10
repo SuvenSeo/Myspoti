@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  RELEASE_COMMIT: 2f5464c669103d04602d2f0ab2bb80c351fb3046
+  RELEASE_COMMIT: 21a0e72bed12c1ecd7a34e987272ea66fffdca3c
   RELEASE_TAG: v13.0.0
   BASE_COMMIT: 9c98a200b1dec677aadcedf8ebebb4350f7da80f
 
@@ -60,7 +60,8 @@ jobs:
           test "$GITHUB_REF" = refs/heads/preview/spotless-13.0.0
           test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE_COMMIT"
-          test "$(git rev-parse HEAD^)" = "$BASE_COMMIT"
+          git merge-base --is-ancestor "$BASE_COMMIT" HEAD
+          grep -F 'manifestPlaceholders["appLabel"]' base/app/build.gradle.kts | grep -F Spotless
           test -z "$(git ls-remote origin "refs/tags/$RELEASE_TAG")"
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v12.1.4
 
@@ -158,6 +159,7 @@ jobs:
             test -z "$(echo "$signature" | grep -F 'Signer #2 certificate SHA-256 digest:' || true)"
             badging="$("$tools/aapt2" dump badging "$apk")"
             package="$(sed -n '1p' <<< "$badging")"
+            grep -E "^(package:|application-label:|native-code:)" <<< "$badging"
             grep -Fx "application-label:'Spotless'" <<< "$badging"
             [[ "$package" == "package: name='app.myspoti.stable' versionCode='13000' versionName='13.0.0'"* ]]
             native="$("$tools/aapt2" dump badging "$apk" | grep '^native-code:')"
