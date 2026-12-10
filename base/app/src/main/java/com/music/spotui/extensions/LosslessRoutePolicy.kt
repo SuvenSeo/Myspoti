@@ -6,8 +6,10 @@ import app.myspoti.extensions.AudioStream
 internal object LosslessRoutePolicy {
     private const val CANONICAL_FLAC_SOURCE = "audio.lossless.flac"
 
+    fun isCanonical(provider: String?) = provider == CANONICAL_FLAC_SOURCE
+
     fun requiresFlac(preferred: Boolean, provider: String?): Boolean =
-        preferred || provider == CANONICAL_FLAC_SOURCE
+        preferred || isCanonical(provider)
 
     /** Ordinary routing respects Spotify's position. FLAC-first tries enabled extensions on both sides of it. */
     fun ordered(order: List<String>, spotify: String, preferFlac: Boolean, explicitSpotify: Boolean): List<String> =

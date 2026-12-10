@@ -1,8 +1,8 @@
 {
   "id": "audio.lossless.flac",
   "name": "Lossless FLAC",
-  "version": "1.2.2",
-  "versionCode": 5,
+  "version": "1.2.3",
+  "versionCode": 6,
   "apiVersion": 1,
   "author": "Lossless Audio",
   "description": "Lossless audio streaming and downloads for Sonnet: instant Hi-Res 24-bit and CD 16-bit FLAC with no keys (NetEase Lossless + Monochrome), JioSaavn 320 kbps AAC, QQ Music, YouTube Music InnerTube, your own Tidal account (OAuth2 PKCE, bring your own client credentials), Qobuz Direct, Deezer, Amazon Music and an optional Cloud Pool.",
@@ -19,11 +19,11 @@
     "qobuz",
     "jiosaavn"
   ],
-  "minAppVersion": "12.1.3",
+  "minAppVersion": "12.1.4",
   "replaces": [
     "codeberg.kotazi_dev.lossless"
   ],
-  "changelog": "1.2.1 - Distinguishes timeouts and uncertain results from catalog misses, treats only explicit open retries as failures, and avoids labeling unknown formats as FLAC.",
+  "changelog": "1.2.3 - Optional parallel foreground FLAC lookups with provider diagnostics; ordinary playback is unchanged.",
   "welcome": {
     "message": "Lossless FLAC streams and downloads Hi-Res 24-bit FLAC, CD 16-bit FLAC, AAC 320k and MP3 with no key required.",
     "steps": [

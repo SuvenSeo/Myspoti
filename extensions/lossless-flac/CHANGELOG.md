@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.3
+
+- Add opt-in parallel foreground FLAC resolution and diagnostics for the providers tried. No new network permissions.
+
 ## 1.2.2
 
 - Use the default provider’s moved catalog address and accept its exact media migration redirect only.

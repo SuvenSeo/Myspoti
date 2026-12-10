@@ -986,7 +986,8 @@ object Extensions {
         val found = HookDispatch.firstInOrderWithin(asked, AUDIO_GRACE_MS) { (id, rt) ->
             val requireFlac = LosslessRoutePolicy.requiresFlac(strict, id)
             val budget = if (strict && !ahead && timeoutMs >= AUDIO_MS) HookBudgets.PATIENT_FLAC_AUDIO else timeoutMs
-            val input = AudioQuery.toJson(withIsrc, ahead, again = refreshRefusedUrl, requireFlac = requireFlac, patientFlac = budget > AUDIO_MS)
+            val input = AudioQuery.toJson(withIsrc, ahead, again = refreshRefusedUrl, requireFlac = requireFlac, patientFlac = budget > AUDIO_MS,
+                parallelFlac = LosslessRoutePolicy.isCanonical(id) && com.music.spotui.data.preferences.StrictLosslessPref.parallelOn)
             val a = ask(id, rt, Hook.AUDIO_SOURCE, input, budget, AudioStream::parse)
             val accepted = a.value?.takeIf { LosslessRoutePolicy.accept(LosslessRoutePolicy.requiresFlac(strict, id), it) }
             val rejected = a.value != null && accepted == null
@@ -1044,7 +1045,8 @@ object Extensions {
         val requireFlac = LosslessRoutePolicy.requiresFlac(preferFlac, id)
         val budget = if (requireFlac) HookBudgets.PATIENT_FLAC_AUDIO else AUDIO_MS
         val a = kotlinx.coroutines.withTimeoutOrNull(budget + 1_000) {
-            ask(id, rt, Hook.AUDIO_SOURCE, AudioQuery.toJson(info, false, requireFlac = requireFlac, patientFlac = budget > AUDIO_MS), budget, AudioStream::parse)
+            ask(id, rt, Hook.AUDIO_SOURCE, AudioQuery.toJson(info, false, requireFlac = requireFlac, patientFlac = budget > AUDIO_MS,
+                parallelFlac = LosslessRoutePolicy.isCanonical(id) && com.music.spotui.data.preferences.StrictLosslessPref.parallelOn), budget, AudioStream::parse)
         }
         if (a == null) {
             attempts.update(attempt) { it.copy(asked = listOf(PlayAttempt.Ask(id, "network", budget, detail = SourceFailure.TIMEOUT.label)), fallback = "the current source continues") }

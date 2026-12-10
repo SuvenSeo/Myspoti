@@ -24,4 +24,12 @@ class AudioQueryTest {
         org.junit.Assert.assertNull(query(true, true)["patientFlac"])
         org.junit.Assert.assertNull(query(false, false)["patientFlac"])
     }
+    @Test fun parallelIsOnlySentWhenExplicitlyEnabledForFirstForegroundFlacLookup() {
+        val track = TrackInfo("test", "spotify:track:test", "Title", "Artist", listOf("Artist"), "Album", 1000)
+        fun query(ahead: Boolean = false, again: Boolean = false, flac: Boolean = true, patient: Boolean = true, enabled: Boolean = true) =
+            ExtJson.parseToJsonElement(AudioQuery.toJson(track, ahead, again, flac, patient, enabled)).jsonObject
+        assertEquals("true", query().getValue("parallelFlac").jsonPrimitive.content)
+        listOf(query(ahead = true), query(again = true), query(flac = false), query(patient = false), query(enabled = false))
+            .forEach { assertFalse("parallelFlac" in it) }
+    }
 }

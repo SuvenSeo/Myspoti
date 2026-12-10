@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var EXT_VERSION = '1.2.2';
+  var EXT_VERSION = '1.2.3';
   var DEFAULT_UA = 'LosslessFLAC-Myspoti/' + EXT_VERSION + ' (Android; Myspoti Extension API/1)';
   var STREAM_CACHE_MS = 180000;
 
@@ -3769,6 +3769,26 @@
     return combined.slice(0, maxCount || 5);
   }
 
+  function parallelFlacSource(input, track, lane) {
+    return withBudget(10000, false, function () {
+      var tier = settingStr('preferred_quality', 'HI_RES_LOSSLESS');
+      if (tier === 'HIGH') tier = 'LOSSLESS';
+      track.patientFlac = true;
+      var media = null;
+      var t0 = Date.now();
+      try { media = AUDIO_DISPATCH[lane](track, tier, false); }
+      catch (_) { log('parallel FLAC ' + lane + ': provider error'); return null; }
+      var nativeFlac = media && (media.format === 'flac' || media.format === 'dash-flac');
+      var stream = nativeFlac ? toStreamSource(media, track) : null;
+      log('parallel FLAC ' + lane + ': ' + (stream ? 'verified descriptor' :
+        (!media ? 'no playable response' : media.outcome === 'not-found' ? 'no match' : 'no verified FLAC')) +
+        ' (' + (Date.now() - t0) + 'ms)');
+      if (!stream) return null;
+      stream._raceProvider = lane;
+      return stream;
+    });
+  }
+
   // ── Hook: `audio-source` (15s host limit -> 13.2s / 9.5s ahead budget) ──────
 
   myspoti.provide('audio-source', function (input) {
@@ -3797,6 +3817,35 @@
         }
       } else {
         delete memStreamCache[cacheKey];
+      }
+
+      var parallel = patient && !isRetry && input.parallelFlac === true && hostHas('sources.race');
+      if (parallel) {
+        var order = effectiveAudioOrder().filter(function (code, index, list) {
+          // These two only provide lossy audio. Never race them for a strict FLAC request.
+          return Object.prototype.hasOwnProperty.call(AUDIO_DISPATCH, code) &&
+            code !== 'jiosaavn' && code !== 'youtube' && list.indexOf(code) === index;
+        });
+        var lane = input.source;
+        if (lane) return order.indexOf(lane) >= 0 ? parallelFlacSource(input, track, lane) : null;
+        var asked = [];
+        for (var pos = 0; pos < order.length && hasTime(1700); pos += 4) {
+          var group = order.slice(pos, pos + 4);
+          asked = asked.concat(group);
+          var hit = myspoti.sources.race('audio-source', input, group);
+          if (hit && group.indexOf(hit._raceProvider) >= 0 &&
+              (hit.codec === 'flac' || (!hit.codec && hit.mimeType === 'audio/flac'))) {
+            recentStreamPick[trackKey] = { code: hit._raceProvider, at: Date.now() };
+            appendDiag('audio', 'Parallel FLAC: ' + hit._raceProvider + ' (' + (Date.now() - t0) + 'ms)');
+            delete hit._raceProvider;
+            return hit;
+          }
+        }
+        // A race that has no winner can include unavailable or cancelled lanes. It cannot
+        // establish catalog absence and must not silently trigger lossy fallback.
+        var detail = 'Unverified: parallel FLAC lookup did not find a playable stream. Tried: ' + (asked.join(', ') || 'none') + '.';
+        appendDiag('audio-miss', track.title + ' [' + detail + ']');
+        return hostHas('results') ? { outcome: 'network', detail: detail } : null;
       }
 
       // The host marks a transport-open retry explicitly. A replay, a duplicate resolve or a

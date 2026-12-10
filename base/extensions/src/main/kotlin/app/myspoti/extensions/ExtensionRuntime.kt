@@ -10,6 +10,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import org.mozilla.javascript.Callable
 import org.mozilla.javascript.Context
 import org.mozilla.javascript.ContextFactory
@@ -534,7 +535,15 @@ class ExtensionRuntime(
                     val files = DownloadFile.parseList(out)
                     val lossless = (input["quality"] as? JsonPrimitive)?.content != "small"
                     if (files.isEmpty() || (lossless && files.any { !it.lossless })) null else out
-                } else if (AudioStream.parse(out) == null) null else out
+                } else {
+                    val stream = AudioStream.parse(out) ?: return@Callable null
+                    val strict = (input["requireFlac"] as? JsonPrimitive)?.booleanOrNull == true
+                    val codec = stream.codec?.trim()?.takeIf { it.isNotEmpty() }
+                    val mime = stream.mimeType?.substringBefore(';')?.trim()
+                    val lossless = if (codec != null) codec.equals("flac", ignoreCase = true)
+                        else mime.equals("audio/flac", ignoreCase = true) || mime.equals("audio/x-flac", ignoreCase = true)
+                    if (strict && !lossless) null else out
+                }
             } catch (_: Exception) { null } finally { child.close() }
         }) }
         try {

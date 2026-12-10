@@ -37,4 +37,25 @@ class SourceRaceTest {
             assertTrue("waited for losing source", (System.nanoTime()-start)/1_000_000 < 2500)
         }
     }
+    @Test fun strictAudioRaceRejectsFastLossyBeforeAcceptingSlowerFlac() {
+        val m = Manifest("io.test.audio_race", "Race", "1", author = "Test", provides = listOf("audio-source"),
+            permissions = listOf(PermissionRequest("audio.source")))
+        val host = object : Host {
+            override fun storage(extensionId: String) = MemoryStorage()
+            override fun setting(extensionId: String, key: String): String? = null
+            override fun log(extensionId: String, message: String) {}
+        }
+        val script = """
+            myspoti.provide('audio-source', function(t) {
+                if (!t.source) return myspoti.sources.race('audio-source', t, ['fast','slow']);
+                if (t.source === 'fast') return {url:'https://example.org/fast.aac',codec:'aac',mimeType:'audio/flac'};
+                for (var i = 0; i < 10000; i++) {}
+                return {url:'https://example.org/slow.flac',codec:'flac'};
+            });
+        """
+        ExtensionRuntime(m, script, host, m.asks().map { it.key }.toSet()).use { rt ->
+            rt.start()
+            assertEquals("flac", AudioStream.parse(rt.call(Hook.AUDIO_SOURCE, """{"requireFlac":true}""", 5000)!!)?.codec)
+        }
+    }
 }

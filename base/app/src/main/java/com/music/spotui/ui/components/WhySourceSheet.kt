@@ -50,7 +50,10 @@ fun WhySourceSheet(trackId: String, detected: String?, onDismiss: () -> Unit) {
                 Line("$name — " + (s.skippedReason?.let { stringResource(R.string.why_source_skipped, PlayAttempt.maskText(it)) } ?: what) +
                     (s.detail?.let { " (${PlayAttempt.maskText(it)})" } ?: ""))
             }
-            Line(a.chosen?.let { stringResource(R.string.why_source_chosen, nameOf(it)) } ?: stringResource(R.string.why_source_none_chosen))
+            Line(a.chosen?.let { stringResource(R.string.why_source_chosen, nameOf(it)) } ?: stringResource(
+                if (a.asked.isNotEmpty() && a.asked.all { it.outcome == "not-found" })
+                    R.string.why_source_none_chosen else R.string.why_source_not_verified,
+            ))
             a.open?.let { o ->
                 val http = o.httpStatus?.let { " · " + stringResource(R.string.why_source_http, it) } ?: ""
                 Line(if (o.ok) stringResource(R.string.why_source_open_ok, o.ms) + http

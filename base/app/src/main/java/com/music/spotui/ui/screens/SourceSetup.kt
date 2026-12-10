@@ -67,11 +67,14 @@ internal val KnownSources = listOf(
         id = "audio.lossless.flac",
         name = R.string.sources_flac_name,
         detail = R.string.sources_flac_detail,
-        url = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.1.3/extensions/lossless-flac/lossless-flac.zip",
-        versionCode = 5,
-        priorPinnedUrls = setOf("https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.0.1/extensions/lossless-flac/lossless-flac.zip"),
+        url = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.1.4/extensions/lossless-flac/lossless-flac.zip",
+        versionCode = 6,
+        priorPinnedUrls = setOf(
+            "https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.0.1/extensions/lossless-flac/lossless-flac.zip",
+            "https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.1.3/extensions/lossless-flac/lossless-flac.zip",
+        ),
         legacyUrl = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/main/extensions/lossless-flac/lossless-flac.zip",
-        packageSha256 = "77fdda04ba3502270acb2df644a664383b9604272f2a8ffbad37114bce18b4a5",
+        packageSha256 = "a0e1a969c26ffbc3479855d530be11fd6091bbf57b9de713bcca48b0c28f2e41",
     ),
 )
 
