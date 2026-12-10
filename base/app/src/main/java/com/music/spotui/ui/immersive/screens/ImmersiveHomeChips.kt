@@ -84,7 +84,7 @@ internal fun ImmersiveChip(
                 if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .then(if (homeGlass) Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).semantics { this.selected = selected } else Modifier)
+            .then(if (homeGlass) Modifier.heightIn(min = 48.dp).widthIn(min = 56.dp).semantics { this.selected = selected } else Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {

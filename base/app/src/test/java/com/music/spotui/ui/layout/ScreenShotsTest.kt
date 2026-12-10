@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -224,7 +225,7 @@ class ScreenShotsTest {
                 )
             }
         }
-        rule.onNodeWithText("All").assertIsSelected()
+        rule.onNodeWithText("All").assertIsSelected().assertWidthIsEqualTo(56.dp)
         rule.onNodeWithText("Music").performClick().assertIsSelected()
         rule.onNodeWithContentDescription("All").performClick()
         rule.onNodeWithText("All").assertIsSelected()
