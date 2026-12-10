@@ -80,6 +80,9 @@ internal fun sessionCheck(answer: Result<Boolean>): SessionCheck = answer.fold(
  * The page comes to the front only to sign in, on Spotify's own login pages.
  */
 class MainActivity : AppCompatActivity() {
+    private companion object {
+        val launchIntroClaimed = java.util.concurrent.atomic.AtomicBoolean(false)
+    }
 
     /**
      * The system is short of memory: the image caches give back what they hold. Nothing in the app
@@ -138,6 +141,14 @@ class MainActivity : AppCompatActivity() {
         lookOffered = com.music.spotui.data.preferences.LookPref.isOffered(this)
         // A TV has one look of its own and no setup to go through (no battery or file prompts there).
         if (tv) { setupNeeded = false; lookOffered = true }
+        // Only a normal cold launcher entry. An upgrade, a warm resume, a restored window,
+        // a shortcut/deep link or reduced-motion device never needs a second splash.
+        val launchIntro = savedInstanceState == null && !tv && signedIn && !setupNeeded &&
+            intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
+            com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE &&
+            !MyspotiApplication.hasUsableHome &&
+            getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode != true &&
+            launchIntroClaimed.compareAndSet(false, true)
         root = FrameLayout(this)
         val compose = ComposeView(this).apply {
             setContent {
@@ -157,7 +168,7 @@ class MainActivity : AppCompatActivity() {
                             signedIn && setupNeeded -> com.music.spotui.ui.screens.SetupScreen(
                                 onDone = { setupNeeded = false },
                             )
-                            signedIn -> if (tv) com.music.spotui.ui.tv.TvApp() else App()
+                            signedIn -> if (tv) com.music.spotui.ui.tv.TvApp() else App(showLaunchIntro = launchIntro)
                             connecting -> ConnectingScreen()
                             else -> WelcomeScreen(onLogin = { showLogin() })
                         }

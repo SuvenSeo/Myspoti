@@ -9,7 +9,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -129,10 +128,11 @@ object RadioBrowserApi {
 
     /** Every tag (genre, mood, format…) the directory knows, most used first. */
     suspend fun tags(limit: Int = 60): List<RadioTag> = withContext(Dispatchers.IO) {
-        getArray("/json/tags?order=stationcount&reverse=true&limit=$limit").map {
-            val o = it.jsonObject
-            RadioTag(o.str("name").orEmpty(), o.int("stationcount") ?: 0)
-        }.filter { it.name.isNotBlank() }
+        getArray("/json/tags?order=stationcount&reverse=true&limit=$limit").mapNotNull {
+            val o = it as? JsonObject ?: return@mapNotNull null
+            val name = o.str("name")?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
+            RadioTag(name, o.int("stationcount") ?: 0)
+        }.distinctBy { it.name.lowercase() }
     }
 
     /**
@@ -175,7 +175,7 @@ object RadioBrowserApi {
         val streamUrl = o.str("url_resolved")?.takeIf { it.isNotBlank() } ?: o.str("url").orEmpty()
         if (!playable(streamUrl, hls = o.bool("hls") == true)) return null
         return RadioStation(
-            stationUuid = o.str("stationuuid").orEmpty(),
+            stationUuid = o.str("stationuuid")?.trim()?.takeIf(String::isNotEmpty) ?: return null,
             name = o.str("name").orEmpty().ifBlank { "?" },
             streamUrl = streamUrl,
             homepage = o.str("homepage").orEmpty(),

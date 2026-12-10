@@ -2,6 +2,13 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 12.1.1
+
+- **Immersive launch:** The MySpoti signature draws over emerald glass, then expands and fades into the real Home screen. Fast starts, warm resumes, deep links, Battery Saver and reduced-motion settings bypass the intro when appropriate.
+- **Branding:** The approved Liquid Glass icon is used for the launcher, welcome screen and About. Choose **MySpoti Green** in the Immersive accent picker without changing your current theme.
+- **Radio:** Fixed a crash when starting a station. Popular stations still have a fallback when the directory is offline; artist lookups explain a missing match instead of silently playing another station.
+- **Profile menu:** Removed the recap, year deck, recents, extensions and support shortcuts. Extension controls remain in Settings.
+
 ## 12.1.0
 
 - **Full Bleed player:** A softer artwork fade carries more of the cover’s colors through the title and controls, with a more compact layout and double-triangle skip icons.

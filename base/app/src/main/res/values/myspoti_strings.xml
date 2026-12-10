@@ -142,6 +142,7 @@
     <string name="supporter_icon_note">When the icon changes, its home-screen shortcut may go away: the app stays in your app list.</string>
     <string name="supporter_monthly_switch">I support every month (no more reminders)</string>
     <string name="color_green">Green</string>
+    <string name="color_myspoti_green">MySpoti Green</string>
     <string name="color_blue">Blue</string>
     <string name="color_purple">Purple</string>
     <string name="color_pink">Pink</string>

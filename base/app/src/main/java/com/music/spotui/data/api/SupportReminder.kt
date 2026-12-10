@@ -42,12 +42,18 @@ object SupportReminder {
     enum class Level { NONE, ONCE, MONTHLY }
 
     /** A thank-you colour: the app's accent, and the app icon's bars. */
-    enum class Accent(val key: String, val color: Color) {
+    enum class Accent(val key: String, val color: Color, val themeOnly: Boolean = false) {
         GREEN("green", Color(0xFF1ED760)),
         BLUE("blue", Color(0xFF509BF5)),
         PURPLE("purple", Color(0xFFAF7AF6)),
         PINK("pink", Color(0xFFF573A0)),
         ORANGE("orange", Color(0xFFFF9E3D)),
+        MYSPOTI_GREEN("myspoti_green", Color(0xFF02DE53), themeOnly = true);
+
+        companion object {
+            /** The original launcher aliases; a theme accent does not create a new icon alias. */
+            val defaultOptions: List<Accent> get() = entries.filterNot { it.themeOnly }
+        }
     }
 
     /** What the user said ("I've supported"), kept while perks are off. */
@@ -97,10 +103,10 @@ object SupportReminder {
             val old = p.getString(KEY_ACCENT, "green")
             p.edit().putString(KEY_ACCENT_CLASSIC, old).putString(KEY_ACCENT_IMMERSIVE, old).apply()
         }
-        classicAccent = Accent.entries.firstOrNull { it.key == p.getString(KEY_ACCENT_CLASSIC, "green") } ?: Accent.GREEN
+        classicAccent = Accent.defaultOptions.firstOrNull { it.key == p.getString(KEY_ACCENT_CLASSIC, "green") } ?: Accent.GREEN
         immersiveAccent = Accent.entries.firstOrNull { it.key == p.getString(KEY_ACCENT_IMMERSIVE, "green") } ?: Accent.GREEN
         immersiveAccentChosen = p.contains(KEY_ACCENT_IMMERSIVE)
-        icon = Accent.entries.firstOrNull { it.key == p.getString("icon", "green") } ?: Accent.GREEN
+        icon = Accent.defaultOptions.firstOrNull { it.key == p.getString("icon", "green") } ?: Accent.GREEN
     }
 
     fun isDue(context: Context, now: Long = System.currentTimeMillis()): Boolean {
@@ -119,6 +125,7 @@ object SupportReminder {
     }
 
     fun setAccent(context: Context, look: Look, value: Accent) {
+        if (look != Look.IMMERSIVE && value.themeOnly) return
         if (look == Look.IMMERSIVE) {
             immersiveAccent = value
             immersiveAccentChosen = true
@@ -135,9 +142,9 @@ object SupportReminder {
      */
     fun setIcon(context: Context, value: Accent) {
         // The launcher aliases are commented out in the manifest while perks are off.
-        if (!PERKS_ENABLED || value == icon) return
+        if (!PERKS_ENABLED || value == icon || value.themeOnly) return
         val pm = context.packageManager
-        for (a in Accent.entries) {
+        for (a in Accent.defaultOptions) {
             val state = if (a == value) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             pm.setComponentEnabledSetting(ComponentName(context, aliasOf(a)), state, PackageManager.DONT_KILL_APP)
         }

@@ -15,11 +15,12 @@
     <string name="radio_tab_title">Radio</string>
     <string name="radio_page_subtitle">Your stations, artist radio, and the directory\'s most played</string>
     <string name="radio_start_title">Start radio</string>
-    <string name="radio_start_for_artist">A station for %1$s</string>
+    <string name="radio_start_for_artist">Tries a match for %1$s, otherwise starts a popular station</string>
     <string name="radio_start_top">From the directory\'s most played stations</string>
     <string name="radio_your_stations">Your stations</string>
     <string name="radio_artist_section">Artist radio</string>
-    <string name="radio_artist_station_hint">Start a station for this artist</string>
+    <string name="radio_artist_station_hint">Find a station by artist name</string>
+    <string name="radio_artist_no_match">No stations found for %1$s</string>
     <string name="radio_browse_stations">Browse stations</string>
     <string name="radio_empty_stations">The directory has no stations to show right now, so there is nothing to start.</string>
     <string name="live_radio_settings_title">Live Radio</string>

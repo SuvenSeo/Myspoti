@@ -1,7 +1,7 @@
 /*
  * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord), GPL-3.0-or-later,
  * sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt at edc1e6f.
- * The sheet's rows are those of Myspoti's Classic Home profile sheet. Modified for Myspoti, 2026-10.
+ * Modified for Myspoti, 2026-10.
  */
 package com.music.spotui.ui.immersive.screens
 
@@ -23,7 +23,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +44,6 @@ import com.music.spotui.di.SessionActions
 import com.music.spotui.ui.components.AboutSheet
 import com.music.spotui.ui.components.SupporterBadge
 import com.music.spotui.ui.components.SupporterSheet
-import com.music.spotui.ui.components.SupportSheet
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.ImmersiveCover
 import com.music.spotui.ui.immersive.components.immersiveClickable
@@ -104,8 +102,7 @@ internal fun AvatarDisc(
 
 /**
  * The profile sheet behind the avatar: account name and picture (open the public profile),
- * settings, recap, history, the account page, support, about and sign-out. The same rows and
- * actions as the Classic Home screen's sheet.
+ * settings, the account page, about, account switching and sign-out.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -157,26 +154,6 @@ internal fun ImmersiveProfileSheet(onOpen: (route: String) -> Unit, onDismiss: (
             SheetRow(stringResource(R.string.settings_title), stringResource(R.string.settings_detail)) {
                 onOpen(Routes.Settings.route)
             }
-            SheetRow(stringResource(R.string.recap_title), stringResource(R.string.recap_detail)) {
-                onOpen(Routes.Recap.route)
-            }
-            // The year in cards, beside the recap it belongs to: the deck is one tap from home.
-            SheetRow(stringResource(R.string.year_deck_title), stringResource(R.string.year_deck_home_detail)) {
-                onOpen(Routes.YearDeck.route)
-            }
-            SheetRow(stringResource(R.string.recents_title), stringResource(R.string.recents_detail)) {
-                onOpen(Routes.Recent.route)
-            }
-            // Third-party extensions: installed, enabled, repositories.
-            val extRegistry by com.music.spotui.extensions.Extensions.registry.collectAsState()
-            val installed = extRegistry.extensions
-            SheetRow(
-                stringResource(R.string.extensions_title),
-                if (installed.isEmpty()) stringResource(R.string.extensions_row_detail)
-                else stringResource(R.string.extensions_row_count, installed.size, installed.count { it.enabled }),
-            ) {
-                onOpen(Routes.Extensions.route)
-            }
             // The account page (plan, privacy, devices), in the app's signed-in browser.
             SheetRow(
                 stringResource(R.string.immersive_screens_account_page),
@@ -185,18 +162,9 @@ internal fun ImmersiveProfileSheet(onOpen: (route: String) -> Unit, onDismiss: (
                 onDismiss()
                 AccountBrowser.open(Graph.app, AccountBrowser.ACCOUNT_URL)
             }
-            // Donations: always here, never in the way.
-            var support by remember { mutableStateOf(false) }
-            if (support) SupportSheet(onDismiss = { support = false })
-            SheetRow(
-                stringResource(R.string.support_title),
-                stringResource(R.string.support_row_detail),
-                titleColor = Immersive.Accent,
-            ) { support = true }
-            // About: version, Discord, source code and Ko-fi.
             var about by remember { mutableStateOf(false) }
             if (about) AboutSheet(onDismiss = { about = false })
-            SheetRow(stringResource(R.string.creator_biography_section_title), stringResource(R.string.about_detail)) {
+            SheetRow(stringResource(R.string.creator_biography_section_title), stringResource(R.string.settings_item_version_title)) {
                 about = true
             }
             var perks by remember { mutableStateOf(false) }
@@ -224,7 +192,6 @@ internal fun ImmersiveProfileSheet(onOpen: (route: String) -> Unit, onDismiss: (
 private fun SheetRow(
     title: String,
     detail: String?,
-    titleColor: androidx.compose.ui.graphics.Color = Immersive.Text,
     onClick: () -> Unit,
 ) {
     Column(
@@ -233,7 +200,7 @@ private fun SheetRow(
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = Immersive.Gutter, vertical = if (detail == null) 14.dp else 10.dp),
     ) {
-        Text(title, style = Immersive.Body.copy(color = titleColor))
+        Text(title, style = Immersive.Body.copy(color = Immersive.Text))
         if (detail != null) Text(detail, style = Immersive.Caption)
     }
 }

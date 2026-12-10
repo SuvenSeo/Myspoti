@@ -3,6 +3,8 @@ package com.music.spotui
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
@@ -29,6 +31,10 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
 import com.music.spotui.ui.navigation.MainBottomNavigation
@@ -38,8 +44,14 @@ import com.music.spotui.ui.navigation.navigateSingleTop
 
 @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
-fun App() {
+fun App(showLaunchIntro: Boolean = false) {
     val navController = rememberNavController()
+    val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
+    var introActive by remember { mutableStateOf(showLaunchIntro && !reduceMotion) }
+    val introRoute = if (introActive) navController.currentBackStackEntryAsState().value?.destination?.route else null
+    val drawIntro = introActive && !reduceMotion && (introRoute == null || introRoute == com.music.spotui.ui.navigation.Routes.Home.route)
+    if (introActive && !drawIntro) LaunchedEffect(Unit) { introActive = false }
+
 
     // Debug and beta builds: `myspoti-cli nav <route>` (see CliReceiver).
     LaunchedEffect(Unit) { com.music.spotui.cli.CliReceiver.nav.collect { r -> runCatching { navController.navigate(r) } } }
@@ -127,7 +139,7 @@ fun App() {
     // The floating chrome's fold (iOS 26): pages scroll it through immersiveChromeScroll().
     val chrome = com.music.spotui.ui.immersive.shell.rememberImmersiveChromeState()
     androidx.compose.runtime.CompositionLocalProvider(
-        com.music.spotui.ui.look.LocalReduceMotion provides com.music.spotui.ui.look.rememberReduceMotion(),
+        com.music.spotui.ui.look.LocalReduceMotion provides reduceMotion,
         com.music.spotui.ui.immersive.shell.LocalImmersiveHaze provides if (immersive) haze else null,
         com.music.spotui.ui.immersive.shell.LocalImmersiveBackdrop provides if (liquidGlass) glassPage else null,
         com.music.spotui.ui.immersive.shell.LocalImmersiveFrostPage provides if (frostPage) glassPage else null,
@@ -136,7 +148,14 @@ fun App() {
     // Large windows (tablets, foldables, DeX): Classic's tabs in a rail at the side, the
     // Immersive tab bar on the left edge (ImmersiveBottomChrome); phones keep the bottom bars.
     val large = com.music.spotui.ui.components.windowSize().large
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+    val introInput = if (drawIntro) Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            // Observe only, so the same tap can reach Home without waiting for a fade.
+            introActive = false
+        }
+    } else Modifier
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(introInput)) {
       androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
         // Before the Scaffold, in a group of its own: the nav host keeps its place when the
         // window grows or shrinks past the threshold (back stack and pages kept).
@@ -164,6 +183,7 @@ fun App() {
         com.music.spotui.ui.components.QueueUndoBar()
         // A sponsor read skipped in a podcast (SponsorBlock), and its Undo.
         com.music.spotui.podcast.SponsorSkipUndo()
+        if (drawIntro) com.music.spotui.ui.immersive.launch.EmeraldLaunch(onFinished = { introActive = false })
     }
     }
 }

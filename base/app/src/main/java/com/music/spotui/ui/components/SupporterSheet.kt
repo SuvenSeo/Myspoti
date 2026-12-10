@@ -62,6 +62,7 @@ fun SupporterBadge(modifier: Modifier = Modifier) {
 
 private fun accentName(a: Accent) = when (a) {
     Accent.GREEN -> R.string.color_green
+    Accent.MYSPOTI_GREEN -> R.string.color_myspoti_green
     Accent.BLUE -> R.string.color_blue
     Accent.PURPLE -> R.string.color_purple
     Accent.PINK -> R.string.color_pink
@@ -69,7 +70,7 @@ private fun accentName(a: Accent) = when (a) {
 }
 
 private fun iconMark(a: Accent) = when (a) {
-    Accent.GREEN -> R.drawable.myspoti_brand_tile
+    Accent.GREEN, Accent.MYSPOTI_GREEN -> R.drawable.myspoti_brand_tile
     Accent.BLUE -> R.drawable.ic_launcher_foreground_blue
     Accent.PURPLE -> R.drawable.ic_launcher_foreground_purple
     Accent.PINK -> R.drawable.ic_launcher_foreground_pink
@@ -131,7 +132,7 @@ fun SupporterSheet(onDismiss: () -> Unit) {
 
             Text(stringResource(R.string.supporter_accent), color = AppText, fontSize = 16.sp, modifier = Modifier.padding(top = 20.dp, bottom = 10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                for (a in Accent.entries) {
+                for (a in Accent.defaultOptions) {
                     val selected = SupportReminder.accentOf(LookPref.look) == a
                     val name = stringResource(accentName(a))
                     Box(
@@ -144,7 +145,7 @@ fun SupporterSheet(onDismiss: () -> Unit) {
 
             Text(stringResource(R.string.supporter_icon), color = AppText, fontSize = 16.sp, modifier = Modifier.padding(top = 22.dp, bottom = 10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (a in Accent.entries) {
+                for (a in Accent.defaultOptions) {
                     val selected = SupportReminder.icon == a
                     val name = stringResource(accentName(a))
                     Image(

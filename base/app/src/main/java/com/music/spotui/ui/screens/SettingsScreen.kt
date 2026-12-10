@@ -693,10 +693,11 @@ private fun AccentRow(look: com.music.spotui.data.preferences.Look) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
         Text(stringResource(R.string.supporter_accent), color = AppText, fontSize = 16.sp)
         Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 10.dp)) {
-            for (a in com.music.spotui.data.api.SupportReminder.Accent.entries) {
+            for (a in com.music.spotui.data.api.SupportReminder.Accent.defaultOptions) {
                 val selected = com.music.spotui.data.api.SupportReminder.accentOf(look) == a
                 val name = stringResource(when (a) {
                     com.music.spotui.data.api.SupportReminder.Accent.GREEN -> R.string.color_green
+                    com.music.spotui.data.api.SupportReminder.Accent.MYSPOTI_GREEN -> R.string.color_myspoti_green
                     com.music.spotui.data.api.SupportReminder.Accent.BLUE -> R.string.color_blue
                     com.music.spotui.data.api.SupportReminder.Accent.PURPLE -> R.string.color_purple
                     com.music.spotui.data.api.SupportReminder.Accent.PINK -> R.string.color_pink

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +59,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -1378,15 +1380,16 @@ private fun ThemeModeRow() {
 
 /** The accent colour of one look, for everyone (the same palette the supporter sheet uses). */
 @Composable
-private fun AccentRow(look: com.music.spotui.data.preferences.Look) {
+internal fun AccentRow(look: com.music.spotui.data.preferences.Look) {
     val ctx = LocalContext.current
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(stringResource(R.string.supporter_accent), style = Immersive.Body)
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 10.dp)) {
-            for (a in com.music.spotui.data.api.SupportReminder.Accent.entries) {
+            for (a in com.music.spotui.data.api.SupportReminder.Accent.defaultOptions) {
                 val selected = com.music.spotui.data.api.SupportReminder.accentOf(look) == a
                 val name = stringResource(when (a) {
                     com.music.spotui.data.api.SupportReminder.Accent.GREEN -> R.string.color_green
+                    com.music.spotui.data.api.SupportReminder.Accent.MYSPOTI_GREEN -> R.string.color_myspoti_green
                     com.music.spotui.data.api.SupportReminder.Accent.BLUE -> R.string.color_blue
                     com.music.spotui.data.api.SupportReminder.Accent.PURPLE -> R.string.color_purple
                     com.music.spotui.data.api.SupportReminder.Accent.PINK -> R.string.color_pink
@@ -1399,6 +1402,24 @@ private fun AccentRow(look: com.music.spotui.data.preferences.Look) {
                         .then(if (selected) Modifier.border(3.dp, Immersive.Text, CircleShape) else Modifier)
                         .clickable { com.music.spotui.data.api.SupportReminder.setAccent(ctx, look, a) },
                 )
+            }
+        }
+        if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
+            val accent = com.music.spotui.data.api.SupportReminder.Accent.MYSPOTI_GREEN
+            val selected = com.music.spotui.data.api.SupportReminder.accentOf(look) == accent
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp)
+                    .selectable(selected = selected, role = Role.RadioButton) {
+                        com.music.spotui.data.api.SupportReminder.setAccent(ctx, look, accent)
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier.size(30.dp).clip(CircleShape).background(accent.color)
+                        .then(if (selected) Modifier.border(3.dp, Immersive.Text, CircleShape) else Modifier),
+                )
+                Text(stringResource(R.string.color_myspoti_green), style = Immersive.Body)
             }
         }
     }
