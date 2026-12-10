@@ -3,7 +3,7 @@ name: Immersive Android candidate
 on:
   workflow_dispatch:
   push:
-    branches: ["release/sonnet-12.0.1"]
+    branches: ["release/sonnet-12.0.2"]
 
 permissions:
   contents: read

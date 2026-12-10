@@ -138,6 +138,7 @@ fun ImmersiveHomeScreen(navController: NavController) {
     // The inbox's unread count, for the bell in the header (see MessageStore.init).
     LaunchedEffect(Unit) { com.music.spotui.data.local.MessageStore.init(context) }
     val frontRow = frontRowForFacet(ImmersiveEditionPref.on, facet)
+    val homeGlass = ImmersiveEditionPref.on && com.music.spotui.data.preferences.ImmersiveHomeGlassPref.on
     var recentsRefresh by remember { mutableStateOf(0) }
     // An old feed is read again when Home shows again (see HomeViewModel.refreshIfStale).
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -153,6 +154,10 @@ fun ImmersiveHomeScreen(navController: NavController) {
             else emptyList()
     }
     val frontRecents = if (frontRow) recents else emptyList()
+    val stageCover = frontSession?.cover?.takeIf { homeGlass && it.isNotBlank() }
+    val artReady = remember(stageCover) { mutableStateOf(false) }
+    val stageFrost = rememberFrontRowFrost(stageCover?.takeIf { artReady.value })
+
 
     // Re-tapping the Home tab while on Home scrolls back to the top, as in the Classic screen.
     val listState = rememberLazyListState()
@@ -230,6 +235,7 @@ fun ImmersiveHomeScreen(navController: NavController) {
     LaunchedEffect(wash) { atmosphere.moves++ }
 
     Box(Modifier.fillMaxSize().background(Immersive.Page)) {
+        FrontRowAtmosphere(stageFrost, Modifier.fillMaxWidth().height(545.dp).align(Alignment.TopCenter))
         // The cards' recording, behind the feed: it draws the page's own wash, which the page
         // draws again below, so nothing extra shows; it is there to be sampled, and not blitted
         // back over the page that already draws it (one full-screen pass per frame, saved).
@@ -241,13 +247,13 @@ fun ImmersiveHomeScreen(navController: NavController) {
                 // The greeting is the floating header's own title and the facets have a bar of their
                 // own, so the feed starts clear of both.
                 contentPadding = PaddingValues(
-                    top = immersiveHeaderContentPadding() + HomeFacetsBarHeight + HomeFacetsBarGap,
+                    top = immersiveHeaderContentPadding() + homeFacetsHeight(homeGlass) + HomeFacetsBarGap,
                     bottom = Immersive.BottomChrome,
                 ),
                 // The wash is drawn after immersiveHazeSource, i.e. inside the recorded page, so the
                 // bars' glass refracts the same light the cards' glass does.
                 modifier = Modifier.fillMaxSize().immersiveHazeSource()
-                    .drawBehind { drawHomeWash(wash) }
+                    .drawBehind { if (stageFrost == null) drawHomeWash(wash) }
                     .immersiveChromeScroll()
                     .then(if (usableRows.isNotEmpty()) {
                         val tag = if (usableRows.any { it == "home:shortcuts" || it.startsWith("home:section:") })
@@ -257,17 +263,16 @@ fun ImmersiveHomeScreen(navController: NavController) {
             ) {
                 frontSession?.let { session ->
                     item(key = FRONT_ROW_HERO_KEY, contentType = FRONT_ROW_HERO_KEY) {
-                        FrontRowContinueCard(
-                            session,
-                            onOpen = { if (currentFrontRowSession()?.uri == session.uri) PlayerSheet.show() },
-                            onToggle = {
-                                when (frontRowAction(session.uri, currentFrontRowSession())) {
-                                    FrontRowAction.Resume -> SongPlayer.play(by = "Front Row")
-                                    FrontRowAction.OpenPlayer -> PlayerSheet.show()
-                                    FrontRowAction.None -> Unit
-                                }
-                            },
-                        )
+                        val open = { if (currentFrontRowSession()?.uri == session.uri) PlayerSheet.show() }
+                        val toggle = {
+                            when (frontRowAction(session.uri, currentFrontRowSession())) {
+                                FrontRowAction.Resume -> SongPlayer.play(by = "Front Row")
+                                FrontRowAction.OpenPlayer -> PlayerSheet.show()
+                                FrontRowAction.None -> Unit
+                            }
+                        }
+                        if (homeGlass) FrontRowGlassContinueCard(session, stageFrost, { artReady.value = true }, open, toggle)
+                        else FrontRowContinueCard(session, open, toggle)
                     }
                 }
                 if (frontRecents.isNotEmpty()) {
@@ -363,13 +368,14 @@ fun ImmersiveHomeScreen(navController: NavController) {
             podcasts = Features.PODCASTS,
             select = homeViewModel::selectFacet,
             visible = collapse,
+            homeGlass = homeGlass,
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
 }
 
 /** How tall the facets bar is at the smallest text size, and how far it sits under the header. */
-private val HomeFacetsBarHeight = 44.dp
+private fun homeFacetsHeight(homeGlass: Boolean) = if (homeGlass) 50.dp else 44.dp
 private val HomeFacetsBarGap = 6.dp
 
 /** The facets bar's corner: between a chip's (12 dp) and a sheet's (28 dp). */
@@ -387,12 +393,13 @@ private val HomeCardInset = 8.dp
  * in the draw phase, so a scroll recomposes nothing).
  */
 @Composable
-private fun HomeFacetsBar(
+internal fun HomeFacetsBar(
     facet: String,
     labels: Map<String, String>,
     podcasts: Boolean,
     select: (String) -> Unit,
     visible: () -> Float,
+    homeGlass: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -411,13 +418,16 @@ private fun HomeFacetsBar(
                 .graphicsLayer { alpha = visible() }
                 .immersiveGlassSurface(HomeFacetsBarShape),
         )
-        Box(Modifier.fillMaxWidth().heightIn(min = HomeFacetsBarHeight).clip(HomeFacetsBarShape)) {
+        Box(Modifier.fillMaxWidth().heightIn(min = homeFacetsHeight(homeGlass)).then(
+            if (homeGlass) Modifier.frontRowGlass(HomeFacetsBarShape) else Modifier.clip(HomeFacetsBarShape),
+        )) {
             ImmersiveHomeFacets(
                 facet = facet,
                 labels = labels,
                 podcasts = podcasts,
                 select = select,
                 horizontalPadding = HomeFacetsChipInset,
+                homeGlass = homeGlass,
             )
         }
     }
