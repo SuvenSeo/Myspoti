@@ -70,13 +70,14 @@ import kotlin.math.floor
  * exists, and the editor is opened from the foot of this stage.
  */
 @Composable
-fun KaraokePanel(
+internal fun KaraokePanel(
     lyrics: Lyrics,
     trackKey: String,
     title: String,
     artist: String,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    readPosition: () -> Long = currentLyricsPosition,
 ) {
     // The authored lyrics are read when the track opens and after each save: the stage shows the
     // user's timing until they close the editor without it.
@@ -89,15 +90,16 @@ fun KaraokePanel(
     val shown = authored ?: lyrics
     val lines = remember(shown) { karaokeLines(shown) }
     val playing = Graph.currentSongState.playingState.value
-    val head = rememberLyricsPlayhead(trackKey + saved, playing)
-    val active by remember(lines) { derivedStateOf { karaokeIndexAt(lines, head.clock.longValue) } }
+    val head = rememberLyricsPlayhead(trackKey + saved, playing, readPosition)
+    val clock = head.clock
+    val active by remember(lines, clock) { derivedStateOf { karaokeIndexAt(lines, clock.longValue) } }
     val highlight = shown.colors?.highlight?.let { Color(it) } ?: Immersive.AccentInk
     // The take listens only while this stage is composed and the song is playing; the scorer sees
     // the same lines the stage draws, so a verdict lands under the line it belongs to.
     val scoreLines = remember(lines) {
         lines.map { line -> ScoreLine(line.startMs, line.endMs, line.words.map { it.startMs }, line.interpolated) }
     }
-    val take = rememberKaraokeTake(trackKey + saved, scoreLines, playing)
+    val take = rememberKaraokeTake(trackKey + saved, scoreLines, playing, readPosition)
 
     Box(modifier.fillMaxSize().padding(contentPadding)) {
         if (lines.isEmpty()) {

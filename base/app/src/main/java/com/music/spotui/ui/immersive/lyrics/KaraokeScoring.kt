@@ -116,7 +116,9 @@ private const val PUBLISH_MS = 200L
  * being disposed takes the mic with it), and keeps the summary the stage draws.
  */
 @Composable
-internal fun rememberKaraokeTake(trackKey: String, lines: List<ScoreLine>, playing: Boolean): KaraokeTake {
+internal fun rememberKaraokeTake(
+    trackKey: String, lines: List<ScoreLine>, playing: Boolean, readPosition: () -> Long,
+): KaraokeTake {
     val context = LocalContext.current
     val take = remember(trackKey) { KaraokeTake(lines).also { it.permitted = canRecord(context) } }
     val mic = remember(take) { KaraokeMic(context.applicationContext) }
@@ -147,10 +149,10 @@ internal fun rememberKaraokeTake(trackKey: String, lines: List<ScoreLine>, playi
     )
     SideEffect { take.gate = gate }
 
-    DisposableEffect(gate, take, take.attempt) {
+    DisposableEffect(gate, take, take.attempt, readPosition) {
         if (gate == MicGate.OPEN) {
             val started = mic.start(
-                position = { lyricsPosition() },
+                position = { readPosition().coerceAtLeast(0L) },
                 onFrame = { positionMs, hz, clarity -> take.scorer.add(positionMs, hz, clarity) },
             )
             take.failure = if (started) null else (mic.failure ?: "the microphone could not start")
@@ -163,9 +165,9 @@ internal fun rememberKaraokeTake(trackKey: String, lines: List<ScoreLine>, playi
         }
     }
 
-    LaunchedEffect(take, playing) {
+    LaunchedEffect(take, playing, readPosition) {
         while (isActive) {
-            take.publish(lyricsPosition(), playing, if (mic.listening) mic.lastLevel else 0f)
+            take.publish(readPosition().coerceAtLeast(0L), playing, if (mic.listening) mic.lastLevel else 0f)
             if (mic.listening && take.failure == null && mic.failure != null) take.failure = mic.failure
             delay(PUBLISH_MS)
         }

@@ -6,6 +6,9 @@ internal object LyricsListeningFocus {
     fun applies(edition: Boolean, synced: Boolean, browsing: Boolean): Boolean =
         edition && synced && !browsing
 
+    fun scrollTarget(active: Int, upcoming: Int, reduceMotion: Boolean): Int =
+        if (reduceMotion || upcoming < 0) active else upcoming
+
     /** A line about to be sung stays easier to read than a similarly distant line left behind. */
     fun rowAlpha(activeRow: Int, index: Int, selected: Boolean): Float = when {
         selected || activeRow < 0 || activeRow == index -> 1f
