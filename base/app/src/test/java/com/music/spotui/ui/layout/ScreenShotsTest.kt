@@ -267,11 +267,25 @@ class ScreenShotsTest {
         val bounds = books.getUnclippedBoundsInRoot()
         assertTrue("Keep the last chip clear of the outer rim", bounds.right <= (width - 20).dp)
         assertTrue("Only a tight layout should wrap to another row", (all.top == bounds.top) == sameRow)
-        books.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
-            val results = mutableListOf<TextLayoutResult>()
-            assertTrue(getLayout(results))
-            assertTrue("Audiobooks is rendered in full", results.isNotEmpty() && results.none { it.hasVisualOverflow })
-        }
+        rule.onNodeWithText("Audiobooks", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                val results = mutableListOf<TextLayoutResult>()
+                assertTrue(getLayout(results))
+                val layout = results.single()
+                val text = layout.layoutInput.text.text
+                val last = layout.lineCount - 1
+                val finalGlyph = layout.getBoundingBox(text.lastIndex)
+                // A Compose layout can reserve a little more line height than the Text node
+                // receives. Check actual painted text, not that optional line-height reservation.
+                assertTrue("Full label is painted: lines=${layout.lineCount} size=${layout.size} last=$finalGlyph",
+                    !layout.isLineEllipsized(last) &&
+                        layout.getLineEnd(last, visibleEnd = true) == text.length &&
+                        finalGlyph.right <= layout.size.width + 1f &&
+                        layout.getLineBaseline(last) <= layout.size.height.toFloat())
+            }
+        rule.onRoot().captureRoboImage(
+            java.io.File("build/outputs/roborazzi/immersive-home-glass-fit-$width.png"),
+        )
     }
 
     @Test
