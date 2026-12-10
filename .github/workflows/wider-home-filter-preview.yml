@@ -1,0 +1,35 @@
+name: Wider Home filter preview
+on:
+  push:
+    branches: [preview/wider-home-filter-pills]
+    paths: [.github/workflows/wider-home-filter-preview.yml]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: '5ce64e300905fdfc99286b613ffd470fe57fb440'
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-37.0 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Render Home Glass and verify pill width and filter selection
+        working-directory: base
+        run: ./gradlew :app:testDebugUnitTest --tests '*ScreenShotsTest.homeGlass*'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: wider-home-filter-preview
+          path: |
+            base/app/build/outputs/roborazzi/immersive-home-glass*.png
+            base/app/build/test-results/testDebugUnitTest/
+          retention-days: 14
