@@ -1505,7 +1505,7 @@ object SongPlayer {
                     app.myspoti.host.android.Logbook.log("audio: no extension had ${song?.title ?: trackId}, Spotify plays")
                     // Not when its answer is still awaited: the song goes back to the extension then.
                     if (!com.music.spotui.extensions.ExtensionAudio.awaiting(trackId)) spotifyPlayed.add(trackId)
-                    com.music.spotui.extensions.Extensions.noteAttempt(trackId) { it.copy(fallback = "Spotify: no playable extension source") }
+                    com.music.spotui.extensions.Extensions.noteAttempt(trackId) { it.copy(fallback = it.fallback ?: "Spotify: no playable extension source") }
                     routingState.value = null; spotifyFallbackId = trackId; fallback()
                 }
             }

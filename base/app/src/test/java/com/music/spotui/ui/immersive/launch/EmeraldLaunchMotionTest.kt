@@ -6,32 +6,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EmeraldLaunchMotionTest {
-    @Test fun aFastHomeDoesNotWait() {
+    @Test fun alreadyVisibleHomeDoesNotInterruptTheStroke() {
         val motion = EmeraldLaunchMotion()
-        assertFalse(motion.frame(0, false).finished)
-        assertTrue(motion.frame(100, true).finished)
-        assertTrue(motion.frame(120, false).finished)
+        assertFalse(motion.frame(0).finished)
+        val midway = motion.frame(370)
+        assertTrue(midway.stroke in 0.01f..0.99f)
+        assertEquals(1f, midway.zoom, 0f)
+        assertEquals(1f, midway.surface, 0f)
+        val complete = motion.frame(735)
+        assertEquals(1f, complete.stroke, 0f)
+        assertEquals(1f, complete.zoom, 0f)
+        assertEquals(1f, complete.ink, 0f)
+        assertEquals(1f, motion.frame(779).surface, 0f)
     }
 
-    @Test fun handoffCompletesTheStrokeAndEnlargesTheMarkWhileRevealingHome() {
+    @Test fun zoomOnlyStartsAfterTheCompleteMarkAndFinishesWithoutHomeReadiness() {
         val motion = EmeraldLaunchMotion()
-        val first = motion.frame(370, false)
-        val start = motion.frame(370, true)
-        val zoom = motion.frame(560, true)
-        val almostDone = motion.frame(775, true)
-        assertEquals(first.stroke, start.stroke, 0f)
-        assertEquals(1f, start.zoom, 0f)
-        assertEquals(1f, zoom.stroke, 0.0001f)
-        assertTrue(zoom.zoom > start.zoom)
+        motion.frame(735)
+        val zoom = motion.frame(970)
+        val almostDone = motion.frame(1185)
+        assertEquals(1f, zoom.stroke, 0f)
+        assertTrue(zoom.zoom > 1f)
         assertTrue(almostDone.zoom > zoom.zoom)
         assertTrue(almostDone.surface < zoom.surface)
         assertTrue(almostDone.ink < zoom.ink)
-        assertEquals(EmeraldFrame.Finished, motion.frame(860, true))
+        assertEquals(EmeraldFrame.Finished, motion.frame(1270))
+        assertEquals(EmeraldFrame.Finished, motion.frame(1271))
     }
 
-    @Test fun anOfflineHomeCannotKeepTheIntroOnScreen() {
+    @Test fun aLateFrameStillShowsTheCompleteMBeforeZooming() {
         val motion = EmeraldLaunchMotion()
-        assertEquals(1f, motion.frame(780, false).surface, 0f)
-        assertEquals(EmeraldFrame.Finished, motion.frame(1270, false))
+        motion.frame(290)
+        val complete = motion.frame(980)
+        assertEquals(1f, complete.stroke, 0f)
+        assertEquals(1f, complete.zoom, 0f)
+        assertEquals(1f, complete.surface, 0f)
+        assertTrue(motion.frame(1190).zoom > 1f)
+        assertEquals(EmeraldFrame.Finished, motion.frame(1515))
     }
 }

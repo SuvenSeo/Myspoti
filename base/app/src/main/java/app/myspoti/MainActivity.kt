@@ -80,9 +80,7 @@ internal fun sessionCheck(answer: Result<Boolean>): SessionCheck = answer.fold(
  * The page comes to the front only to sign in, on Spotify's own login pages.
  */
 class MainActivity : AppCompatActivity() {
-    private companion object {
-        val launchIntroClaimed = java.util.concurrent.atomic.AtomicBoolean(false)
-    }
+    private var launchIntro by mutableStateOf(false)
 
     /**
      * The system is short of memory: the image caches give back what they hold. Nothing in the app
@@ -141,14 +139,16 @@ class MainActivity : AppCompatActivity() {
         lookOffered = com.music.spotui.data.preferences.LookPref.isOffered(this)
         // A TV has one look of its own and no setup to go through (no battery or file prompts there).
         if (tv) { setupNeeded = false; lookOffered = true }
-        // Only a normal cold launcher entry. An upgrade, a warm resume, a restored window,
-        // a shortcut/deep link or reduced-motion device never needs a second splash.
-        val launchIntro = savedInstanceState == null && !tv && signedIn && !setupNeeded &&
-            intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
+        // A newly created root Home can animate even if its feed is already cached. A warm
+        // resume runs no onCreate; a restored, deep-link or TV window needs no second splash.
+        launchIntro = !tv && signedIn && !setupNeeded &&
+            com.music.spotui.ui.immersive.launch.EmeraldLaunchPolicy.isFreshEntry(
+                action = intent.action, categories = intent.categories,
+                hasData = intent.data != null || com.music.spotui.shortcuts.HomeShortcuts.intentRoute(intent) != null,
+                savedWindow = savedInstanceState != null, taskRoot = isTaskRoot,
+            ) &&
             com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE &&
-            !MyspotiApplication.hasUsableHome &&
-            getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode != true &&
-            launchIntroClaimed.compareAndSet(false, true)
+            getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode != true
         root = FrameLayout(this)
         val compose = ComposeView(this).apply {
             setContent {
@@ -168,7 +168,10 @@ class MainActivity : AppCompatActivity() {
                             signedIn && setupNeeded -> com.music.spotui.ui.screens.SetupScreen(
                                 onDone = { setupNeeded = false },
                             )
-                            signedIn -> if (tv) com.music.spotui.ui.tv.TvApp() else App(showLaunchIntro = launchIntro)
+                            signedIn -> if (tv) com.music.spotui.ui.tv.TvApp() else App(
+                                showLaunchIntro = launchIntro,
+                                onLaunchIntroFinished = { launchIntro = false },
+                            )
                             connecting -> ConnectingScreen()
                             else -> WelcomeScreen(onLogin = { showLogin() })
                         }
@@ -357,6 +360,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
+        if (isInPictureInPictureMode) launchIntro = false
         if (!pipSong) com.music.spotui.video.MusicVideoController.inPip.value = isInPictureInPictureMode
         if (isInPictureInPictureMode && pipSong) {
             if (pipReceiver == null) pipReceiver = com.music.spotui.ui.components.SongPip.listen(this)
@@ -377,6 +381,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action != Intent.ACTION_MAIN || intent.data != null ||
+            com.music.spotui.shortcuts.HomeShortcuts.intentRoute(intent) != null) launchIntro = false
         handle(intent)
     }
 
@@ -450,6 +456,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        launchIntro = false
         // The sign-in is only in memory until the WebView saves it: leaving the app (and being swiped away) must not lose it.
         MyspotiRuntime.host.flushCookies()
         app.myspoti.host.android.MainThreadWatch.stop()

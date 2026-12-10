@@ -346,7 +346,7 @@ object LocalPlayer {
             if (streamRetry != null) return
             if (noAudio && !com.music.spotui.data.preferences.StrictLosslessPref.on)
                 errors.alreadyRetried(item.toString()) // The resolver already made the ordinary source attempt.
-            if (!noAudio && canRecoverExtension(item)) {
+            if (!noAudio && canRecoverExtension(item, error)) {
                 recoverExtension(p, t, item, error, wrongFormat = false)
                 return
             }
@@ -354,10 +354,26 @@ object LocalPlayer {
         }
     }
 
-    private fun canRecoverExtension(item: android.net.Uri): Boolean =
-        if (com.music.spotui.data.preferences.StrictLosslessPref.on)
-            losslessRecovery.failed(com.music.spotui.extensions.ExtensionAudio.providerOf(item.lastPathSegment.orEmpty()))
-        else !errors.alreadyRetried(item.toString())
+    private fun isFlacExtensionRoute(item: android.net.Uri): Boolean =
+        com.music.spotui.extensions.LosslessRoutePolicy.requiresFlac(
+            com.music.spotui.data.preferences.StrictLosslessPref.on,
+            com.music.spotui.extensions.ExtensionAudio.providerOf(item.lastPathSegment.orEmpty()),
+        )
+
+    private fun canRecoverExtension(item: android.net.Uri, error: androidx.media3.common.PlaybackException? = null): Boolean {
+        if (!isFlacExtensionRoute(item)) return !errors.alreadyRetried(item.toString())
+        val transientConnection = error?.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+            error?.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+        // A dropped connection does not prove a recording is unusable. HTTP refusal, unsupported
+        // formats and decoder errors still exclude the provider; do not re-ask it to get around an error.
+        val hasHttpRejection = generateSequence<Throwable>(error) { it.cause }.take(8).any {
+            it is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
+        }
+        return losslessRecovery.failed(
+            com.music.spotui.extensions.ExtensionAudio.providerOf(item.lastPathSegment.orEmpty()),
+            transientConnection = transientConnection && !hasHttpRejection,
+        )
+    }
 
     /** A retry follows this exact player, queue entry and transport generation. */
     private fun recoverExtension(
@@ -365,9 +381,9 @@ object LocalPlayer {
         error: androidx.media3.common.PlaybackException?, wrongFormat: Boolean,
     ) {
         if (streamRetry != null) return
-        val strict = com.music.spotui.data.preferences.StrictLosslessPref.on
-        val excluded = if (strict) losslessRecovery.excluded() else emptySet()
-        log("${t.title}: retrying ${if (strict) "another FLAC source" else "the extension stream"}")
+        val flacRoute = isFlacExtensionRoute(item)
+        val excluded = if (flacRoute) losslessRecovery.excluded() else emptySet()
+        log("${t.title}: retrying ${if (flacRoute) "FLAC playback" else "the extension stream"}")
         val at = p.currentPosition
         val generation = errors.generation
         val refused = !wrongFormat && generateSequence<Throwable>(error) { it.cause }.take(8).any {
@@ -376,7 +392,7 @@ object LocalPlayer {
         if (wrongFormat) p.pause() // Do not play the rejected audio while finding another source.
         streamRetry = prefetch.launch {
             val reopened = try {
-                kotlinx.coroutines.withTimeoutOrNull(if (strict) 8_000L else 18_000L) {
+                kotlinx.coroutines.withTimeoutOrNull(com.music.spotui.extensions.LosslessRoutePolicy.RECOVERY_TIMEOUT_MS) {
                     kotlinx.coroutines.runInterruptible {
                         com.music.spotui.extensions.ExtensionAudio.resolve(item, again = true, excludedProviders = excluded, refreshRefusedUrl = refused)
                     }

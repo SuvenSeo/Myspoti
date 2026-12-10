@@ -2,33 +2,35 @@ package com.music.spotui.ui.immersive.launch
 
 import kotlin.math.exp
 
-/** Frame-clock motion only. A disabled intro or a fast Home never waits for a title card. */
+/**
+ * One bounded visual sequence, never steered by Home or network state. Draw the M, give the
+ * completed mark a visible beat, then zoom it away to the real Home behind the canvas.
+ */
 internal class EmeraldLaunchMotion {
-    private var exitAt = -1L
-    private var strokeAtExit = 0f
-    private var skipped = false
+    private var completedAt: Long? = null
+    private var finished = false
 
-    fun frame(elapsedMs: Long, homeUsable: Boolean): EmeraldFrame {
-        if (skipped || homeUsable && exitAt < 0L && elapsedMs < 130L) {
-            skipped = true
-            return EmeraldFrame.Finished
-        }
+    fun frame(elapsedMs: Long): EmeraldFrame {
+        if (finished) return EmeraldFrame.Finished
         val draw = ((elapsedMs - 45L) / 690f).coerceIn(0f, 1f)
         val stroke = 0.35f * draw + 0.65f * smooth(draw)
-        if (exitAt < 0L && (homeUsable || elapsedMs >= 780L)) {
-            exitAt = elapsedMs
-            strokeAtExit = stroke
-        }
-        if (exitAt < 0L) return EmeraldFrame(stroke, 1f, 1f, 1f, smooth(elapsedMs / 360f), false)
+        // Anchor to the first actual completed frame, not just its planned time. A missed frame
+        // during cold layout must not skip straight from an unfinished path into the zoom.
+        if (draw >= 1f && completedAt == null) completedAt = elapsedMs
+        val exitAt = completedAt?.plus(45L)
+        val light = smooth(elapsedMs / 360f)
+        if (exitAt == null || elapsedMs < exitAt) return EmeraldFrame(stroke, 1f, 1f, 1f, light, false)
         val t = ((elapsedMs - exitAt) / 490f).coerceIn(0f, 1f)
-        if (t == 1f) return EmeraldFrame.Finished
-        val tail = smooth(t / 0.34f)
+        if (t >= 1f) {
+            finished = true
+            return EmeraldFrame.Finished
+        }
         return EmeraldFrame(
-            stroke = strokeAtExit + (1f - strokeAtExit) * tail,
+            stroke = 1f,
             zoom = exp(2.65f * smooth(t)),
             ink = 1f - smooth((t - 0.32f) / 0.64f),
             surface = 1f - smooth((t - 0.08f) / 0.82f),
-            light = smooth(elapsedMs / 360f),
+            light = light,
             finished = false,
         )
     }

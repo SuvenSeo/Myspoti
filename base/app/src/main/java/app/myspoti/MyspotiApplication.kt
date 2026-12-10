@@ -177,7 +177,6 @@ class MyspotiApplication : Application() {
         private const val WARMUP_IDLE_MS = 10_000L
         private const val WARMUP_LIMIT_MS = 12_000L
         private val homeUsable = MutableStateFlow(false)
-        internal val hasUsableHome: Boolean get() = homeUsable.value
 
         /** Called after the initial usable Home content is laid out, including a usable disk cache. */
         fun markHomeUsable() {

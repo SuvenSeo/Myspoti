@@ -1,6 +1,8 @@
 package com.music.spotui.ui.immersive.launch
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -10,6 +12,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -24,21 +28,28 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import app.myspoti.MyspotiApplication
 import app.myspoti.engine.R
 import com.music.spotui.data.api.SupportReminder
 import kotlin.math.roundToInt
 
+/** Observe, never consume, so the same gesture can reach the real Home below. */
+internal fun Modifier.dismissLaunchOnTouch(onDismiss: () -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        onDismiss()
+    }
+}
+
 /** A decorative layer over the real Home, never a window, player, network request or startup gate. */
 @Composable
 internal fun EmeraldLaunch(onFinished: () -> Unit, backdrop: ImageBitmap = ImageBitmap.imageResource(R.drawable.emerald_launch_plate)) {
-    val state = remember { mutableStateOf(EmeraldLaunchMotion().frame(0L, false)) }
+    val state = remember { mutableStateOf(EmeraldLaunchMotion().frame(0L)) }
     val finish = rememberUpdatedState(onFinished)
     LaunchedEffect(Unit) {
         val motion = EmeraldLaunchMotion()
         val start = withFrameNanos { it }
         while (true) {
-            val frame = withFrameNanos { motion.frame((it - start) / 1_000_000L, MyspotiApplication.hasUsableHome) }
+            val frame = withFrameNanos { motion.frame((it - start) / 1_000_000L) }
             if (frame.finished) break
             state.value = frame
         }

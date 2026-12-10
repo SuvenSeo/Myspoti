@@ -68,4 +68,18 @@ class LosslessRoutePolicyTest {
         assertFalse(LosslessRoutePolicy.requiresFlac(false, "fixture.other"))
         assertTrue(LosslessRoutePolicy.requiresFlac(true, "fixture.other"))
     }
+    @Test fun aConnectionDropAllowsOneFreshAskButRefusalsAndRepeatFailuresDoNot() {
+        val recovering = LosslessRoutePolicy.Recovery()
+        assertTrue(recovering.failed("soleFlac", transientConnection = true))
+        assertEquals(emptySet<String>(), recovering.excluded())
+        assertTrue(recovering.failed("soleFlac", transientConnection = true))
+        assertEquals(setOf("soleFlac"), recovering.excluded())
+        assertFalse(recovering.failed("other", transientConnection = true))
+
+        recovering.reset()
+        assertTrue(recovering.failed("refused"))
+        assertEquals(setOf("refused"), recovering.excluded())
+        assertTrue(LosslessRoutePolicy.RECOVERY_TIMEOUT_MS >= app.myspoti.extensions.HookBudgets.AUDIO)
+    }
+
 }

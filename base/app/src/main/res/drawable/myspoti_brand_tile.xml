@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MySpoti: vector trace of the approved brand artwork. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.124855" android:scaleY="0.124855" android:translateX="-24.28555" android:translateY="-10.98724">
+        <path android:fillColor="#02E351" android:pathData="M419,88 H837 C958.9,88 1058,187.8 1058,309 V731 C1058,853.4 959,953 837,953 H418 C295.5,953 196,853.2 196,731 V309 C196,187.8 295.4,88 419,88 Z" />
+        <group android:pivotX="627" android:pivotY="520.5" android:scaleX="1.072" android:scaleY="1.072">
+        <path android:fillColor="#000000" android:pathData="M280,621 C280,535 320,444 385,391 C436,347 492,319 557,319 C631,319 683,366 683,432 C683,477 656,522 667,527 C674,531 684,516 700,497 C736,451 779,413 825,413 C866,413 895.5,443.5 895.5,483 C895.5,519 875,558 874,584 C873,599 880,604 892,600 C911,594 921,576 937,573.7 C958,570 973,586.8 973,607.5 C973,657 917,716.7 857,716.7 C808,716.7 777,682 777,636 C777,607 787.2,579 795.6,551 C803,527 799.4,512 784.4,512 C764,512 750,534 731,562 C683,635 655,707.3 599,707.3 C559,707.3 535,674 535,633 C535,581 584,512 584,471 C584,448 569,432.6 542,432.6 C466,432.6 368.8,545 368.8,665 C369,692.5 355.5,711 336,711 C306,711 280,674 280,621 Z" />
+    </group>
+    </group>
+</vector>

@@ -3,8 +3,6 @@ package com.music.spotui
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
@@ -32,11 +30,10 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
+import com.music.spotui.ui.immersive.launch.dismissLaunchOnTouch
 import com.music.spotui.ui.navigation.MainBottomNavigation
 import com.music.spotui.ui.navigation.MyNavHost
 import com.music.spotui.ui.navigation.navigateSingleTop
@@ -44,14 +41,13 @@ import com.music.spotui.ui.navigation.navigateSingleTop
 
 @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
-fun App(showLaunchIntro: Boolean = false) {
+fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}) {
     val navController = rememberNavController()
     val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
-    var introActive by remember { mutableStateOf(showLaunchIntro && !reduceMotion) }
-    val introRoute = if (introActive) navController.currentBackStackEntryAsState().value?.destination?.route else null
-    val drawIntro = introActive && !reduceMotion && (introRoute == null || introRoute == com.music.spotui.ui.navigation.Routes.Home.route)
-    if (introActive && !drawIntro) LaunchedEffect(Unit) { introActive = false }
-
+    val introFinished = androidx.compose.runtime.rememberUpdatedState(onLaunchIntroFinished)
+    val introRoute = if (showLaunchIntro) navController.currentBackStackEntryAsState().value?.destination?.route else null
+    val drawIntro = showLaunchIntro && !reduceMotion && (introRoute == null || introRoute == com.music.spotui.ui.navigation.Routes.Home.route)
+    if (showLaunchIntro && !drawIntro) LaunchedEffect(Unit) { introFinished.value() }
 
     // Debug and beta builds: `myspoti-cli nav <route>` (see CliReceiver).
     LaunchedEffect(Unit) { com.music.spotui.cli.CliReceiver.nav.collect { r -> runCatching { navController.navigate(r) } } }
@@ -148,13 +144,7 @@ fun App(showLaunchIntro: Boolean = false) {
     // Large windows (tablets, foldables, DeX): Classic's tabs in a rail at the side, the
     // Immersive tab bar on the left edge (ImmersiveBottomChrome); phones keep the bottom bars.
     val large = com.music.spotui.ui.components.windowSize().large
-    val introInput = if (drawIntro) Modifier.pointerInput(Unit) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            // Observe only, so the same tap can reach Home without waiting for a fade.
-            introActive = false
-        }
-    } else Modifier
+    val introInput = if (drawIntro) Modifier.dismissLaunchOnTouch { introFinished.value() } else Modifier
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(introInput)) {
       androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
         // Before the Scaffold, in a group of its own: the nav host keeps its place when the
@@ -183,7 +173,7 @@ fun App(showLaunchIntro: Boolean = false) {
         com.music.spotui.ui.components.QueueUndoBar()
         // A sponsor read skipped in a podcast (SponsorBlock), and its Undo.
         com.music.spotui.podcast.SponsorSkipUndo()
-        if (drawIntro) com.music.spotui.ui.immersive.launch.EmeraldLaunch(onFinished = { introActive = false })
+        if (drawIntro) com.music.spotui.ui.immersive.launch.EmeraldLaunch(onFinished = { introFinished.value() })
     }
     }
 }

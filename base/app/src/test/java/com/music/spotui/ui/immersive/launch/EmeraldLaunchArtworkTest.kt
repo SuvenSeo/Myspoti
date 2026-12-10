@@ -2,6 +2,9 @@ package com.music.spotui.ui.immersive.launch
 
 import android.app.Application
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
@@ -30,9 +33,66 @@ import org.robolectric.annotation.GraphicsMode
 class EmeraldLaunchArtworkTest {
     @get:Rule val rule = createComposeRule()
 
+    @Test fun realOverlayDrawsAndZoomsOverAlreadyVisibleHome() {
+        val homeColor = Color(0xFF302542)
+        val show = mutableStateOf(true)
+        var finishes = 0
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.fillMaxSize().background(homeColor)) {
+                if (show.value) EmeraldLaunch(onFinished = {
+                    finishes++
+                    show.value = false
+                })
+            }
+        }
+        val root = rule.onRoot()
+        fun frame() = root.captureToImage().toPixelMap()
+        fun ink() = frame().let { pixels ->
+            (0 until pixels.height step 3).sumOf { y ->
+                (0 until pixels.width step 3).count { x ->
+                    val p = pixels[x, y]
+                    p.red < 0.1f && p.green > 0.80f && p.blue in 0.25f..0.40f
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(400)
+        val strokeInk = ink()
+        assertEquals(0, finishes)
+        rule.mainClock.advanceTimeBy(375)
+        val completeInk = ink()
+        assertTrue("A complete mark should cover more pixels than the initial stroke", completeInk > strokeInk)
+        rule.mainClock.advanceTimeBy(180)
+        assertTrue("Zoom must grow the exact completed mark", ink() > completeInk)
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals(1, finishes)
+        val end = frame()
+        assertEquals(homeColor, end[end.width / 2, end.height / 2])
+    }
+
+    @Test fun touchRemovesTheIntroWithoutEatingTheHomeTap() {
+        val show = mutableStateOf(true)
+        var homeTaps = 0
+        var skips = 0
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val observer = if (show.value) Modifier.dismissLaunchOnTouch { skips++; show.value = false } else Modifier
+            Box(Modifier.fillMaxSize().then(observer)) {
+                Box(Modifier.fillMaxSize().clickable { homeTaps++ })
+                if (show.value) EmeraldLaunch(onFinished = { show.value = false })
+            }
+        }
+        rule.mainClock.advanceTimeBy(300)
+        rule.onRoot().performTouchInput { click() }
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(1, skips)
+        assertEquals(1, homeTaps)
+        assertEquals(false, show.value)
+    }
+
     @Test fun androidDrawsTheGreenMarkAndHandsTheSameSurfaceBackToHome() {
         val motion = EmeraldLaunchMotion()
-        val frame = mutableStateOf(motion.frame(740, false))
+        val frame = mutableStateOf(motion.frame(735))
         val homeColor = Color(0xFF302542)
         rule.setContent {
             Box(Modifier.fillMaxSize().background(homeColor)) {
@@ -52,12 +112,11 @@ class EmeraldLaunchArtworkTest {
         root.captureRoboImage("build/outputs/roborazzi/emerald-intro.png")
 
         rule.runOnIdle {
-            motion.frame(780, true)
-            frame.value = motion.frame(1060, true)
+            frame.value = motion.frame(1060)
         }
         root.captureRoboImage("build/outputs/roborazzi/emerald-handoff.png")
 
-        rule.runOnIdle { frame.value = motion.frame(1270, true) }
+        rule.runOnIdle { frame.value = motion.frame(1270) }
         val end = root.captureToImage().toPixelMap()
         assertEquals(homeColor, end[end.width / 2, end.height / 2])
     }

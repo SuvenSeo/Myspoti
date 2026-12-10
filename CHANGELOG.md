@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 12.1.2
+
+- **Immersive intro:** A normal fresh open now shows the full signature and zoom into Home even if Home is already cached. The intro is tap-dismissible and still respects reduced motion.
+- **Branding:** Restored the previous flat green launcher, splash and About logo. The optional MySpoti Green theme accent is unchanged.
+- **Lossless playback:** Give a FLAC stream one fresh try after a connection interruption before moving to a fallback, and preserve the reason a lookup failed.
+
 ## 12.1.1
 
 - **Immersive launch:** The MySpoti signature draws over emerald glass, then expands and fades into the real Home screen. Fast starts, warm resumes, deep links, Battery Saver and reduced-motion settings bypass the intro when appropriate.
