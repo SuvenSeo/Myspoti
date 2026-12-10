@@ -21,8 +21,10 @@ import java.net.URL
 import java.net.URLEncoder
 
 /** [a] and [b] as the same name: case, accents, punctuation and spacing do not count. */
-private fun same(a: String, b: String): Boolean =
-    a.isNotBlank() && b.isNotBlank() && normalized(a) == normalized(b)
+private fun same(a: String, b: String): Boolean {
+    val left = normalized(a)
+    return left.isNotBlank() && left == normalized(b)
+}
 
 /**
  * Whether [theirs] (Apple's or Deezer's credit line) is [ours]: equal, or the credited artist on
@@ -30,8 +32,8 @@ private fun same(a: String, b: String): Boolean =
  */
 private fun artistMatches(theirs: String, ours: String): Boolean {
     if (same(theirs, ours)) return true
-    val primary = normalized(ours.split(',', '&').first())
-    return primary.isNotBlank() && normalized(theirs).contains(primary)
+    val primary = normalized(ours.split(',').first())
+    return primary.isNotBlank() && " ${normalized(theirs)} ".contains(" $primary ")
 }
 
 /**
@@ -39,13 +41,23 @@ private fun artistMatches(theirs: String, ours: String): Boolean {
  * and "(Clean)" name the same artwork and come off; "(Deluxe)", "(Remix)" and the like often do
  * not, and stay on so the two albums do not match.
  */
-private fun normalized(name: String): String {
-    val plain = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{Mn}+"), "")
-        .lowercase()
-        .replace(Regex("[^a-z0-9]+"), " ")
-        .trim()
-    return plain.replace(Regex(" (explicit|clean)$"), "")
+private val latinAccents = Regex("(?<=[A-Za-z])\\p{M}+")
+private val wordSeparators = Regex("[^\\p{L}\\p{M}\\p{N}]+")
+private val contentTag = Regex(" (explicit|clean)$")
+private val appleReleaseSuffix = Regex("\\s+[-–—]\\s+(single|ep)$", RegexOption.IGNORE_CASE)
+
+private fun normalized(name: String): String = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD)
+    .replace(latinAccents, "")
+    .lowercase(java.util.Locale.ROOT)
+    .replace(wordSeparators, " ")
+    .trim()
+    .replace(contentTag, "")
+
+// iTunes appends a release-type label; do not remove edition/remix words or a bare title suffix.
+private fun releaseKey(name: String): String = normalized(name.trim().replace(appleReleaseSuffix, ""))
+private fun sameRelease(a: String, b: String): Boolean {
+    val key = releaseKey(a)
+    return key.isNotBlank() && key == releaseKey(b)
 }
 
 /**
@@ -57,8 +69,8 @@ private fun normalized(name: String): String {
  * and the Cover Art Archive whatever was scanned into it; so a song's cover is looked up once, by
  * recording, and the biggest one kept.
  *
- * A track only ever gets art of its own recording: the ISRC when Spotify knows one, else a title,
- * artist and album that all match exactly. A wrong cover is worse than a soft one, so a lookup
+ * Enlarge the art of the same release, never substitute another sleeve for the same recording.
+ * An ISRC confirms the recording, not the release. A wrong cover is worse than a soft one, so a lookup
  * that is not sure finds nothing and the cover the app already had stays.
  */
 object Artwork {
@@ -75,14 +87,14 @@ object Artwork {
     data class Lookup(val id: String, val title: String, val artist: String, val album: String) {
         /** What a result is kept under: the track, else the three names as they are written. */
         val key: String
-            get() = if (id.isNotBlank()) "t:$id"
-            else "n:" + normalized(title) + "|" + normalized(artist) + "|" + normalized(album)
+            get() = if (id.isNotBlank()) "t:$id|${releaseKey(album)}"
+            else "n:" + normalized(title) + "|" + normalized(artist) + "|" + releaseKey(album)
     }
 
     /** [lookup] for a song, or null when there is too little to look it up by. */
     fun lookup(id: String, title: String, artist: String, album: String): Lookup? {
         val name = title.trim()
-        if (name.isBlank() || artist.isBlank()) return null
+        if (normalized(name).isBlank() || normalized(artist).isBlank() || releaseKey(album).isBlank()) return null
         return Lookup(id.trim(), name, artist.trim(), album.trim())
     }
 
@@ -92,8 +104,11 @@ object Artwork {
      * same-named song by someone else can never stand in for the track.
      */
     fun matches(lookup: Lookup, title: String, artist: String, album: String): Boolean =
-        same(title, lookup.title) && (lookup.album.isBlank() || same(album, lookup.album)) &&
-            artistMatches(artist, lookup.artist)
+        same(title, lookup.title) && sameRelease(album, lookup.album) && artistMatches(artist, lookup.artist)
+
+    internal fun matchesIsrcRelease(lookup: Lookup, title: String, album: String, expectedIsrc: String, actualIsrc: String): Boolean =
+        expectedIsrc.isNotBlank() && expectedIsrc.equals(actualIsrc, ignoreCase = true) &&
+            same(title, lookup.title) && sameRelease(album, lookup.album)
 
     /** The sleeve to draw now: a display-sized cover or the one found for [lookup] before. */
     fun cover(lookup: Lookup?, url: String): String =
@@ -202,7 +217,7 @@ object Artwork {
         val isrc = async { runCatching { isrcOf(lookup) }.getOrNull() }
         val byIsrc = async {
             val i = withTimeoutOrNull(ISRC_WAIT_MS) { isrc.await() } ?: return@async null
-            runCatching { deezerByIsrc(i) }.getOrNull()
+            runCatching { deezerByIsrc(lookup, i) }.getOrNull()
         }
 
         val appleUrl = apple.await()
@@ -254,10 +269,12 @@ object Artwork {
 
     // ── Deezer (by ISRC, which names the recording exactly, else by its names) ──
 
-    private fun deezerByIsrc(isrc: String): String? {
+    private fun deezerByIsrc(lookup: Lookup, isrc: String): String? {
         val o = getJson("https://api.deezer.com/track/isrc:$isrc") ?: return null
-        if (o.has("error")) return null
-        return deezerCover(o.optJSONObject("album"))
+        val release = o.optJSONObject("album") ?: return null
+        // The same recording can appear on many releases (e.g. Happier and 4 ALL AGES).
+        if (!matchesIsrcRelease(lookup, o.optString("title"), release.optString("title"), isrc, o.optString("isrc"))) return null
+        return deezerCover(release)
     }
 
     private fun deezerByName(lookup: Lookup): String? {
@@ -295,7 +312,7 @@ object Artwork {
         for (i in 0 until hits.length()) {
             val releases = hits.optJSONObject(i)?.optJSONArray("releases") ?: continue
             val found = (0 until releases.length()).mapNotNull { releases.optJSONObject(it) }
-            val pick = found.firstOrNull { same(it.optString("title"), album) } ?: found.firstOrNull() ?: continue
+            val pick = found.firstOrNull { sameRelease(it.optString("title"), album) } ?: continue
             val mbid = pick.optString("id")
             if (mbid.isBlank()) continue
             val url = "https://coverartarchive.org/release/$mbid/front-1200"
@@ -340,7 +357,8 @@ object Artwork {
     /** Lookups in flight at once: a screenful of sleeves must not starve the screen's own calls. */
     private val lookups = Semaphore(3)
 
-    private const val FILE = "artwork_lookup.json"
+    // Old entries could hold compilation art by ISRC alone. Never read them under the new policy.
+    private const val FILE = "artwork_release_v2.json"
     /** Tracks remembered before the least recently used are dropped: ~90 bytes each, under 1 MB. */
     private const val MAX_ENTRIES = 2000
     private val flights = ArtworkLookupFlights()

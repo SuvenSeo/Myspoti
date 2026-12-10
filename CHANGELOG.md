@@ -4,6 +4,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## 12.1.3
 
+- **Player artwork:** High-resolution artwork has to match the release, not just the recording. Older cached compilation covers are no longer used.
 - **Lossless FLAC:** With Prefer playable FLAC on, a slow or inconclusive source no longer silently hands a song to Spotify. A confirmed miss or an explicitly reported lack of FLAC still allows a fallback.
 - **Lossless FLAC source:** The first-party extension update repairs the moved catalog address and gives manual or opted-in FLAC lookups more time. Go to Settings → Playback → Sources to apply the extension update.
 

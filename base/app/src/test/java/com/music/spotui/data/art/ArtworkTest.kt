@@ -51,7 +51,7 @@ class ArtworkTest {
     }
 
     @Test fun aLookupIsKeyedByItsTrackElseByItsNames() {
-        assertEquals("t:69kOkLUCkxIZYexIgSG8rq", Artwork.lookup("69kOkLUCkxIZYexIgSG8rq", "Get Lucky", "Daft Punk", "Random Access Memories")!!.key)
+        assertEquals("t:69kOkLUCkxIZYexIgSG8rq|random access memories", Artwork.lookup("69kOkLUCkxIZYexIgSG8rq", "Get Lucky", "Daft Punk", "Random Access Memories")!!.key)
         val byName = Artwork.lookup("", "Get Lucky (feat. Pharrell Williams)", "Daft  Punk", "Random Access Memories")!!
         assertEquals("n:get lucky feat pharrell williams|daft punk|random access memories", byName.key)
     }
@@ -81,5 +81,25 @@ class ArtworkTest {
         val blinding = Artwork.lookup("", "Blinding Lights", "The Weeknd", "After Hours")!!
         assertFalse(Artwork.matches(blinding, "Blinding Lights (Remix)", "The Weeknd", "Blinding Lights (Remix) - Single"))
         assertTrue(Artwork.matches(blinding, "Blinding Lights", "The Weeknd", "After Hours"))
+    }
+    @Test fun happierDoesNotGetTheCompilationSleeveEvenWithTheSameIsrc() {
+        val single = Artwork.lookup("2dpaYNEQHiRxtZbfNsse99", "Happier", "Marshmello, Bastille", "Happier")!!
+        assertFalse(Artwork.matchesIsrcRelease(single, "Happier", "4 ALL AGES: Pop Music", "USUG11801651", "USUG11801651"))
+        assertFalse(Artwork.matchesIsrcRelease(single, "Happier", "Happier", "USUG11801651", "USUG11801652"))
+        assertFalse(Artwork.matchesIsrcRelease(single, "Happier (Stripped)", "Happier", "USUG11801651", "USUG11801651"))
+        assertTrue(Artwork.matchesIsrcRelease(single, "Happier", "Happier", "USUG11801651", "usug11801651"))
+        assertTrue(Artwork.matches(single, "Happier", "Marshmello & Bastille", "Happier - Single"))
+        assertFalse(Artwork.matches(single, "Happier", "Marshmello tribute", "Happier (Slowed + Reverb) - Single"))
+        assertFalse(single.key == single.copy(album = "4 ALL AGES: Pop Music").key)
+        assertNull(Artwork.lookup("same", "Happier", "Marshmello", ""))
+    }
+
+    @Test fun nonLatinNamesKeepTheirLettersAndVowelMarks() {
+        val tamil = Artwork.lookup("track", "முன்பே வா", "ஏ. ஆர். ரகுமான்", "சில்லுனு ஒரு காதல்")!!
+        assertTrue(Artwork.matches(tamil, "முன்பே வா", "ஏ ஆர் ரகுமான்", "சில்லுனு ஒரு காதல்"))
+        assertFalse(Artwork.matches(tamil, "முன்பே வா", "ஏ ஆர் ரகுமான்", "தமிழ் பாடல்கள்"))
+        assertFalse(Artwork.matches(tamil, "முன்பே வீ", "ஏ ஆர் ரகுமான்", "சில்லுனு ஒரு காதல்"))
+        val hindi = Artwork.lookup("track", "केसरिया", "अरिजीत सिंह", "ब्रह्मास्त्र")!!
+        assertFalse(Artwork.matches(hindi, "केसरिया", "अरिजीत सिंह", "संग्रह"))
     }
 }
