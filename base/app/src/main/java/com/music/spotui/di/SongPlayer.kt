@@ -1594,11 +1594,15 @@ object SongPlayer {
     }
 
     /** What picking an audio source in the quality sheet did to the song playing ([switchSource]). */
+    private val sourcePickEpoch = java.util.concurrent.atomic.AtomicInteger()
+
     enum class SourceSwitch {
         /** The song plays from it, from where it was (or already did). */
         PLAYING,
         /** It does not have the song (or cannot answer now): the song goes on where it played, the order is the one before. */
-        MISSING,
+        MISSING, STARTING, INACTIVE, COOLDOWN, TIMEOUT, TEMPORARY, SIGN_IN, NO_FLAC, INVALID_RESPONSE,
+        /** A stream was offered to the player; it has not necessarily opened yet. */
+        PREPARING, SUPERSEDED,
         /** The song goes on as it plays (its download, another device, a cast, the song changed): the songs after it come from it. */
         NEXT_SONG,
     }
@@ -1615,6 +1619,9 @@ object SongPlayer {
      */
     fun switchSource(id: String, done: (SourceSwitch) -> Unit) {
         val ext = com.music.spotui.extensions.Extensions
+        val pick = sourcePickEpoch.incrementAndGet()
+        val owner = sessionGen.get()
+        val device = _activeDevice.value?.id
         spotifyDue = null
         val local = LocalPlayer.active.value
         val t = if (local) LocalPlayer.current() else null
@@ -1646,25 +1653,58 @@ object SongPlayer {
         if (song == null) { ext.setSessionSource(id); done(SourceSwitch.NEXT_SONG); return }
         app.myspoti.host.android.Logbook.log("audio: ${song.title} asked to $id, picked in the player")
         scope.launch {
-            val stream = runCatching {
-                ext.audioFrom(id, ext.trackInfo(trackId, song.title, song.singer, song.album, song.durationMs.toLong(), song.coverUri))
-            }.getOrNull()
+            val result = try {
+                ext.audioFrom(id, ext.trackInfo(trackId, song.title, song.singer, song.album, song.durationMs.toLong(), song.coverUri), strictLossless())
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                com.music.spotui.extensions.Extensions.AudioPick.Unavailable(com.music.spotui.extensions.SourceFailure.INVALID_RESPONSE)
+            }
             main.post {
-                if (stream == null || !com.music.spotui.extensions.LosslessRoutePolicy.accept(strictLossless(), stream)) { done(SourceSwitch.MISSING); return@post }
-                ext.setSessionSource(id)
-                // Another song meanwhile: it plays as it was asked; the songs after it follow the new order.
                 val nowLocal = LocalPlayer.active.value
-                val nowId = if (nowLocal) LocalPlayer.current()?.let(::streamedTrackId).orEmpty() else trackIdOf(_nowPlaying.value.uri)
-                if (nowId != trackId || routing) { done(SourceSwitch.NEXT_SONG); return@post }
+                val nowTrack = if (nowLocal) LocalPlayer.current() else null
+                val nowId = if (nowLocal) nowTrack?.let(::streamedTrackId).orEmpty() else trackIdOf(_nowPlaying.value.uri)
+                if (sourcePickEpoch.get() != pick || sessionGen.get() != owner || device != _activeDevice.value?.id ||
+                    com.music.spotui.cast.CastPlayback.active || nowId != trackId || routing ||
+                    (local && nowTrack !== t)) {
+                    done(SourceSwitch.SUPERSEDED)
+                    return@post
+                }
+                if (result is com.music.spotui.extensions.Extensions.AudioPick.Unavailable) {
+                    done(when (result.reason) {
+                        com.music.spotui.extensions.SourceFailure.NO_MATCH -> SourceSwitch.MISSING
+                        com.music.spotui.extensions.SourceFailure.STARTING -> SourceSwitch.STARTING
+                        com.music.spotui.extensions.SourceFailure.INACTIVE -> SourceSwitch.INACTIVE
+                        com.music.spotui.extensions.SourceFailure.COOLDOWN -> SourceSwitch.COOLDOWN
+                        com.music.spotui.extensions.SourceFailure.TIMEOUT -> SourceSwitch.TIMEOUT
+                        com.music.spotui.extensions.SourceFailure.TEMPORARY -> SourceSwitch.TEMPORARY
+                        com.music.spotui.extensions.SourceFailure.SIGN_IN -> SourceSwitch.SIGN_IN
+                        com.music.spotui.extensions.SourceFailure.NO_FLAC -> SourceSwitch.NO_FLAC
+                        com.music.spotui.extensions.SourceFailure.INVALID_RESPONSE -> SourceSwitch.INVALID_RESPONSE
+                    })
+                    return@post
+                }
+                val stream = (result as com.music.spotui.extensions.Extensions.AudioPick.Offered).stream
+                val policy = com.music.spotui.extensions.LosslessRoutePolicy
+                if (!policy.accept(policy.requiresFlac(strictLossless(), id), stream)) {
+                    done(SourceSwitch.NO_FLAC)
+                    return@post
+                }
+                ext.setSessionSource(id)
                 com.music.spotui.extensions.ExtensionAudio.use(trackId, stream)
-                if (nowLocal) { done(if (LocalPlayer.reopen()) SourceSwitch.PLAYING else SourceSwitch.NEXT_SONG); return@post }
-                // Spotify played it: the extension plays it from there, the engine's queue after it, as a resume does.
+                if (nowLocal) { done(if (LocalPlayer.reopen()) SourceSwitch.PREPARING else SourceSwitch.NEXT_SONG); return@post }
+                // The engine's list is already in play order. Reusing it avoids another
+                // provider lookup, duplicate collapse, or reshuffling during a source change.
                 val np = _nowPlaying.value
                 val q = _queue.value
-                val songs = (listOfNotNull(q.current) + (q.queued + q.nextUp).map { it.song }).takeIf { l -> l.any { it.spotifyTrackId == trackId } }
-                if (!isPlaying()) { putPausedOnExtension(trackId, songs ?: listOf(song), done); return@post }
-                playSong(np.uri, contextUri = np.contextUri.ifBlank { null }, positionMs = getCurrentPosition(), songs = songs)
-                done(SourceSwitch.PLAYING)
+                val manual = q.queued.map { it.song }.filter { it.spotifyTrackId.isNotBlank() }
+                val later = q.nextUp.map { it.song }.filter { it.spotifyTrackId.isNotBlank() }
+                val list = (listOf(song) + manual + later).map(com.music.spotui.extensions.ExtensionAudio::localTrack)
+                val ctx = np.contextUri.ifBlank { contextRegistry[np.uri].orEmpty() }
+                LocalPlayer.play(list, 0, context = knownContextName(ctx), contextUri = ctx,
+                    startMs = getCurrentPosition(), continues = true, paused = !playbackRequested,
+                    savedOrder = LocalPlayer.SavedOrder((1..manual.size).toSet(), null))
+                done(SourceSwitch.PREPARING)
             }
         }
     }
@@ -1686,7 +1726,7 @@ object SongPlayer {
         val (list, index) = com.music.spotui.extensions.AudioRoute.queue(songs, picked)
         LocalPlayer.play(list.map(com.music.spotui.extensions.ExtensionAudio::localTrack), index, shuffle = isShuffleOn(), context = knownContextName(ctx),
             contextUri = ctx, startMs = at, continues = true, paused = true)
-        done(SourceSwitch.PLAYING)
+        done(SourceSwitch.PREPARING)
     }
 
     /**
@@ -2061,6 +2101,7 @@ object SongPlayer {
      * (reported: "Next does not move").
      */
     fun next(by: String = "user") {
+        sourcePickEpoch.incrementAndGet()
         Log.d(TAG, "next tapped")
         app.myspoti.host.android.Logbook.log("next asked by $by")
         userActed()
@@ -2279,6 +2320,7 @@ object SongPlayer {
     }
 
     fun previous(by: String = "user") {
+        sourcePickEpoch.incrementAndGet()
         app.myspoti.host.android.Logbook.log("previous asked by $by")
         userActed()
         if (by == "user" || by == "media session") com.music.spotui.audio.dj.DjHost.userSkipped()
@@ -2948,6 +2990,7 @@ object SongPlayer {
 
     /** Move playback to [device] (Spotify Connect transfer). */
     fun transferTo(device: ConnectDevice) {
+        sourcePickEpoch.incrementAndGet()
         cancelPendingSourceRoute()
         transportGen.incrementAndGet()
         Haptics.confirm()
@@ -3270,6 +3313,7 @@ object SongPlayer {
     }
 
     fun skipTo(item: QueueItem) {
+        sourcePickEpoch.incrementAndGet()
         cancelPendingSourceRoute()
         // Its index found now: a row shown in a just-dragged order carries the index it had before (see localIndex).
         if (item.provider == LOCAL) { localIndex(item)?.let(LocalPlayer::skipTo); return }

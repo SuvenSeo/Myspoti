@@ -70,9 +70,10 @@ fun SourcePicker(modifier: Modifier = Modifier) {
     if (ids.none { it != SPOTIFY_SOURCE } || uri.startsWith("spotify:episode:")) return
     val spotify = stringResource(R.string.sources_spotify)
     val names = remember(ids, registry, spotify) { ids.associateWith { if (it == SPOTIFY_SOURCE) spotify else registry.find(it)?.name ?: it } }
-    val playing = remember(uri, local, answers, SongPlayer.routing) {
+    val notActiveYet = SongPlayer.routing || SongPlayer.isBuffering
+    val playing = remember(uri, local, answers, notActiveYet) {
         when {
-            SongPlayer.routing -> null
+            notActiveYet -> null
             !local -> SPOTIFY_SOURCE
             // A song played from its download plays from no source.
             else -> LocalPlayer.current()?.uri?.takeIf { it.scheme == ExtensionAudio.SCHEME }?.lastPathSegment?.let(ExtensionAudio::providerOf)
@@ -89,8 +90,16 @@ fun SourcePicker(modifier: Modifier = Modifier) {
                 val name = names[id] ?: id
                 when (r) {
                     SongPlayer.SourceSwitch.MISSING -> ctx.getString(R.string.source_pick_missing, name)
+                    SongPlayer.SourceSwitch.STARTING -> ctx.getString(R.string.source_pick_starting, name)
+                    SongPlayer.SourceSwitch.INACTIVE -> ctx.getString(R.string.source_pick_inactive, name)
+                    SongPlayer.SourceSwitch.COOLDOWN -> ctx.getString(R.string.source_pick_cooldown, name)
+                    SongPlayer.SourceSwitch.TIMEOUT -> ctx.getString(R.string.source_pick_timeout, name)
+                    SongPlayer.SourceSwitch.TEMPORARY -> ctx.getString(R.string.source_pick_temporary_failure, name)
+                    SongPlayer.SourceSwitch.SIGN_IN -> ctx.getString(R.string.source_pick_sign_in, name)
+                    SongPlayer.SourceSwitch.NO_FLAC -> ctx.getString(R.string.source_pick_no_flac, name)
+                    SongPlayer.SourceSwitch.INVALID_RESPONSE -> ctx.getString(R.string.source_pick_invalid, name)
                     SongPlayer.SourceSwitch.NEXT_SONG -> ctx.getString(R.string.source_pick_next, name)
-                    SongPlayer.SourceSwitch.PLAYING -> null
+                    SongPlayer.SourceSwitch.PLAYING, SongPlayer.SourceSwitch.PREPARING, SongPlayer.SourceSwitch.SUPERSEDED -> null
                 }?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() }
             }
         }

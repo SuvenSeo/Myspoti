@@ -3,7 +3,7 @@ name: Immersive Android candidate
 on:
   workflow_dispatch:
   push:
-    branches: ["release/sonnet-12.0.0"]
+    branches: ["release/sonnet-12.0.1"]
 
 permissions:
   contents: read
@@ -35,6 +35,13 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
       - name: Compile the opt-in performance test APK
         run: ./gradlew -PsonnetMacrobenchmark :macrobenchmark:assembleDebugAndroidTest
+      - name: Check the bundled FLAC extension
+        working-directory: extensions/lossless-flac
+        run: |
+          python3 scripts/build.py --package --check
+          node --test test/audio-coordinator.test.cjs
+          digest="$(sha256sum lossless-flac.zip | cut -d ' ' -f 1)"
+          grep -F "packageSha256 = \"$digest\"" ../../base/app/src/main/java/com/music/spotui/ui/screens/SourceSetup.kt
       - name: Host performance harness tests
         working-directory: .
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools -p 'sonnet*_test.py'

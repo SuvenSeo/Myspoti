@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.myspoti.engine.R
 import app.myspoti.extensions.Action
+import app.myspoti.extensions.ExtensionPackage
 import com.music.spotui.extensions.Extensions
 import com.music.spotui.extensions.Grants
 import kotlinx.coroutines.launch
@@ -40,7 +41,18 @@ import kotlinx.coroutines.launch
  * A source Sonnet knows how to add, with the address it is installed from. [id] is the manifest id
  * it installs as: what says whether it is there already.
  */
-internal class KnownSource(val id: String, val name: Int, val detail: Int, val url: String)
+internal class KnownSource(
+    val id: String,
+    val name: Int,
+    val detail: Int,
+    val url: String,
+    val versionCode: Int,
+    val legacyUrl: String,
+    val packageSha256: String,
+) {
+    fun offersUpdate(installedId: String, installedSource: String, installedVersionCode: Int): Boolean =
+        id == installedId && installedVersionCode < versionCode && (installedSource == legacyUrl || installedSource == url)
+}
 
 /**
  * The sources listed in Settings > Playback. One row per source, each with a verified address: a
@@ -54,14 +66,17 @@ internal val KnownSources = listOf(
         id = "audio.lossless.flac",
         name = R.string.sources_flac_name,
         detail = R.string.sources_flac_detail,
-        url = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/main/extensions/lossless-flac/lossless-flac.zip",
+        url = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.0.1/extensions/lossless-flac/lossless-flac.zip",
+        versionCode = 4,
+        legacyUrl = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/main/extensions/lossless-flac/lossless-flac.zip",
+        packageSha256 = "177609d3b3377624ba45940c11c983105a1d49d463a4673c46e25242d5696923",
     ),
 )
 
 /**
  * Settings > Playback's Sources block, in both looks: the order songs play in today (one row to
  * where it is changed), then the sources that can be added in one tap. An install runs
- * [installFromAddress], the Extensions screen's own path, so the prompt, the permissions and the
+ * [offer], the Extensions screen's own prompt, so the permissions and the
  * checks are the same; the row only says which of them is installed, needs a permission or is off,
  * and its button does that. A source installed from here is put first in the order: the row is the
  * app's own offer, and a song should play from it without a second trip to Settings.
@@ -91,10 +106,12 @@ internal fun SourcesSetupBlock(look: SourceLook, onOpenOrder: () -> Unit, onOpen
             val e = registry.find(s.id)
             val refused = remember(e) { e?.let { inst -> Extensions.manifest(inst.id)?.let { Grants.refused(inst, it) } }.orEmpty() }
             val problem = e?.let { stateLine(it, errors[it.id], statuses[it.id]) }
+            val updateAvailable = e?.let { s.offersUpdate(it.id, it.source, it.versionCode) } == true
             val state: Int? = when {
                 e == null -> null
                 refused.isNotEmpty() -> R.string.sources_state_needs_permission
                 !e.enabled -> R.string.sources_state_off
+                updateAvailable -> R.string.sources_state_update_available
                 else -> R.string.sources_state_installed
             }
             Row(
@@ -119,13 +136,31 @@ internal fun SourcesSetupBlock(look: SourceLook, onOpenOrder: () -> Unit, onOpen
                 Spacer(Modifier.width(12.dp))
                 when {
                     installing == s.id -> CircularProgressIndicator(Modifier.size(20.dp), color = look.accent, strokeWidth = 2.dp)
-                    e == null -> SourceAction(look, R.string.sources_action_install) {
-                        installing = s.id
-                        scope.launch {
-                            installFromAddress(ctx, s.url)
-                            installing = null
+                    e == null || (updateAvailable && e.enabled && refused.isEmpty()) ->
+                        SourceAction(look, if (e == null) R.string.sources_action_install else R.string.sources_action_update) {
+                            installing = s.id
+                            scope.launch {
+                                try {
+                                    val pack = try {
+                                        Extensions.downloadPackage(s.url)
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        toastError(ctx, failure)
+                                        null
+                                    }
+                                    if (pack != null) {
+                                        val (zip, pkg) = pack
+                                        if (pkg.manifest.id == s.id && pkg.manifest.versionCode == s.versionCode &&
+                                            ExtensionPackage.sha256(zip) == s.packageSha256
+                                        ) offer(ctx, zip, s.url)
+                                        else toastError(ctx, IllegalStateException(ctx.getString(R.string.sources_package_verification_failed)))
+                                    }
+                                } finally {
+                                    installing = null
+                                }
+                            }
                         }
-                    }
                     refused.isNotEmpty() -> SourceAction(look, R.string.sources_action_review) { onOpenExtension(e.id) }
                     !e.enabled -> SourceAction(look, R.string.sources_action_turn_on) { enable(e.id, true) }
                     else -> SourceAction(look, R.string.sources_action_open) { onOpenExtension(e.id) }

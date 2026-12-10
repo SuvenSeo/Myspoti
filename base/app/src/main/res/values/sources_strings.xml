@@ -33,10 +33,22 @@
     <string name="sources_state_installed">Installed</string>
     <string name="sources_state_needs_permission">Needs permission</string>
     <string name="sources_state_off">Off</string>
+    <string name="sources_state_update_available">Update available</string>
+    <string name="sources_action_update">Update</string>
+    <string name="sources_package_verification_failed">Could not verify the Lossless FLAC package. No changes were made.</string>
     <string name="sources_action_install">Install</string>
     <string name="sources_action_open">Open</string>
     <string name="sources_action_review">Review</string>
     <string name="sources_action_turn_on">Turn on</string>
     <string name="sources_flac_name">Lossless FLAC</string>
     <string name="sources_flac_detail">Hi-Res and CD FLAC for your songs: NetEase, Tidal, Qobuz, Deezer, JioSaavn, QQ Music and YouTube Music, with no account needed. Community-written, GPL-3.0.</string>
+    <string name="source_pick_starting">%1$s or the track details are still loading. Try again shortly.</string>
+    <string name="source_pick_inactive">%1$s is inactive. Check the extension in Settings.</string>
+    <string name="source_pick_cooldown">%1$s is temporarily limiting requests. Try again later.</string>
+    <string name="source_pick_timeout">%1$s did not respond in time. The current source has not changed.</string>
+    <string name="source_pick_temporary_failure">%1$s could not respond right now. Check your connection or try again later.</string>
+    <string name="source_pick_sign_in">Sign in to %1$s in Extensions before using it.</string>
+    <string name="source_pick_no_flac">%1$s did not offer FLAC for this track. The current source has not changed.</string>
+    <string name="source_pick_invalid">%1$s did not return a usable stream. The current source has not changed.</string>
+    <string name="source_flac_playback_failed_fallback">FLAC could not play for this track. Trying Spotify.</string>
 </resources>

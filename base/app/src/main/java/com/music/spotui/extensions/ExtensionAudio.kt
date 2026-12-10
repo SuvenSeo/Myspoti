@@ -235,7 +235,10 @@ object ExtensionAudio {
      * [again]: the answer kept is dropped and the extensions are asked anew (its address was refused).
      * [ahead]: asked before the song plays (the extension is told so).
      */
-    fun resolve(u: Uri, again: Boolean = false, ahead: Boolean = false, excludedProviders: Set<String> = emptySet()): AudioStream? {
+    fun resolve(
+        u: Uri, again: Boolean = false, ahead: Boolean = false, excludedProviders: Set<String> = emptySet(),
+        refreshRefusedUrl: Boolean = again,
+    ): AudioStream? {
         Saved.load()
         val key = u.lastPathSegment.orEmpty()
         if (again) {
@@ -253,7 +256,7 @@ object ExtensionAudio {
         val mine = java.util.concurrent.CompletableFuture<AudioStream?>()
         asking[key] = mine
         return try {
-            Extensions.audioBlocking(track(u), ahead, excludedProviders)
+            Extensions.audioBlocking(track(u), ahead, excludedProviders, refreshRefusedUrl)
                 ?.takeIf(::admits)?.also { if (asking[key] === mine) keep(key, it) }.also { mine.complete(it) }
         } catch (t: Throwable) {
             mine.complete(null); throw t
@@ -272,7 +275,9 @@ object ExtensionAudio {
     /** The asks out now, by song: a second ask of the same song waits for the first. */
     private const val STRICT_PICK_MS = 18_000L
 
-    private fun admits(stream: AudioStream) = LosslessRoutePolicy.accept(com.music.spotui.data.preferences.StrictLosslessPref.on, stream)
+    private fun admits(stream: AudioStream) = LosslessRoutePolicy.accept(
+        LosslessRoutePolicy.requiresFlac(com.music.spotui.data.preferences.StrictLosslessPref.on, stream.providerId), stream,
+    )
 
     private val asking = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<AudioStream?>>()
 
