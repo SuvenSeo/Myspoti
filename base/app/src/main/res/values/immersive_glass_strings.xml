@@ -11,4 +11,6 @@
     <string name="settings_immersive_tab_spring_detail">Slide pages with a soft bounce when switching tabs. Follows the system motion setting.</string>
     <string name="settings_immersive_edition_title">Immersive Edition</string>
     <string name="settings_immersive_edition_detail">Artwork-led Home, connected covers, focused lyrics, and a clearer queue.</string>
+    <string name="settings_immersive_home_glass_title">Home Glass</string>
+    <string name="settings_immersive_home_glass_detail">Let album artwork fill Home and lift its controls onto frosted glass.</string>
 </resources>
