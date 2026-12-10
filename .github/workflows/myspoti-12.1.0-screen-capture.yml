@@ -1,0 +1,63 @@
+name: MySpoti 12.1.0 Android screenshots
+on:
+  push:
+    branches: [preview/12.1.0-screen-capture]
+    paths: [.github/workflows/myspoti-12.1.0-screen-capture.yml]
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: base
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 'a4faf455fd478e3b390ed12ad6afa14dceac5dfc'
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-37.0 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Capture Android player and About
+        run: |
+          set -euo pipefail
+          # Maven Central's repo1 hostname returned HTTP 429 for the instrumented Android SDK.
+          # Resolve the identical, pinned artifact from Central's alternate official hostname.
+          maven_repo="$RUNNER_TEMP/robolectric-m2"
+          v=15-robolectric-12650502-i7
+          sub="org/robolectric/android-all-instrumented/$v"
+          dest="$maven_repo/$sub"
+          mkdir -p "$dest"
+          curl -fSsL --retry 5 --retry-all-errors --retry-max-time 150 --max-time 120 "https://repo.maven.apache.org/maven2/$sub/android-all-instrumented-$v.jar" -o "$dest/android-all-instrumented-$v.jar"
+          curl -fSsL --retry 5 --retry-all-errors --retry-max-time 60 --max-time 30 "https://repo.maven.apache.org/maven2/$sub/android-all-instrumented-$v.pom" -o "$dest/android-all-instrumented-$v.pom"
+          echo "33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f  $dest/android-all-instrumented-$v.jar" | sha256sum -c -
+          echo "240192e23c3804d261947eca9cc7de028fcd6955d7f97ab1a7cd3d1315019e71  $dest/android-all-instrumented-$v.pom" | sha256sum -c -
+          export ROBOLECTRIC_TEST_MAVEN_LOCAL="$maven_repo"
+          cat > "$RUNNER_TEMP/robolectric-central.gradle" <<'GRADLE'
+          allprojects {
+            tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+              systemProperty('robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2')
+              systemProperty('maven.repo.local', System.getenv('ROBOLECTRIC_TEST_MAVEN_LOCAL'))
+            }
+          }
+          GRADLE
+          artwork=app/src/test/resources/preview/overexposed-release-preview.jpg
+          mkdir -p "$(dirname "$artwork")"
+          curl -fsSL --max-time 45 --retry 3 'https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/50/29/c2/5029c251-690a-301d-0c4a-eba31f724578/12UMGIM26178.rgb.jpg/1200x1200bb.jpg' -o "$artwork"
+          echo "55d5398462110ded35f95a1702a43f2f88f0cf81f37882b8436be14adb7c8e00  $artwork" | sha256sum -c -
+          ./gradlew -I "$RUNNER_TEMP/robolectric-central.gradle" -PappVersionName=12.1.0 -PappVersionCode=12100 :app:testDebugUnitTest --tests '*ReleaseVisualCaptureTest*'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: myspoti-12.1.0-visuals
+          path: |
+            base/app/build/outputs/roborazzi/myspoti-12.1.0-*.png
+            base/app/build/test-results/testDebugUnitTest/
+          retention-days: 14
