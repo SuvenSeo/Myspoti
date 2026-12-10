@@ -370,12 +370,15 @@ object LocalPlayer {
         log("${t.title}: retrying ${if (strict) "another FLAC source" else "the extension stream"}")
         val at = p.currentPosition
         val generation = errors.generation
+        val refused = !wrongFormat && generateSequence<Throwable>(error) { it.cause }.take(8).any {
+            (it as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode in setOf(401, 403, 404, 410)
+        }
         if (wrongFormat) p.pause() // Do not play the rejected audio while finding another source.
         streamRetry = prefetch.launch {
             val reopened = try {
                 kotlinx.coroutines.withTimeoutOrNull(if (strict) 8_000L else 18_000L) {
                     kotlinx.coroutines.runInterruptible {
-                        com.music.spotui.extensions.ExtensionAudio.resolve(item, again = true, excludedProviders = excluded)
+                        com.music.spotui.extensions.ExtensionAudio.resolve(item, again = true, excludedProviders = excluded, refreshRefusedUrl = refused)
                     }
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -402,8 +405,10 @@ object LocalPlayer {
 
     /** The declared extension format is checked again once Media3 has a selected audio track. */
     private fun hasNonFlacExtensionTrack(p: ExoPlayer, tracks: androidx.media3.common.Tracks): Boolean {
-        if (!com.music.spotui.data.preferences.StrictLosslessPref.on ||
-            p.currentMediaItem?.localConfiguration?.uri?.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME) return false
+        val uri = p.currentMediaItem?.localConfiguration?.uri
+        if (uri?.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME) return false
+        val provider = com.music.spotui.extensions.ExtensionAudio.providerOf(uri.lastPathSegment.orEmpty())
+        if (!com.music.spotui.extensions.LosslessRoutePolicy.requiresFlac(com.music.spotui.data.preferences.StrictLosslessPref.on, provider)) return false
         return tracks.groups.asSequence().filter { it.type == C.TRACK_TYPE_AUDIO }.any { group ->
             (0 until group.length).any { i ->
                 val mime = group.getTrackFormat(i).sampleMimeType
@@ -431,8 +436,15 @@ object LocalPlayer {
     }
 
     private fun finishStreamError(p: ExoPlayer, t: LocalTrack, item: android.net.Uri) {
-        if (SongPlayer.playUnavailableOnSpotify(t, p.currentPosition)) return
-        if (com.music.spotui.data.preferences.StrictLosslessPref.on) {
+        val preferred = com.music.spotui.data.preferences.StrictLosslessPref.on
+        val selected = com.music.spotui.extensions.Extensions.sessionSource.value
+        val announce = com.music.spotui.extensions.LosslessRoutePolicy.requiresFlac(preferred, selected)
+        if (SongPlayer.playUnavailableOnSpotify(t, p.currentPosition)) {
+            if (announce) android.widget.Toast.makeText(Graph.app,
+                app.myspoti.engine.R.string.source_flac_playback_failed_fallback, android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        if (announce) {
             log("stopped on ${t.title}: neither FLAC nor Spotify can start; queue kept")
             pauseUnavailableLossless(p)
             return

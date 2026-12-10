@@ -937,7 +937,7 @@ object Extensions {
      */
     suspend fun audio(
         track: TrackInfo, timeoutMs: Long = AUDIO_MS, ahead: Boolean = false,
-        excludedProviders: Set<String> = emptySet(),
+        excludedProviders: Set<String> = emptySet(), refreshRefusedUrl: Boolean = false,
     ): AudioStream? {
         if (!isReady) return null
         val strict = com.music.spotui.data.preferences.StrictLosslessPref.on
@@ -963,7 +963,7 @@ object Extensions {
             attempts.update(attempt) { it.copy(fallback = "$fallback: no ISRC yet (Spotify not ready)") }
             return null
         }
-        val input = AudioQuery.toJson(withIsrc, ahead)
+        val input = AudioQuery.toJson(withIsrc, ahead, again = refreshRefusedUrl)
         probeStale(Hook.AUDIO_SOURCE)
         val skipped = mutableListOf<PlayAttempt.Ask>()
         _registry.value.extensions.filter { it.enabled && health.inactive(it.id) && runtimes[it.id]?.provides(Hook.AUDIO_SOURCE) == true }
@@ -984,9 +984,9 @@ object Extensions {
         // All asked at once; a slow source above one that answered is waited for briefly, not to its limit.
         val found = HookDispatch.firstInOrderWithin(asked, AUDIO_GRACE_MS) { (id, rt) ->
             val a = ask(id, rt, Hook.AUDIO_SOURCE, input, timeoutMs, AudioStream::parse)
-            val accepted = a.value?.takeIf { LosslessRoutePolicy.accept(strict, it) }
+            val accepted = a.value?.takeIf { LosslessRoutePolicy.accept(LosslessRoutePolicy.requiresFlac(strict, id), it) }
             val rejected = a.value != null && accepted == null
-            answers[id] = PlayAttempt.Ask(id, if (rejected) "quality_unavailable" else a.outcome.key, a.ms,
+            answers[id] = PlayAttempt.Ask(id, if (rejected) "quality-unavailable" else a.outcome.key, a.ms,
                 detail = if (rejected) "FLAC not declared" else a.outcome.detail)
             accepted
         }
@@ -995,8 +995,9 @@ object Extensions {
         val all = skipped + asked.map { (id, _) -> answers[id] ?: PlayAttempt.Ask(id, Outcome.Skipped().key, ms, "not needed: another source answered first") }
         if (found == null) {
             Logbook.log("audio: no extension had $label ($ms ms)")
-            if (excludedProviders.isEmpty()) misses.record(track.id, ahead)
-            attempts.update(attempt) { it.copy(asked = all, fallback = "$fallback: no extension had it") }
+            val failure = SourceFailure.aggregate(all.map { SourceFailure.fromKey(it.outcome, it.detail ?: it.skippedReason) })
+            if (excludedProviders.isEmpty() && failure == SourceFailure.NO_MATCH) misses.record(track.id, ahead)
+            attempts.update(attempt) { it.copy(asked = all, fallback = "$fallback: ${failure.label}") }
             return null
         }
         misses.forget(track.id)
@@ -1008,34 +1009,51 @@ object Extensions {
         return a.copy(providerId = c.first)
     }
 
-    /**
-     * [track]'s audio from the audio source [id] alone, whatever the order: the one picked for it in
-     * the player's quality sheet (SongPlayer.switchSource), asked while the song goes on where it
-     * plays; one [PlayAttempt] of its own. Null: it does not have it, cannot answer now (set aside,
-     * busy) or is not a running audio source.
-     */
-    suspend fun audioFrom(id: String, track: TrackInfo): AudioStream? {
-        if (!isReady) return null
-        val rt = runtimes[id]?.takeIf { _registry.value.find(id)?.enabled == true && it.provides(Hook.AUDIO_SOURCE) && !health.inactive(id) } ?: return null
+    /** A descriptor has been offered, not necessarily opened or decoded by the player. */
+    sealed interface AudioPick {
+        data class Offered(val stream: AudioStream) : AudioPick
+        data class Unavailable(val reason: SourceFailure) : AudioPick
+    }
+
+    suspend fun audioFrom(id: String, track: TrackInfo, preferFlac: Boolean): AudioPick {
+        fun failed(reason: SourceFailure) = AudioPick.Unavailable(reason)
+        if (!isReady) return failed(SourceFailure.STARTING)
+        val installed = _registry.value.find(id)
+        if (installed?.enabled != true) return failed(SourceFailure.INACTIVE)
+        if (health.inactive(id)) return failed(SourceFailure.INACTIVE)
+        val rt = runtimes[id]?.takeIf { it.provides(Hook.AUDIO_SOURCE) }
+            ?: return failed(if (starting()) SourceFailure.STARTING else SourceFailure.INACTIVE)
         val attempt = attempts.start(track.id, track.title)
-        val picked = "picked in the player for this session"
-        cooldown.reason(id)?.let { why ->
-            attempts.update(attempt) { it.copy(asked = listOf(PlayAttempt.Ask(id, Outcome.Skipped().key, 0, "set aside: $why")), fallback = "the song goes on where it played") }
-            return null
+        cooldown.reason(id)?.let {
+            attempts.update(attempt) { it.copy(asked = listOf(PlayAttempt.Ask(id, Outcome.Skipped().key, 0, "cooling down")), fallback = "the current source continues") }
+            return failed(SourceFailure.COOLDOWN)
         }
-        val a = ask(id, rt, Hook.AUDIO_SOURCE, AudioQuery.toJson(withIsrc(track), false), AUDIO_MS, AudioStream::parse)
-        val asked = listOf(PlayAttempt.Ask(id, a.outcome.key, a.ms, detail = listOfNotNull(picked, a.outcome.detail).joinToString("; ")))
-        val found = a.value ?: run {
-            Logbook.log("audio: $id had no ${track.title} (${a.ms} ms), it goes on where it played")
-            attempts.update(attempt) { it.copy(asked = asked, fallback = "the song goes on where it played") }
-            return null
+        val info = kotlinx.coroutines.withTimeoutOrNull(PICK_AUDIO_MS) { withIsrc(track) } ?: track
+        if (info.isrc.isNullOrBlank() && !app.myspoti.host.android.MyspotiRuntime.api.ready.value) {
+            attempts.update(attempt) { it.copy(fallback = SourceFailure.STARTING.label) }
+            return failed(SourceFailure.STARTING)
+        }
+        // This was an explicit source pick: the previous source can keep playing, so its
+        // replacement receives the full hook budget, unlike an automatic first-play fast path.
+        val a = kotlinx.coroutines.withTimeoutOrNull(AUDIO_MS) {
+            ask(id, rt, Hook.AUDIO_SOURCE, AudioQuery.toJson(info, false), AUDIO_MS, AudioStream::parse)
+        }
+        if (a == null) {
+            attempts.update(attempt) { it.copy(asked = listOf(PlayAttempt.Ask(id, "network", AUDIO_MS, detail = SourceFailure.TIMEOUT.label)), fallback = "the current source continues") }
+            return failed(SourceFailure.TIMEOUT)
+        }
+        val stream = a.value
+        val rejected = stream != null && !LosslessRoutePolicy.accept(LosslessRoutePolicy.requiresFlac(preferFlac, id), stream)
+        val asks = listOf(PlayAttempt.Ask(id, if (rejected) "quality-unavailable" else a.outcome.key, a.ms,
+            detail = if (rejected) "FLAC not declared" else a.outcome.detail))
+        if (stream == null || rejected) {
+            attempts.update(attempt) { it.copy(asked = asks, fallback = "the current source continues") }
+            return failed(if (rejected) SourceFailure.NO_FLAC else SourceFailure.from(a.outcome))
         }
         misses.forget(track.id)
-        log(id, "audio for ${track.title} (${a.ms} ms, picked in the player)")
-        did(Area.AUDIO, id, "Audio of ${track.title} from ${rt.manifest.name}")
         val own = qualityLine(id, app.myspoti.extensions.SettingSection.PLAYBACK)
-        attempts.update(attempt) { it.copy(asked = asked, chosen = id, announced = found.qualityLabel(), sourceQuality = own) }
-        return found.copy(providerId = id)
+        attempts.update(attempt) { it.copy(asked = asks, chosen = id, announced = stream.qualityLabel(), sourceQuality = own) }
+        return AudioPick.Offered(stream.copy(providerId = id))
     }
 
     /** The last [PlayAttempt]s through the extensions (20), for "Why this source?" and the diagnostic report. */
@@ -1085,8 +1103,11 @@ object Extensions {
     private const val ISRC_WAIT_MS = 10_000L
 
     /** For the player's loading thread (never the main one). */
-    fun audioBlocking(track: TrackInfo, ahead: Boolean = false, excludedProviders: Set<String> = emptySet()): AudioStream? =
-        runBlocking(Dispatchers.IO) { audio(track, ahead = ahead, excludedProviders = excludedProviders) }
+    fun audioBlocking(
+        track: TrackInfo, ahead: Boolean = false, excludedProviders: Set<String> = emptySet(), refreshRefusedUrl: Boolean = false,
+    ): AudioStream? = runBlocking(Dispatchers.IO) {
+        audio(track, ahead = ahead, excludedProviders = excludedProviders, refreshRefusedUrl = refreshRefusedUrl)
+    }
 
     // ── How a source call ended: outcomes, cooldowns, sign-in ──
 

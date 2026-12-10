@@ -62,4 +62,10 @@ class LosslessRoutePolicyTest {
         assertEquals(emptySet<String>(), recovering.excluded())
         assertTrue(recovering.failed(null))
     }
+
+    @Test fun canonicalSourceAlwaysNeedsFlacButOtherSourcesKeepTheirDefaultPolicy() {
+        assertTrue(LosslessRoutePolicy.requiresFlac(false, "audio.lossless.flac"))
+        assertFalse(LosslessRoutePolicy.requiresFlac(false, "fixture.other"))
+        assertTrue(LosslessRoutePolicy.requiresFlac(true, "fixture.other"))
+    }
 }

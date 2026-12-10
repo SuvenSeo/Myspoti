@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 12.0.1
+
+- **Lossless FLAC:** A normal replay no longer skips a source that just worked. Temporary lookup failures are not remembered as proof a recording is absent. Spotify remains the fallback when the preferred lossless source cannot play.
+- **Manual source switching:** The picker distinguishes a timeout, an unavailable source, a confirmed no-match and a result that does not offer FLAC. An in-progress lookup does not take over after you change tracks or sources.
+- **Extension update:** After updating Sonnet, open **Settings → Playback → Sources → Lossless FLAC → Update** if offered. This updates the extension in place using the usual approval prompt.
+
 ## 12.0.0
 
 - **Immersive Edition:** Turn on **Settings → Display → Immersive Edition** for artwork-led Home, Continue Listening when a session is available, album covers that move from Home into the album page, focused listening lyrics, and a queue laid out like a setlist. The existing look stays the default.

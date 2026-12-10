@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var EXT_VERSION = '1.2.0';
+  var EXT_VERSION = '1.2.1';
   var DEFAULT_UA = 'LosslessFLAC-Myspoti/' + EXT_VERSION + ' (Android; Myspoti Extension API/1)';
   var STREAM_CACHE_MS = 180000;
 
@@ -3645,7 +3645,22 @@
     } catch (e) {}
   }
 
-  function resolveAudioCandidates(rawTrack, wantTier, forDownload, maxCount, skipCode, traceOut) {
+  // The existing adapters mostly collapse unavailable / blocked / missing to null: do not
+  // mistake that ambiguity for a proved catalog no-match. Explicit negatives can be counted
+  // only when every eligible lookup completed with that evidence.
+  function audioMiss(evidence) {
+    if (!hostHas('results')) return null;
+    if (evidence.budget) return { outcome: 'network', detail: 'Timeout: the audio lookup budget ran out.' };
+    if (evidence.errors) return { outcome: 'network', detail: 'Provider error: an audio source did not complete.' };
+    if (!evidence.skipped && evidence.misses > 0 && evidence.misses === evidence.attempted) return { outcome: 'not-found' };
+    return { outcome: 'network', detail: 'Unverified: the audio lookup did not return a playable result.' };
+  }
+
+  function supportedAudioFormat(format) {
+    return format === 'flac' || format === 'dash-flac' || format === 'm4a' || format === 'mp3' || format === 'webm';
+  }
+
+  function resolveAudioCandidates(rawTrack, wantTier, forDownload, maxCount, skipCode, traceOut, evidence) {
     var track = normalizeTrackInput(rawTrack);
     if (!track.title) return [];
 
@@ -3656,6 +3671,7 @@
 
     for (var i = 0; i < order.length; i++) {
       if (!hasTime(1500)) {
+        if (evidence) evidence.budget = true;
         if (traceOut) traceOut.push('budget');
         break;
       }
@@ -3663,27 +3679,45 @@
       var fn = AUDIO_DISPATCH[code];
       if (!fn) continue;
       if (skipCode && code === skipCode) {
+        if (evidence) evidence.skipped = true;
         if (traceOut) traceOut.push(code + ':skip-retry');
         continue;
       }
       // In prefetch (`ahead`) mode, skip heavy multi-hop fallbacks if budget is tight
-      if (aheadMode && !hasTime(2800) && (code === 'youtube' || code === 'amazon')) continue;
+      if (aheadMode && !hasTime(2800) && (code === 'youtube' || code === 'amazon')) {
+        if (evidence) evidence.budget = true;
+        continue;
+      }
 
+      if (evidence) evidence.attempted++;
       var media = null;
       var tStart = Date.now();
       try {
         media = fn(track, wantTier, forDownload);
       } catch (e) {
         media = null;
+        if (evidence) evidence.errors++;
         if (traceOut) traceOut.push(code + ':err');
       }
       var dt = Date.now() - tStart;
+      if (media && media.outcome === 'not-found') {
+        if (evidence) evidence.misses++;
+        if (traceOut) traceOut.push(code + ':no-match');
+        continue;
+      }
+      if (evidence && !hasTime(1)) evidence.budget = true;
 
       if (!media) {
         if (traceOut && dt >= 40) traceOut.push(code + ':0(' + dt + 'ms)');
         continue;
       }
 
+      // An unknown format used to fall into the stream serializer's FLAC branch.
+      if (evidence && !supportedAudioFormat(media.format)) {
+        evidence.errors++;
+        if (traceOut) traceOut.push(code + ':unknown-format');
+        continue;
+      }
       media._code = code;
       var isLossless = media.format === 'flac' || media.format === 'dash-flac';
       if (wantLossless && !isLossless) {
@@ -3712,8 +3746,11 @@
   // ── Hook: `audio-source` (15s host limit -> 13.2s / 9.5s ahead budget) ──────
 
   myspoti.provide('audio-source', function (input) {
-    if (!settingBool('enable_audio_stream', true)) return null;
+    if (!settingBool('enable_audio_stream', true)) {
+      return hostHas('results') ? { outcome: 'network', detail: 'Unverified: audio streaming is disabled in the extension.' } : null;
+    }
     var isAhead = !!(input && input.ahead);
+    var isRetry = !isAhead && !!(input && input.again === true);
     return withBudget(isAhead ? BUDGET.ahead : BUDGET.audio, isAhead, function () {
       var t0 = Date.now();
       var track = normalizeTrackInput(input);
@@ -3732,10 +3769,10 @@
         delete memStreamCache[cacheKey];
       }
 
-      // If Myspoti re-asks non-ahead within 25s (`again = true` because ExoPlayer failed to open URL),
-      // skip the provider we just served so we fail over cleanly to the next working source.
+      // The host marks a transport-open retry explicitly. A replay, a duplicate resolve or a
+      // foreground request on an older host is not proof that the last provider failed.
       var skipCode = '';
-      if (!isAhead) {
+      if (isRetry) {
         var prev = recentStreamPick[trackKey];
         if (prev && (Date.now() - prev.at) < 25000) {
           skipCode = prev.code || '';
@@ -3743,7 +3780,8 @@
       }
 
       var trace = [];
-      var candidates = resolveAudioCandidates(track, wantTier, false, 1, skipCode, trace);
+      var evidence = { budget: false, errors: 0, skipped: false, misses: 0, attempted: 0 };
+      var candidates = resolveAudioCandidates(track, wantTier, false, 1, skipCode, trace, evidence);
       var media = candidates[0];
       var elapsed = Date.now() - t0;
       var label = (track.artist ? (track.artist + ' - ') : '') + track.title;
@@ -3752,11 +3790,14 @@
         var missSummary = label + ' [' + (trace.length ? trace.join(', ') : 'nessuna fonte attiva') + ']';
         if (!isAhead) appendDiag('audio-miss', missSummary);
         log('audio-miss (' + elapsed + 'ms): ' + missSummary);
-        return hostHas('results') ? { outcome: 'not-found' } : null;
+        return audioMiss(evidence);
       }
 
       var stream = toStreamSource(media, track);
-      if (!stream) return null;
+      if (!stream) {
+        evidence.errors++;
+        return audioMiss(evidence);
+      }
 
       if (isAhead) {
         memStreamCache[cacheKey] = {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1
+
+- Ordinary repeated playback lookups are no longer treated as open failures.
+- A lookup that times out or cannot verify a result no longer claims there is no match.
+- Unknown audio formats are not labeled FLAC.
+
 ## 1.2.0
 
 - **Sources published.** `src/*.js` are the nine files `main.js` is made of; `python3 scripts/build.py`
