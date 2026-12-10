@@ -118,7 +118,7 @@ private class Page(private val context: Context) {
         }
         block(c, s(R.string.recap2_poster_note), MARGIN, H - 62f, W - MARGIN * 2 - 220f, type(21f, Typeface.NORMAL, fade(PAPER, 120)), 1, 15f)
         val mark = type(28f, Typeface.BOLD, fade(PAPER, 160), tracking = 0.16f).apply { textAlign = Paint.Align.RIGHT }
-        c.drawText("Myspoti", W - MARGIN, H - 42f, mark)
+        c.drawText("MySpoti", W - MARGIN, H - 42f, mark)
     }
 
     private fun monthName(stats: RecapStats): String {

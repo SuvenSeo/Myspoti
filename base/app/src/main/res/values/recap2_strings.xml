@@ -50,7 +50,7 @@
     <string name="recap2_next_milestone">Next: %1$s</string>
 
     <string name="recap2_account_title">What these numbers are</string>
-    <string name="recap2_account_note">Counted here: everything Sonnet played on this phone, downloads and local files included. Plays made in Spotify\'s own app, on another device or another phone are not in these figures.</string>
+    <string name="recap2_account_note">Counted here: everything MySpoti played on this phone, downloads and local files included. Plays made in Spotify\'s own app, on another device or another phone are not in these figures.</string>
     <string name="recap2_account_since">Counting since %1$s.</string>
     <string name="recap2_account_offline">%1$d of these played offline: Spotify\'s own stats never saw them.</string>
     <string name="recap2_account_unknown">%1$d listens come from a record that did not say whether the phone was online.</string>
@@ -97,6 +97,6 @@
     <string name="recap2_poster_quiet">A quiet month: nothing played twice.</string>
     <string name="recap2_poster_artist">Most heard: %1$s</string>
     <string name="recap2_poster_streak">%1$d days in a row</string>
-    <string name="recap2_poster_note">Counted from what Sonnet played on this phone.</string>
+    <string name="recap2_poster_note">Counted from what MySpoti played on this phone.</string>
     <string name="recap2_all_time">All time</string>
 </resources>

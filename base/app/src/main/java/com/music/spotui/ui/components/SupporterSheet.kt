@@ -69,7 +69,7 @@ private fun accentName(a: Accent) = when (a) {
 }
 
 private fun iconMark(a: Accent) = when (a) {
-    Accent.GREEN -> R.drawable.ic_launcher_foreground
+    Accent.GREEN -> R.drawable.myspoti_brand_tile
     Accent.BLUE -> R.drawable.ic_launcher_foreground_blue
     Accent.PURPLE -> R.drawable.ic_launcher_foreground_purple
     Accent.PINK -> R.drawable.ic_launcher_foreground_pink

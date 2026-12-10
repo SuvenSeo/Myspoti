@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launch screen mark: the launcher wave, smaller and centred. -->
+<!-- Keep the complete brand tile inside Android's circular splash icon mask. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/ic_launcher_foreground"
-    android:inset="22%" />
+    android:drawable="@drawable/myspoti_brand_tile"
+    android:inset="26%" />
