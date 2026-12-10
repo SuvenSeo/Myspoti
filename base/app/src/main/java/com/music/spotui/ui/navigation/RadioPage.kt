@@ -7,6 +7,7 @@
 package com.music.spotui.ui.navigation
 
 import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import app.myspoti.engine.R
-import com.music.spotui.data.api.Response
 import com.music.spotui.data.preferences.getRecentItems
 import com.music.spotui.di.Graph
 import com.music.spotui.radio.RadioBrowserApi
@@ -52,8 +53,8 @@ import com.music.spotui.ui.immersive.components.ImmersiveListRow
 import com.music.spotui.ui.immersive.components.ImmersiveMessageState
 import com.music.spotui.ui.immersive.components.SectionHeader
 import com.music.spotui.ui.immersive.components.immersiveClickable
-import com.music.spotui.ui.immersive.components.immersiveSongListSkeleton
 import com.music.spotui.ui.immersive.pages.ImmersivePage
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -72,31 +73,48 @@ fun RadioPage(navController: NavController) {
 
     // The directory's answer: a new attempt re-asks it.
     var attempt by remember { mutableIntStateOf(0) }
-    val popular by produceState<Response<List<RadioStation>>>(Response.Loading(), attempt) {
-        value = Response.Loading()
-        value = runCatching { RadioBrowserApi.topStations(limit = 30) }.fold(
-            onSuccess = { Response.Success(it) },
-            onFailure = { Response.Error(it.message.orEmpty()) },
-        )
+    var directoryUnavailable by remember { mutableStateOf(false) }
+    val popular by produceState(RadioBrowserApi.curatedPopular, attempt) {
+        directoryUnavailable = false
+        value = RadioBrowserApi.curatedPopular
+        try {
+            val top = RadioBrowserApi.topStations(limit = 30)
+            val names = RadioBrowserApi.curatedPopular.map { it.name.lowercase() }.toSet()
+            value = (top.filterNot { it.name.lowercase() in names } + RadioBrowserApi.curatedPopular)
+                .distinctBy { it.stationUuid }
+        } catch (_: java.io.IOException) {
+            directoryUnavailable = true
+        }
     }
 
-    // Favourites and the artists behind the last songs: both read on this phone, no request.
     val favourites = RadioFavoritesStore.list()
     val artists = remember { recentArtists(context) }
     val nowPlayingArtist = Graph.currentSongState.singer.value.trim()
     val seed = nowPlayingArtist.ifBlank { artists.firstOrNull()?.first.orEmpty() }
-
-    // A station for a name: the directory's best match, or its most played station when the name
-    // has none (or when there is no name to go on). Nothing starts twice or in a wrong order.
-    val startRadio: (String) -> Unit = { query ->
+    var stationRequest by remember { mutableStateOf<Job?>(null) }
+    val playStation: (RadioStation) -> Unit = { station ->
+        stationRequest?.cancel()
+        RadioPlayer.play(station)
+    }
+    val startRadio: (String, Boolean) -> Unit = { query, allowPopularFallback ->
+        stationRequest?.cancel()
         haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-        scope.launch {
-            val station = runCatching {
-                (if (query.isBlank()) emptyList() else RadioBrowserApi.search(query = query, limit = 1))
-                    .firstOrNull()
-                    ?: RadioBrowserApi.topStations(limit = 1).firstOrNull()
-            }.getOrNull()
+        stationRequest = scope.launch {
+            val station = try {
+                val match = query.takeIf { it.isNotBlank() }
+                    ?.let { RadioBrowserApi.search(query = it, limit = 1).firstOrNull() }
+                match ?: popular.firstOrNull().takeIf { allowPopularFallback }
+            } catch (_: java.io.IOException) {
+                if (!allowPopularFallback) {
+                    Toast.makeText(context, R.string.live_radio_error, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                popular.firstOrNull().takeIf { allowPopularFallback }
+            }
             if (station != null) RadioPlayer.play(station)
+            else if (query.isNotBlank() && !allowPopularFallback) {
+                Toast.makeText(context, context.getString(R.string.radio_artist_no_match, query), Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -111,7 +129,7 @@ fun RadioPage(navController: NavController) {
                     text = stringResource(R.string.radio_start_title),
                     icon = Icons.Rounded.PlayArrow,
                     filled = true,
-                    onClick = { startRadio(seed) },
+                    onClick = { startRadio(seed, true) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -137,36 +155,25 @@ fun RadioPage(navController: NavController) {
                     subtitle = stringResource(R.string.radio_artist_station_hint),
                     imageUrl = artist.second,
                     round = true,
-                    onClick = { startRadio(artist.first) },
+                    onClick = { startRadio(artist.first, false) },
                 )
             }
         }
 
         if (favourites.isNotEmpty()) {
             item(key = "radio:saved-header") { SectionHeader(stringResource(R.string.radio_your_stations)) }
-            items(favourites, key = { "radio:saved:" + it.stationUuid }) { StationRow(it) }
+            items(favourites, key = { "radio:saved:" + it.stationUuid }) { StationRow(it, playStation) }
         }
 
         item(key = "radio:popular-header") { SectionHeader(stringResource(R.string.live_radio_popular)) }
-        when (val state = popular) {
-            is Response.Loading -> immersiveSongListSkeleton(keyPrefix = "radio:skeleton")
-            is Response.Error -> item(key = "radio:failed") {
+        items(popular, key = { "radio:" + it.stationUuid }) { StationRow(it, playStation) }
+        if (directoryUnavailable) {
+            item(key = "radio:failed") {
                 ImmersiveMessageState(
-                    message = stringResource(R.string.radio_empty_stations),
+                    message = stringResource(R.string.live_radio_error),
                     actionLabel = stringResource(R.string.home_retry),
                     onAction = { attempt++ },
                 )
-            }
-            is Response.Success -> if (state.data.isEmpty()) {
-                item(key = "radio:empty") {
-                    ImmersiveMessageState(
-                        message = stringResource(R.string.radio_empty_stations),
-                        actionLabel = stringResource(R.string.home_retry),
-                        onAction = { attempt++ },
-                    )
-                }
-            } else {
-                items(state.data, key = { "radio:" + it.stationUuid }) { StationRow(it) }
             }
         }
 
@@ -195,7 +202,7 @@ private fun recentArtists(context: Context): List<Pair<String, String?>> =
 
 /** A station as a row: tap to play it, the heart saves it to this phone's favourites. */
 @Composable
-private fun StationRow(station: RadioStation) {
+private fun StationRow(station: RadioStation, onPlay: (RadioStation) -> Unit) {
     val currentId by Graph.currentSongState.songId
     val current = currentId == RadioPlayer.songIdFor(station)
     val fav = RadioFavoritesStore.isFavorite(station.stationUuid)
@@ -204,7 +211,7 @@ private fun StationRow(station: RadioStation) {
         subtitle = stationSubtitle(station),
         imageUrl = station.favicon.ifBlank { null },
         round = false,
-        onClick = { RadioPlayer.play(station) },
+        onClick = { onPlay(station) },
         playing = current && Graph.currentSongState.playingState.value,
         trailing = {
             Icon(
