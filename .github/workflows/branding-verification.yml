@@ -1,0 +1,56 @@
+name: MySpoti branding verification
+on:
+  push:
+    branches: ["prep/myspoti-liquid-glass"]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: base
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build and verify the MySpoti Green chooser
+        run: |
+          set -euo pipefail
+          # Maven Central's repo1 hostname returned HTTP 429 for the instrumented Android SDK.
+          # Resolve the identical, pinned artifact from Central's alternate official hostname.
+          maven_repo="$RUNNER_TEMP/robolectric-m2"
+          v=15-robolectric-12650502-i7
+          sub="org/robolectric/android-all-instrumented/$v"
+          dest="$maven_repo/$sub"
+          mkdir -p "$dest"
+          curl -fSsL --retry 5 --retry-all-errors --retry-max-time 150 --max-time 120 "https://repo.maven.apache.org/maven2/$sub/android-all-instrumented-$v.jar" -o "$dest/android-all-instrumented-$v.jar"
+          curl -fSsL --retry 5 --retry-all-errors --retry-max-time 60 --max-time 30 "https://repo.maven.apache.org/maven2/$sub/android-all-instrumented-$v.pom" -o "$dest/android-all-instrumented-$v.pom"
+          echo "33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f  $dest/android-all-instrumented-$v.jar" | sha256sum -c -
+          echo "240192e23c3804d261947eca9cc7de028fcd6955d7f97ab1a7cd3d1315019e71  $dest/android-all-instrumented-$v.pom" | sha256sum -c -
+          export ROBOLECTRIC_TEST_MAVEN_LOCAL="$maven_repo"
+          cat > "$RUNNER_TEMP/robolectric-central.gradle" <<'GRADLE'
+          allprojects {
+            tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+              systemProperty('robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2')
+              systemProperty('maven.repo.local', System.getenv('ROBOLECTRIC_TEST_MAVEN_LOCAL'))
+            }
+          }
+          GRADLE
+          ./gradlew -I "$RUNNER_TEMP/robolectric-central.gradle" :app:testDebugUnitTest --tests "*MySpotiGreenAccentTest"
+          ./gradlew :app:assembleDebug
+
+      - name: Save checks
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: myspoti-branding-verification
+          path: base/app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
