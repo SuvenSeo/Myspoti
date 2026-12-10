@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 12.0.2
+
+- **Opt-in Home Glass:** In Settings → Display, turn on Immersive Edition and then Home Glass to let Continue Listening artwork tint the page behind the greeting and filters. The artwork fades into a frosted Play control. The Classic layout and existing bottom navigation are unchanged.
+- **FLAC reliability:** Includes the 12.0.1 improvements. You can update directly from 12.0.0. If Settings → Playback → Sources offers an update for Lossless FLAC, apply it there too.
+
 ## 12.0.1
 
 - **Lossless FLAC:** A normal replay no longer skips a source that just worked. Temporary lookup failures are not remembered as proof a recording is absent. Spotify remains the fallback when the preferred lossless source cannot play.
