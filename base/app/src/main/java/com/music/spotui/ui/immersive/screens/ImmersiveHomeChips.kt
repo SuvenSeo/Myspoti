@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,7 +40,7 @@ import com.music.spotui.ui.immersive.Immersive
 private val ChipShape = RoundedCornerShape(12.dp)
 
 /**
- * Filter pills rather than a tab row: squarish rounded rectangles, the selected one inverted.
+ * Scrollable filter chips rather than a tab row.
  * They scroll sideways so a long label set never squeezes the text, and the gutter padding sits
  * inside the scroll so it scrolls with them. Shared by the Home facets, the Search filters and
  * the Library kinds.
@@ -71,17 +73,18 @@ internal fun ImmersiveChip(
     onClick: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
+    val chipShape = if (homeGlass) CircleShape else shape
     Box(
         modifier = (if (homeGlass) {
-            if (selected) Modifier.frontRowGlass(shape, selected = true) else Modifier.clip(shape)
-        } else Modifier.clip(shape).background(if (selected) Immersive.Text else Immersive.Raised))
+            if (selected) Modifier.frontRowGlass(chipShape, selected = true) else Modifier.clip(chipShape)
+        } else Modifier.clip(chipShape).background(if (selected) Immersive.Text else Immersive.Raised))
             // Only a pill that is not already selected has anything to report: re-tapping the
             // current one changes nothing, so buzzing for it would be feedback for a no-op.
             .clickable(role = Role.Button) {
                 if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .then(if (homeGlass) Modifier.heightIn(min = 48.dp).semantics { this.selected = selected } else Modifier)
+            .then(if (homeGlass) Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).semantics { this.selected = selected } else Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -103,7 +106,8 @@ private val JoinedEnd = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, 
 /**
  * The Home facets as Spotify shows them: All, Music, Podcasts, Audiobooks; once one is picked, a
  * close chip, the picked one, and joined to it the chips it opens (Following: only what the user
- * follows), which slide out of it. A label Spotify sent is shown as it came (in the app's language).
+ * follows), which slide out of it. Home Glass keeps even joined chips fully rounded.
+ * A label Spotify sent is shown as it came (in the app's language).
  */
 @Composable
 internal fun ImmersiveHomeFacets(
@@ -127,7 +131,7 @@ internal fun ImmersiveHomeFacets(
         }
         // Back to everything.
         Box(
-            (if (homeGlass) Modifier.clip(ChipShape).heightIn(min = 48.dp)
+            (if (homeGlass) Modifier.clip(CircleShape).size(48.dp)
                 else Modifier.clip(ChipShape).background(Immersive.Raised))
                 .clickable(role = Role.Button) { select("") }.padding(horizontal = 8.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
