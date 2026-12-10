@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Myspoti launcher mark: one rounded wave line (adaptive-icon safe zone). -->
+<!-- MySpoti: vector trace of the approved brand artwork. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:pathData="M27.25,55.11 L27.25,60.64 A4.95,4.95 0 0 0 37.15,60.64 L37.15,45.97 A5.67,5.67 0 0 1 48.5,45.97 L48.5,62.72 A5.12,5.12 0 0 0 58.74,62.72 L58.74,52.89 A5.36,5.36 0 0 1 69.47,52.89 L69.47,58.57 Q69.47,65.07 75.97,65.07 L80.96,65.07" android:strokeColor="#AF7AF6" android:strokeWidth="6.44"
-        android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <group android:scaleX="0.085" android:scaleY="0.085" android:translateX="0.747500" android:translateY="9.982750">
+        <path android:fillColor="#AF7AF6" android:pathData="M280,621 C280,535 320,444 385,391 C436,347 492,319 557,319 C631,319 683,366 683,432 C683,477 656,522 667,527 C674,531 684,516 700,497 C736,451 779,413 825,413 C866,413 895.5,443.5 895.5,483 C895.5,519 875,558 874,584 C873,599 880,604 892,600 C911,594 921,576 937,573.7 C958,570 973,586.8 973,607.5 C973,657 917,716.7 857,716.7 C808,716.7 777,682 777,636 C777,607 787.2,579 795.6,551 C803,527 799.4,512 784.4,512 C764,512 750,534 731,562 C683,635 655,707.3 599,707.3 C559,707.3 535,674 535,633 C535,581 584,512 584,471 C584,448 569,432.6 542,432.6 C466,432.6 368.8,545 368.8,665 C369,692.5 355.5,711 336,711 C306,711 280,674 280,621 Z" />
+    </group>
 </vector>

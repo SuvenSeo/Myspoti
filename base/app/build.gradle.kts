@@ -38,11 +38,11 @@ android {
     // "-beta" as in UpdateChecker.isBeta, one predicate for the app id, the label and the log stripping.
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
     defaultConfig {
-        // The name is Sonnet; the id stays Myspoti's. An audio-source extension can verify the app
+        // The display name is MySpoti; the existing package IDs stay unchanged. An audio-source extension can verify the app
         // it runs in through Android key attestation, whose chain carries the package name, so the
         // id does not move again: 5.0.0–5.2.1's rename had every song answer "not available".
         applicationId = if (automixLab) "app.myspoti.automixlab" else if (beta) "app.myspoti" else "app.myspoti.stable"
-        manifestPlaceholders["appLabel"] = if (automixLab) "Sonnet Mix Lab" else if (beta) "Sonnet Beta" else "Sonnet v5"
+        manifestPlaceholders["appLabel"] = if (automixLab) "MySpoti Mix Lab" else if (beta) "MySpoti Beta" else "MySpoti"
         // The adb command line (com.music.spotui.cli): betas and debug builds only.
         manifestPlaceholders["cliEnabled"] = beta.toString()
         minSdk = 29
@@ -92,7 +92,7 @@ android {
         debug {
             // Installs next to the release apps (own data, own sign-in).
             if (!automixLab) applicationIdSuffix = ".dev"
-            manifestPlaceholders["appLabel"] = if (automixLab) "Sonnet Mix Lab" else "Sonnet dev"
+            manifestPlaceholders["appLabel"] = if (automixLab) "MySpoti Mix Lab" else "MySpoti dev"
             manifestPlaceholders["cliEnabled"] = "true"
         }
         release {
@@ -103,7 +103,7 @@ android {
             // beta on the test phone without replacing the signed beta installed there.
             if (findProperty("overDev") != null && !automixLab) {
                 applicationIdSuffix = ".dev"
-                manifestPlaceholders["appLabel"] = "Sonnet dev"
+                manifestPlaceholders["appLabel"] = "MySpoti dev"
             }
             isMinifyEnabled = true
             isShrinkResources = true
