@@ -1,0 +1,39 @@
+name: Android Home Glass preview
+on:
+  workflow_dispatch:
+  push:
+    branches: ["preview/sonnet-home-glass"]
+permissions:
+  contents: read
+concurrency:
+  group: home-glass-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Render native Compose Home in light and dark
+        working-directory: base
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            --tests '*ScreenShotsTest.homeGlass*' --tests '*ImmersiveFrontRowTest' \
+            -Droborazzi.test.record=true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-home-glass
+          path: |
+            base/app/build/outputs/roborazzi/
+            base/app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.rounded.Close
@@ -27,6 +28,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.music.spotui.ui.immersive.Immersive
@@ -44,13 +47,14 @@ private val ChipShape = RoundedCornerShape(12.dp)
 internal fun ImmersiveChipRow(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = Immersive.Gutter,
+    verticalPadding: Dp = 6.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(PaddingValues(horizontal = horizontalPadding, vertical = 6.dp)),
+            .padding(PaddingValues(horizontal = horizontalPadding, vertical = verticalPadding)),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -63,25 +67,28 @@ internal fun ImmersiveChip(
     label: String,
     selected: Boolean,
     shape: androidx.compose.ui.graphics.Shape = ChipShape,
+    homeGlass: Boolean = false,
     onClick: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     Box(
-        modifier = Modifier
-            .clip(shape)
-            .background(if (selected) Immersive.Text else Immersive.Raised)
+        modifier = (if (homeGlass) {
+            if (selected) Modifier.frontRowGlass(shape, selected = true) else Modifier.clip(shape)
+        } else Modifier.clip(shape).background(if (selected) Immersive.Text else Immersive.Raised))
             // Only a pill that is not already selected has anything to report: re-tapping the
             // current one changes nothing, so buzzing for it would be feedback for a no-op.
             .clickable(role = Role.Button) {
                 if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
+            .then(if (homeGlass) Modifier.heightIn(min = 48.dp).semantics { this.selected = selected } else Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             style = Immersive.Subhead.copy(
-                color = if (selected) Immersive.Page else Immersive.Text,
+                color = if (selected && !homeGlass) Immersive.Page else Immersive.Text,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
             ),
             maxLines = 1,
@@ -106,21 +113,24 @@ internal fun ImmersiveHomeFacets(
     select: (String) -> Unit,
     /** Room at the row's ends; Home's facets bar insets them from its own rounded edge. */
     horizontalPadding: Dp = Immersive.Gutter,
+    homeGlass: Boolean = false,
 ) {
     val parent = com.music.spotui.data.entity.HomeSubChips.parentOf(facet) ?: facet
     val subs = com.music.spotui.data.entity.HomeSubChips.byParent[parent].orEmpty()
-    ImmersiveChipRow(horizontalPadding = horizontalPadding) {
+    ImmersiveChipRow(horizontalPadding = horizontalPadding, verticalPadding = if (homeGlass) 1.dp else 6.dp) {
         if (facet.isEmpty()) {
-            ImmersiveChip(labels[""].orEmpty(), selected = true) {}
+            ImmersiveChip(labels[""].orEmpty(), selected = true, homeGlass = homeGlass) {}
             for (id in listOfNotNull("music-chip", "podcasts-chip".takeIf { podcasts }, "audiobooks-chip".takeIf { podcasts })) {
-                ImmersiveChip(labels[id].orEmpty(), selected = false) { select(id) }
+                ImmersiveChip(labels[id].orEmpty(), selected = false, homeGlass = homeGlass) { select(id) }
             }
             return@ImmersiveChipRow
         }
         // Back to everything.
         Box(
-            Modifier.clip(ChipShape).background(Immersive.Raised).clickable(role = Role.Button) { select("") }
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+            (if (homeGlass) Modifier.clip(ChipShape).heightIn(min = 48.dp)
+                else Modifier.clip(ChipShape).background(Immersive.Raised))
+                .clickable(role = Role.Button) { select("") }.padding(horizontal = 8.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
         ) {
             androidx.compose.material3.Icon(
                 androidx.compose.material.icons.Icons.Rounded.Close, contentDescription = labels[""],
@@ -129,16 +139,17 @@ internal fun ImmersiveHomeFacets(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             ImmersiveChip(labels[parent] ?: subs.firstOrNull { it.first == parent }?.second.orEmpty(), selected = true,
-                shape = if (subs.isEmpty()) ChipShape else JoinedStart) { select(parent) }
+                shape = if (subs.isEmpty()) ChipShape else JoinedStart, homeGlass = homeGlass) { select(parent) }
+            val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
             subs.forEachIndexed { i, (id, label) ->
                 // Slides out of the picked chip the first time it shows.
-                val shown = androidx.compose.runtime.remember(id) { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
+                val shown = androidx.compose.runtime.remember(id, reduceMotion, homeGlass) { androidx.compose.animation.core.MutableTransitionState(homeGlass && reduceMotion).apply { targetState = true } }
                 androidx.compose.animation.AnimatedVisibility(
                     visibleState = shown,
                     enter = androidx.compose.animation.expandHorizontally(expandFrom = Alignment.Start) + androidx.compose.animation.fadeIn(),
                 ) {
                     ImmersiveChip(label, selected = facet == id,
-                        shape = if (i == subs.lastIndex) JoinedEnd else RoundedCornerShape(4.dp)) { select(id) }
+                        shape = if (i == subs.lastIndex) JoinedEnd else RoundedCornerShape(4.dp), homeGlass = homeGlass) { select(id) }
                 }
             }
         }

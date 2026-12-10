@@ -49,6 +49,13 @@ import com.music.spotui.ui.immersive.player.ImmersivePlayer
 import com.music.spotui.ui.immersive.player.ImmersivePlayerActions
 import com.music.spotui.ui.immersive.player.ImmersivePlayerState
 import com.music.spotui.ui.immersive.player.ImmersiveRepeat
+import com.music.spotui.ui.immersive.screens.FrontRowAtmosphere
+import com.music.spotui.ui.immersive.screens.FrontRowGlassContinueCard
+import com.music.spotui.ui.immersive.screens.FrontRowSession
+import com.music.spotui.ui.immersive.screens.HomeFacetsBar
+import com.music.spotui.ui.immersive.screens.rememberFrontRowFrost
+import com.music.spotui.ui.immersive.shell.ImmersiveFloatingHeader
+import com.music.spotui.ui.immersive.shell.immersiveHeaderContentPadding
 import com.music.spotui.ui.immersive.shell.ImmersiveLargeTitle
 import com.music.spotui.ui.immersive.shell.TabBarContent
 import com.music.spotui.ui.navigation.Routes
@@ -189,6 +196,54 @@ class ScreenShotsTest {
             }
         }
         TabBarContent(Routes.Home.route, {}, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = Immersive.Gutter).padding(bottom = 28.dp))
+    }
+
+    @Test
+    fun homeGlassDark() = dark("home-glass", ::assertHomeGlass) { homeGlassFixture() }
+
+    @Test
+    fun homeGlassLight() = light("home-glass", ::assertHomeGlass) { homeGlassFixture() }
+
+    private fun assertHomeGlass(frame: Bitmap) {
+        val width = frame.width
+        val height = frame.height
+        // Fixture's sharp reds must survive; all-gray placeholder is not a passing shot.
+        val coverRed = (width / 5..width * 4 / 5 step 12).sumOf { x ->
+            (height / 6..height / 3 step 12).count { y ->
+                val c = frame.getPixel(x, y)
+                android.graphics.Color.red(c) > 125 &&
+                    android.graphics.Color.red(c) > android.graphics.Color.green(c) + 50
+            }
+        }
+        assertTrue("Source art never reached the Home card", coverRed > 12)
+        val corner = frame.getPixel(width / 50, height / 18)
+        assertTrue("Artwork did not reach the atmosphere above the card",
+            android.graphics.Color.red(corner) > android.graphics.Color.green(corner) + 8)
+    }
+
+    /** Test-only layout with the production Home stage, controls and exact sharp/frost request. */
+    @Composable
+    private fun homeGlassFixture() = page {
+        val session = FrontRowSession("spotify:track:fixture", "Afterglow", "North Coast", sleeve(), false)
+        val ready = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        val frost = rememberFrontRowFrost(session.cover.takeIf { ready.value })
+        FrontRowAtmosphere(frost, Modifier.fillMaxWidth().height(545.dp))
+        Column(Modifier.fillMaxWidth().padding(top = immersiveHeaderContentPadding() + 56.dp)) {
+            FrontRowGlassContinueCard(session, frost, { ready.value = true }, {}, {})
+            SectionHeader("Recently opened")
+            shelf("Recently opened")
+            SectionHeader("For your library")
+            shelf("For your library")
+        }
+        ImmersiveFloatingHeader("Good evening", collapse = { 0f }) { profileDisc() }
+        HomeFacetsBar(
+            facet = "", labels = mapOf("" to "All", "music-chip" to "Music",
+                "podcasts-chip" to "Podcasts", "audiobooks-chip" to "Audiobooks"),
+            podcasts = true, select = {}, visible = { 0f }, homeGlass = true,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+        TabBarContent(Routes.Home.route, {}, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .padding(horizontal = Immersive.Gutter).padding(bottom = 28.dp))
     }
 
     @Composable

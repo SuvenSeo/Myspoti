@@ -1,6 +1,10 @@
 package com.music.spotui.ui.immersive.screens
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -158,6 +163,79 @@ internal fun FrontRowContinueCard(session: FrontRowSession, onOpen: () -> Unit, 
                     tint = Color.Black,
                     modifier = Modifier.size(30.dp),
                 )
+            }
+        }
+    }
+}
+
+/** Full-bleed album art floats over the same still frost as the Home stage. */
+@Composable
+internal fun FrontRowGlassContinueCard(
+    session: FrontRowSession,
+    frost: Bitmap?,
+    onArtworkReady: () -> Unit,
+    onOpen: () -> Unit,
+    onToggle: () -> Unit,
+) {
+    val shape = RoundedCornerShape(30.dp)
+    val footerShape = RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp, topStart = 19.dp, topEnd = 19.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter).padding(top = 8.dp, bottom = 20.dp)
+            .clip(shape).background(Color(0xFF17161C))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.32f),
+                Color.White.copy(alpha = 0.04f), Color.White.copy(alpha = 0.22f))), shape)
+            .clickable(role = Role.Button, onClick = onOpen).testTag("sonnet_front_row_continue"),
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.73f).padding(1.dp).clip(
+            RoundedCornerShape(topStart = 29.dp, topEnd = 29.dp, bottomStart = 2.dp, bottomEnd = 2.dp))) {
+            FrontRowSharpArtwork(session.cover, onArtworkReady, Modifier.matchParentSize())
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                0f to Color.Black.copy(alpha = 0.40f), 0.36f to Color.Transparent,
+                0.75f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.22f),
+            )))
+            Text(
+                stringResource(R.string.immersive_front_row_continue),
+                style = Immersive.Subhead.copy(color = Color.White, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp),
+                modifier = Modifier.align(Alignment.TopStart).padding(15.dp)
+                    .background(Color(0xC716151A), CircleShape).border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            )
+        }
+        Box(Modifier.fillMaxWidth().clip(footerShape)) {
+            frost?.let { bitmap ->
+                androidx.compose.foundation.Image(
+                    androidx.compose.runtime.remember(bitmap) { bitmap.asImageBitmap() }, null,
+                    Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                )
+            }
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
+                Color(0xC717161D), Color(0xDC141319),
+            ))))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 19.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(session.title, style = Immersive.Headline.copy(color = Color.White, fontSize = 28.sp,
+                        lineHeight = 32.sp, fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (session.artist.isNotBlank()) {
+                        Text(session.artist, style = Immersive.Subhead.copy(color = Color.White.copy(alpha = 0.84f)),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Box(
+                    Modifier.size(54.dp).frontRowGlass(CircleShape, selected = true, onArtwork = true)
+                        .clickable(role = Role.Button, onClick = onToggle).testTag("sonnet_front_row_toggle"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (session.playing) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(if (session.playing) R.string.immersive_front_row_open else R.string.immersive_front_row_resume),
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
             }
         }
     }
