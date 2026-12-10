@@ -1,0 +1,89 @@
+name: Complete Spotless 13.0.0 publication
+on:
+  push:
+    branches: ["release/publish-spotless-13.0.0-retry"]
+    paths: [".github/workflows/publish-spotless-13-retry.yml"]
+concurrency:
+  group: sonnet-stable-publish
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'SuvenSeo/Myspoti'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE: 21a0e72bed12c1ecd7a34e987272ea66fffdca3c
+      PRIOR_RUN: 48598963360
+      TAG: v13.0.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE }}
+      - name: Read back the verified artifacts
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = 3e59d19f2647de08138e4e27103f0903ba888114
+          test "$(git ls-remote origin refs/heads/release/publish-spotless-13.0.0-retry | cut -f1)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/149339465072" | jq -e '
+            .head_sha == "158a4d339f79d6a337094c1271097b08021d3123" and .run_id == 48598963360 and .conclusion == "success"
+            and any(.steps[]; .name == "Upgrade from MySpoti 12.1.4 on Android" and .conclusion == "success")
+            and any(.steps[]; .name == "Verify Android upgrade metadata and signatures" and .conclusion == "success")'
+          gh run download "$PRIOR_RUN" --repo "$GITHUB_REPOSITORY" --name Spotless-13.0.0-verified-apks --dir "$RUNNER_TEMP/apks"
+          cd "$RUNNER_TEMP/apks"
+          cat > "$RUNNER_TEMP/sums" <<'SUMS'
+          6bfd27f7f66cc20086ad7faa69a6f99035cd5aa8ef55eef9dc55d779327f6acd  V5-Sonnet-13.0.0-ARMv8.apk
+          bca8b6d62086b6bc9eb097e833181abc1dd94943143c8b6b2c9699186579d6e9  V5-Sonnet-13.0.0-ARMv7.apk
+          5a58c14bdb0f46045164a073a29bf70f119a326664e32a33c528fd7ff2a01680  V5-Sonnet-13.0.0-universal.apk
+          5a58c14bdb0f46045164a073a29bf70f119a326664e32a33c528fd7ff2a01680  V5-Sonnet-13.0.0-TV.apk
+          SUMS
+          sha256sum -c "$RUNNER_TEMP/sums"
+          test "$(find . -maxdepth 1 -name '*.apk' | wc -l)" = 4
+
+      - name: Publish exactly the approved APKs
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name | grep -Fx v12.1.4
+          existing_tag="$(git ls-remote origin "refs/tags/$TAG" | cut -f1)"
+          test -z "$existing_tag" || test "$existing_tag" = "$SOURCE"
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          **MySpoti is now Spotless.** This update changes the Android app name, in-app branding, launcher icon and opening animation. It does not include new playback or extension changes.
+
+          Update from Settings → App → Version. Install over MySpoti without uninstalling. The APK filename keeps the existing Sonnet prefix for compatibility with the in-app updater.
+
+          Spotless is an independent project based on [Myspoti](https://github.com/kota-zo/myspoti), licensed under GPL-3.0. It is not affiliated with Spotify.
+          NOTES
+          listing="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -c --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)]')"
+          n="$(jq 'length' <<< "$listing")"
+          if [[ "$n" == 0 ]]; then
+            gh release create "$TAG" "$RUNNER_TEMP/apks/"*.apk --repo "$GITHUB_REPOSITORY" \
+              --target "$SOURCE" --title "Spotless 13.0.0" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          else
+            # Only resume a single draft of this exact authorized release. Never modify a public release.
+            test "$n" = 1
+            draft="$(jq -c '.[0]' <<< "$listing")"
+            jq -e --arg source "$SOURCE" '.draft and (.target_commitish == $source) and .name == "Spotless 13.0.0"' <<< "$draft"
+            for f in "$RUNNER_TEMP/apks/"*.apk; do
+              name="${f##*/}"
+              expected="$(sha256sum "$f" | cut -d' ' -f1)"
+              uploaded="$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .digest // "missing-digest"' <<< "$draft")"
+              if [[ -z "$uploaded" ]]; then
+                gh release upload "$TAG" "$f" --repo "$GITHUB_REPOSITORY"
+              else
+                test "$uploaded" = "sha256:$expected"
+              fi
+            done
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/latest.json"
+          jq -e '.tag_name == "v13.0.0" and .name == "Spotless 13.0.0" and (.assets | length) == 4 and (.draft | not) and (.prerelease | not)' "$RUNNER_TEMP/latest.json"
+          while read -r digest name; do
+            jq -e --arg name "$name" --arg digest "sha256:$digest" 'any(.assets[]; .name == $name and .digest == $digest)' "$RUNNER_TEMP/latest.json"
+          done < "$RUNNER_TEMP/sums"
+          test "$(git ls-remote origin "refs/tags/$TAG" | cut -f1)" = "$SOURCE"
