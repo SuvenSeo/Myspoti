@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 12.0.5
+
+- **Home Glass:** The category bar and selected pill now have fully rounded ends and use the same glass treatment as the bottom navigation and mini-player.
+- **Category labels:** Audiobooks and other long labels fit with more room at the edges. On narrow screens or with larger text, the chips wrap instead of clipping.
+
 ## 12.0.4
 
 - **Home Glass:** The selected category uses fully rounded ends. Short labels like All have a slightly wider pill, without making the bar taller.

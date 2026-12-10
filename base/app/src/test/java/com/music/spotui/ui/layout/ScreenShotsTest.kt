@@ -24,10 +24,18 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -60,6 +68,11 @@ import com.music.spotui.ui.immersive.screens.FrontRowSession
 import com.music.spotui.ui.immersive.screens.HomeFacetsBar
 import com.music.spotui.ui.immersive.screens.rememberFrontRowFrost
 import com.music.spotui.ui.immersive.shell.ImmersiveFloatingHeader
+import com.music.spotui.ui.immersive.shell.LocalImmersiveBackdrop
+import com.music.spotui.ui.immersive.shell.LocalImmersiveHaze
+import com.music.spotui.ui.immersive.shell.immersiveHazeSource
+import com.music.spotui.ui.immersive.shell.rememberImmersiveBackdrop
+import com.music.spotui.ui.immersive.shell.rememberImmersiveHazeState
 import com.music.spotui.ui.immersive.shell.immersiveHeaderContentPadding
 import com.music.spotui.ui.immersive.shell.ImmersiveLargeTitle
 import com.music.spotui.ui.immersive.shell.TabBarContent
@@ -232,6 +245,50 @@ class ScreenShotsTest {
     }
 
     @Test
+    fun homeGlassFitsAudiobooksAt360Dp() = checkHomeGlassLabels(360, 1f, sameRow = true)
+
+    @Test
+    fun homeGlassWrapsFullWordsAtLargeText() = checkHomeGlassLabels(320, 1.7f, sameRow = false)
+
+    private fun checkHomeGlassLabels(width: Int, scale: Float, sameRow: Boolean) {
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                Box(Modifier.width(width.dp)) {
+                    HomeFacetsBar(
+                        facet = "", labels = mapOf("" to "All", "music-chip" to "Music",
+                            "podcasts-chip" to "Podcasts", "audiobooks-chip" to "Audiobooks"),
+                        podcasts = true, select = {}, visible = { 1f }, homeGlass = true,
+                    )
+                }
+            }
+        }
+        val all = rule.onNodeWithText("All").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val books = rule.onNodeWithText("Audiobooks").assertIsDisplayed()
+        val bounds = books.getUnclippedBoundsInRoot()
+        assertTrue("Keep the last chip clear of the outer rim", bounds.right <= (width - 20).dp)
+        assertTrue("Only a tight layout should wrap to another row", (all.top == bounds.top) == sameRow)
+        rule.onNodeWithText("Audiobooks", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                val results = mutableListOf<TextLayoutResult>()
+                assertTrue(getLayout(results))
+                val layout = results.single()
+                val text = layout.layoutInput.text.text
+                val last = layout.lineCount - 1
+                val finalGlyph = layout.getBoundingBox(text.lastIndex)
+                // A Compose layout can reserve a little more line height than the Text node
+                // receives. Check actual painted text, not that optional line-height reservation.
+                assertTrue("Full label is painted: lines=${layout.lineCount} size=${layout.size} last=$finalGlyph",
+                    !layout.isLineEllipsized(last) &&
+                        layout.getLineEnd(last, visibleEnd = true) == text.length &&
+                        finalGlyph.right <= layout.size.width + 1f &&
+                        layout.getLineBaseline(last) <= layout.size.height.toFloat())
+            }
+        rule.onRoot().captureRoboImage(
+            java.io.File("build/outputs/roborazzi/immersive-home-glass-fit-$width.png"),
+        )
+    }
+
+    @Test
     fun calSansHomeGlassDark() = withCalSans {
         dark("cal-sans-home-glass", ::assertHomeGlass) {
             homeGlassFixture(title = "Café del Mar", artist = "José Padilla")
@@ -301,23 +358,29 @@ class ScreenShotsTest {
         val session = FrontRowSession("spotify:track:fixture", title, artist, artwork, false)
         val ready = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         val frost = rememberFrontRowFrost(session.cover.takeIf { ready.value })
-        FrontRowAtmosphere(frost, Modifier.fillMaxWidth().height(545.dp))
-        Column(Modifier.fillMaxWidth().padding(top = immersiveHeaderContentPadding() + 56.dp)) {
-            FrontRowGlassContinueCard(session, frost, { ready.value = true }, {}, {})
-            SectionHeader("Recently opened")
-            shelf("Recently opened", sampleCover)
-            SectionHeader("For your library")
-            shelf("For your library", sampleCover)
+        val backdrop = rememberImmersiveBackdrop()
+        val haze = rememberImmersiveHazeState()
+        CompositionLocalProvider(LocalImmersiveBackdrop provides backdrop, LocalImmersiveHaze provides haze) {
+            Box(Modifier.fillMaxSize().immersiveHazeSource()) {
+                FrontRowAtmosphere(frost, Modifier.fillMaxWidth().height(545.dp))
+                Column(Modifier.fillMaxWidth().padding(top = immersiveHeaderContentPadding() + 56.dp)) {
+                    FrontRowGlassContinueCard(session, frost, { ready.value = true }, {}, {})
+                    SectionHeader("Recently opened")
+                    shelf("Recently opened", sampleCover)
+                    SectionHeader("For your library")
+                    shelf("For your library", sampleCover)
+                }
+            }
+            ImmersiveFloatingHeader("Good evening", collapse = { 0f }) { profileDisc() }
+            HomeFacetsBar(
+                facet = "", labels = mapOf("" to "All", "music-chip" to "Music",
+                    "podcasts-chip" to "Podcasts", "audiobooks-chip" to "Audiobooks"),
+                podcasts = true, select = {}, visible = { 0f }, homeGlass = true,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+            TabBarContent(Routes.Home.route, {}, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .padding(horizontal = Immersive.Gutter).padding(bottom = 28.dp))
         }
-        ImmersiveFloatingHeader("Good evening", collapse = { 0f }) { profileDisc() }
-        HomeFacetsBar(
-            facet = "", labels = mapOf("" to "All", "music-chip" to "Music",
-                "podcasts-chip" to "Podcasts", "audiobooks-chip" to "Audiobooks"),
-            podcasts = true, select = {}, visible = { 0f }, homeGlass = true,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
-        TabBarContent(Routes.Home.route, {}, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-            .padding(horizontal = Immersive.Gutter).padding(bottom = 28.dp))
     }
 
     @Composable
