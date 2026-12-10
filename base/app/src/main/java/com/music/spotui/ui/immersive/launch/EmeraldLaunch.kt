@@ -36,6 +36,11 @@ import kotlin.math.roundToInt
 internal fun Modifier.dismissLaunchOnTouch(onDismiss: () -> Unit): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        // Leave the ancestor in the hit path until Home has received the final pointer up.
+        // Do not wait for an *unconsumed* up: a Home clickable legitimately consumes it.
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Final)
+        } while (event.changes.any { it.pressed })
         onDismiss()
     }
 }
