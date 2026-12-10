@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 12.1.3
+
+- **Lossless FLAC:** With Prefer playable FLAC on, a slow or inconclusive source no longer silently hands a song to Spotify. A confirmed miss or an explicitly reported lack of FLAC still allows a fallback.
+- **Lossless FLAC source:** The first-party extension update repairs the moved catalog address and gives manual or opted-in FLAC lookups more time. Go to Settings → Playback → Sources to apply the extension update.
+
 ## 12.1.2
 
 - **Immersive intro:** A normal fresh open now shows the full signature and zoom into Home even if Home is already cached. The intro is tap-dismissible and still respects reduced motion.

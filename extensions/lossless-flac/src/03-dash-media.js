@@ -157,7 +157,7 @@
    * Probes the first 42 bytes of a direct stream URL (`Range: bytes=0-41`) to confirm real audio,
    * extract total byte size from `Content-Range`, and detect format (`flac`, `mp3`, `m4a`, `webm`).
    */
-  function probeAudioStream(url, extraHeaders, timeoutMs) {
+  function probeAudioStream(url, extraHeaders, timeoutMs, knownMigrationTarget) {
     if (!url || !/^https?:\/\//i.test(url)) return null;
     var h = { 'Range': 'bytes=0-41' };
     if (extraHeaders) {
@@ -166,6 +166,12 @@
       }
     }
     var r = httpGet(url, h, timeoutMs || 4500);
+    var canonicalUrl = '';
+    if (r.status === 308 && knownMigrationTarget && headerValue(r.headers, 'location') === knownMigrationTarget) {
+      if (!hasTime(2200)) return null;
+      r = httpGet(knownMigrationTarget, h, timeoutMs || 4500);
+      canonicalUrl = knownMigrationTarget;
+    }
     if (r.status !== 200 && r.status !== 206) return null;
     var ct = headerValue(r.headers, 'content-type').toLowerCase();
     if (ct.indexOf('text/html') >= 0 || ct.indexOf('application/json') >= 0 || ct.indexOf('text/plain') >= 0) return null;
@@ -182,7 +188,7 @@
 
     var body = r.text || '';
     if (body.indexOf('fLaC') === 0 || ct.indexOf('flac') >= 0) {
-      return { format: 'flac', totalBytes: totalBytes };
+      return { format: 'flac', totalBytes: totalBytes, canonicalUrl: canonicalUrl };
     }
     if (body.indexOf('ID3') === 0 || ct.indexOf('mpeg') >= 0 || ct.indexOf('mp3') >= 0) {
       return { format: 'mp3', totalBytes: totalBytes };

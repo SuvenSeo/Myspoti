@@ -14,6 +14,9 @@ enum class SourceFailure(val label: String) {
     NO_FLAC("no FLAC was reported"),
     INVALID_RESPONSE("source returned an unusable response");
 
+    /** No automatic Spotify handoff without an explicit, completed negative. */
+    val confirmsFlacUnavailable: Boolean get() = this == NO_MATCH || this == NO_FLAC
+
     companion object {
         fun from(outcome: Outcome): SourceFailure = fromKey(outcome.key, outcome.detail)
 

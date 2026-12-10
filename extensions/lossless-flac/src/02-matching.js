@@ -71,7 +71,8 @@
       durationMs: Math.max(0, Number(t.durationMs || 0)),
       durationSec: t.durationMs ? Math.round(Number(t.durationMs) / 1000) : 0,
       isrc: t.isrc ? String(t.isrc).trim().toUpperCase() : '',
-      ahead: !!t.ahead
+      ahead: !!t.ahead,
+      patientFlac: t.patientFlac === true
     };
   }
 

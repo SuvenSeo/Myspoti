@@ -17,7 +17,7 @@ internal object LosslessRoutePolicy {
         candidates.filterNot { it.first in excluded }
 
     /** Give one normal source hook its existing window, plus host bookkeeping, not a new network allowance. */
-    const val RECOVERY_TIMEOUT_MS = app.myspoti.extensions.HookBudgets.AUDIO + 3_000L
+    const val RECOVERY_TIMEOUT_MS = app.myspoti.extensions.HookBudgets.PATIENT_FLAC_AUDIO + 3_000L
 
     /** A small, per-queue-item retry budget and providers already proved unusable for this item. */
     class Recovery(private val limit: Int = 2) {

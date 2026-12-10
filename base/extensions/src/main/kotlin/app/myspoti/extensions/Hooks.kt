@@ -179,9 +179,11 @@ data class AudioStream(
  * the song plays, to have it ready: the answer is kept and played as given when the song comes).
  */
 object AudioQuery {
-    fun toJson(track: TrackInfo, ahead: Boolean, again: Boolean = false): String {
+    fun toJson(track: TrackInfo, ahead: Boolean, again: Boolean = false, requireFlac: Boolean = false, patientFlac: Boolean = false): String {
         val o = ExtJson.encodeToJsonElement(TrackInfo.serializer(), track).jsonObject
-        val input = o + ("ahead" to JsonPrimitive(ahead))
+        val base = o + ("ahead" to JsonPrimitive(ahead))
+        val quality = if (requireFlac) base + ("requireFlac" to JsonPrimitive(true)) else base
+        val input = if (requireFlac && patientFlac && !ahead) quality + ("patientFlac" to JsonPrimitive(true)) else quality
         return JsonObject(if (again && !ahead) input + ("again" to JsonPrimitive(true)) else input).toString()
     }
 }

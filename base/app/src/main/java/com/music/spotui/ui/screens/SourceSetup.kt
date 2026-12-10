@@ -49,9 +49,10 @@ internal class KnownSource(
     val versionCode: Int,
     val legacyUrl: String,
     val packageSha256: String,
+    val priorPinnedUrls: Set<String> = emptySet(),
 ) {
     fun offersUpdate(installedId: String, installedSource: String, installedVersionCode: Int): Boolean =
-        id == installedId && installedVersionCode < versionCode && (installedSource == legacyUrl || installedSource == url)
+        id == installedId && installedVersionCode < versionCode && (installedSource == legacyUrl || installedSource == url || installedSource in priorPinnedUrls)
 }
 
 /**
@@ -66,10 +67,11 @@ internal val KnownSources = listOf(
         id = "audio.lossless.flac",
         name = R.string.sources_flac_name,
         detail = R.string.sources_flac_detail,
-        url = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.0.1/extensions/lossless-flac/lossless-flac.zip",
-        versionCode = 4,
+        url = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.1.3/extensions/lossless-flac/lossless-flac.zip",
+        versionCode = 5,
+        priorPinnedUrls = setOf("https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.0.1/extensions/lossless-flac/lossless-flac.zip"),
         legacyUrl = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/main/extensions/lossless-flac/lossless-flac.zip",
-        packageSha256 = "177609d3b3377624ba45940c11c983105a1d49d463a4673c46e25242d5696923",
+        packageSha256 = "77fdda04ba3502270acb2df644a664383b9604272f2a8ffbad37114bce18b4a5",
     ),
 )
 

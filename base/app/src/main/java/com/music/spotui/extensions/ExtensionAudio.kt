@@ -23,6 +23,16 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object ExtensionAudio {
     const val SCHEME = "myspoti-ext"
+
+    internal class FlacLookupBlocked(val reason: SourceFailure) : Exception(reason.label)
+
+    // Only completed foreground lookups can authorize a local queue handoff to Spotify.
+    // Clearing at the next foreground resolution prevents stale misses governing a replay.
+    private val verifiedUnavailable = ConcurrentHashMap.newKeySet<String>()
+    internal fun consumeSpotifyFallback(trackId: String): Boolean = verifiedUnavailable.remove(trackId)
+
+    private fun preferFlac(): Boolean = com.music.spotui.data.preferences.StrictLosslessPref.on &&
+        Extensions.sessionSource.value != SPOTIFY_SOURCE
     /**
      * An answer is reused for seeks and replays a while, then asked again (addresses expire): at
      * most this long, less when the extension says when it expires ([AudioStream.expiresInMs]).
@@ -241,6 +251,7 @@ object ExtensionAudio {
     ): AudioStream? {
         Saved.load()
         val key = u.lastPathSegment.orEmpty()
+        if (!ahead) verifiedUnavailable.remove(key)
         if (again) {
             known.remove(key)
             // An expired address and a dropped connection are not the same failure.
@@ -260,8 +271,12 @@ object ExtensionAudio {
         val mine = java.util.concurrent.CompletableFuture<AudioStream?>()
         asking[key] = mine
         return try {
-            Extensions.audioBlocking(track(u), ahead, excludedProviders, refreshRefusedUrl)
-                ?.takeIf(::admits)?.also { if (asking[key] === mine) keep(key, it) }.also { mine.complete(it) }
+            Extensions.audioBlocking(track(u), ahead, excludedProviders, refreshRefusedUrl) { reason ->
+                if (!ahead && asking[key] === mine && reason.confirmsFlacUnavailable) {
+                    if (verifiedUnavailable.size >= KEEP_ANSWERS) verifiedUnavailable.clear()
+                    verifiedUnavailable.add(key)
+                }
+            }?.takeIf(::admits)?.also { if (asking[key] === mine) keep(key, it) }.also { mine.complete(it) }
         } catch (t: Throwable) {
             mine.complete(null); throw t
         } finally {
@@ -277,7 +292,7 @@ object ExtensionAudio {
         ?.let { CacheRepresentation(trackId, it.representation, it.stream) }
 
     /** The asks out now, by song: a second ask of the same song waits for the first. */
-    private const val STRICT_PICK_MS = 18_000L
+    private const val STRICT_PICK_MS = 38_000L
 
     private fun admits(stream: AudioStream) = LosslessRoutePolicy.accept(
         LosslessRoutePolicy.requiresFlac(com.music.spotui.data.preferences.StrictLosslessPref.on, stream.providerId), stream,
@@ -299,9 +314,15 @@ object ExtensionAudio {
         isLatest: () -> Boolean = { true }, startMs: Long = 0L,
     ): Boolean {
         if (picked.spotifyTrackId.isBlank()) return false
-        if (!OfflineStore.isDownloaded(picked.spotifyTrackId) && !Extensions.hasAudioSource()) return false
-        // Another Spotify Connect device plays: the song goes there, played by Spotify.
+        // A chosen remote route or explicitly selected Spotify is not an automatic fallback.
         if (com.music.spotui.di.SongPlayer.activeDevice.value != null) return false
+        if (!OfflineStore.isDownloaded(picked.spotifyTrackId)) {
+            if (Extensions.sessionSource.value == SPOTIFY_SOURCE) return false
+            if (!Extensions.hasAudioSource()) {
+                if (preferFlac() && !Extensions.starting()) throw FlacLookupBlocked(SourceFailure.INACTIVE)
+                if (!preferFlac()) return false
+            }
+        }
         // A song asked ahead (the next one of the queue) is not asked again: the extension would
         // take a second ask for a refused address and resolve it anew.
         // A downloaded song plays from its file whatever the extensions have: asked first, a miss (after
@@ -313,27 +334,34 @@ object ExtensionAudio {
             // The ask itself goes on longer: an answer that comes after Spotify started the song
             // takes it back to the extension where it is ([late]), rather than the user doing so by hand.
             picking.incrementAndGet()
-            val strict = com.music.spotui.data.preferences.StrictLosslessPref.on
+            val strict = preferFlac()
             val cached = known[picked.spotifyTrackId]?.takeIf { it.fresh && admits(it.stream) }?.stream
             // Right after a launch the extension may still be starting: its "none" then only means it
             // was not asked. It is asked again once started (reported: a resume after a relaunch went to
             // Spotify, and the song was then held there for the whole session).
             val wasStarting = Extensions.starting()
             val info = Extensions.trackInfo(picked.spotifyTrackId, picked.title, picked.singer, picked.album, picked.durationMs.toLong(), picked.coverUri)
-            val ask = if (cached != null) null else late.async {
-                Extensions.audio(info, timeoutMs = Extensions.AUDIO_MS)
-                    ?: if (wasStarting && Extensions.awaitStarted(START_WAIT_MS)) Extensions.audio(info, timeoutMs = Extensions.AUDIO_MS) else null
+            val failure = java.util.concurrent.atomic.AtomicReference(SourceFailure.TIMEOUT)
+            val lookup: suspend () -> AudioStream? = {
+                Extensions.audio(info, timeoutMs = Extensions.AUDIO_MS, onFailure = failure::set)
+                    ?: if (!strict && wasStarting && Extensions.awaitStarted(START_WAIT_MS))
+                        Extensions.audio(info, timeoutMs = Extensions.AUDIO_MS, onFailure = failure::set) else null
             }
+            // The strict lookup is a child of the current tap, never of a late handoff.
+            val ask = if (strict || cached != null) null else late.async { lookup() }
             val bound = Extensions.PICK_AUDIO_MS + 1_000
             val first = try {
-                (cached ?: withTimeoutOrNull(if (strict) STRICT_PICK_MS else bound) { ask!!.await() })?.takeIf(::admits)
+                (cached ?: if (strict) withTimeoutOrNull(STRICT_PICK_MS) { lookup() }
+                    else withTimeoutOrNull(bound) { ask!!.await() })?.takeIf(::admits)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 ask?.cancel()
                 throw cancelled
             } finally { picking.decrementAndGet() } ?: run {
-                if (strict || com.music.spotui.data.preferences.StrictLosslessPref.on) {
+                if (strict || preferFlac()) {
                     ask?.cancel()
-                    return false
+                    val reason = failure.get()
+                    if (reason.confirmsFlacUnavailable) return false
+                    throw FlacLookupBlocked(reason)
                 }
                 if (ask != null && !ask.isCompleted) {
                     app.myspoti.host.android.Logbook.log("audio: no extension audio for ${picked.title} within ${bound / 1000} s: Spotify plays it, the extension's answer is still awaited")
@@ -382,7 +410,11 @@ object ExtensionAudio {
         isLatest: () -> Boolean = { true }, shown: (SongsModel) -> Unit = {}, startMs: Long = 0L,
     ): Boolean {
         val list = AudioRoute.songsFor(trackId, songs) { lookup(trackId) }
-            ?: run { app.myspoti.host.android.Logbook.log("audio: $trackId not found on Spotify, the extensions are not asked"); return false }
+            ?: run {
+                app.myspoti.host.android.Logbook.log("audio: no metadata for $trackId; the extensions were not asked")
+                if (preferFlac() && com.music.spotui.di.SongPlayer.activeDevice.value == null) throw FlacLookupBlocked(SourceFailure.TEMPORARY)
+                return false
+            }
         val picked = list.first { it.spotifyTrackId == trackId }
         if (songs?.any { it.spotifyTrackId == trackId } != true) shown(picked)
         return playList(list, picked, context, shuffle, contextUri, isLatest, startMs)

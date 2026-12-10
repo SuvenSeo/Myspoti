@@ -461,7 +461,7 @@ object LocalPlayer {
             return
         }
         if (announce) {
-            log("stopped on ${t.title}: neither FLAC nor Spotify can start; queue kept")
+            log("stopped on ${t.title}: FLAC did not start; queue kept")
             pauseUnavailableLossless(p)
             return
         }

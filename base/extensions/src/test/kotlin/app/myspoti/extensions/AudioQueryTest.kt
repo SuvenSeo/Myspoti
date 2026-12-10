@@ -14,4 +14,14 @@ class AudioQueryTest {
         assertFalse("again" in query(true, true))
         assertEquals("true", query(false, true).getValue("again").jsonPrimitive.content)
     }
+    @org.junit.Test fun patientBudgetFlagOnlyGoesWithForegroundFlac() {
+        val track = TrackInfo("fixture", "spotify:track:fixture", "Title", "Artist", listOf("Artist"), "Album", 1000)
+        fun query(ahead: Boolean, flac: Boolean) = ExtJson.parseToJsonElement(
+            AudioQuery.toJson(track, ahead, requireFlac = flac, patientFlac = true)
+        ) as kotlinx.serialization.json.JsonObject
+        org.junit.Assert.assertEquals(kotlinx.serialization.json.JsonPrimitive(true), query(false, true)["requireFlac"])
+        org.junit.Assert.assertEquals(kotlinx.serialization.json.JsonPrimitive(true), query(false, true)["patientFlac"])
+        org.junit.Assert.assertNull(query(true, true)["patientFlac"])
+        org.junit.Assert.assertNull(query(false, false)["patientFlac"])
+    }
 }

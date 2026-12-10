@@ -239,6 +239,14 @@
    * (`https://tracks.monochrome.st`). Uses a fast 2.2s search timeout and 5-minute cooldown
    * when the upstream host is unreachable so playback immediately falls over to healthy sources.
    */
+  // The published default catalog moved. Keep custom endpoints untouched and never allow
+  // arbitrary redirects or bypass a provider's denial. This host is already manifest-allowed.
+  function monochromeCatalogBase(base) {
+    return base.toLowerCase() === 'https://tracks.monochrome.st'
+      ? 'https://apiv2.monochrome.st/default'
+      : base;
+  }
+
   function resolveMonochromeTracksSource(track, wantTier, forDownload) {
     if (!settingBool('monochrome_enabled', true) || !hasTime(2400)) return null;
     var base = stripSlash(settingStr('monochrome_url', 'https://tracks.monochrome.st'));
@@ -255,8 +263,10 @@
       track.isrc = memCatalogCache[isrcCacheKey];
     }
 
-    var monoUrl = base + '/search/tracks?q=' + enc(rawQuery) + '&limit=10';
-    var monoResp = httpGet(monoUrl, { 'Accept': 'application/json' }, 2200);
+    var catalog = monochromeCatalogBase(base);
+    var lookupMs = track.patientFlac && !forDownload ? 8500 : 2200;
+    var monoUrl = catalog + '/search/tracks?q=' + enc(rawQuery) + '&limit=10';
+    var monoResp = httpGet(monoUrl, { 'Accept': 'application/json' }, lookupMs);
 
     if (!monoResp || !monoResp.ok || !monoResp.json) {
       if (!monoResp || monoResp.status === 0 || monoResp.status >= 500 || monoResp.status === 429) {
@@ -271,7 +281,7 @@
     var picked = pickBestCandidate(track, rawList, mapMonochromeItem, forDownload);
 
     if (!picked && queries[1] && hasTime(2600)) {
-      var altResp = httpGet(base + '/search/tracks?q=' + enc(queries[1]) + '&limit=10', { 'Accept': 'application/json' }, 2200);
+      var altResp = httpGet(catalog + '/search/tracks?q=' + enc(queries[1]) + '&limit=10', { 'Accept': 'application/json' }, Math.min(lookupMs, 3500));
       if (altResp.ok && altResp.json) {
         var altList = Array.isArray(altResp.json.tracks) ? altResp.json.tracks : [];
         picked = pickBestCandidate(track, altList, mapMonochromeItem, forDownload);
@@ -287,7 +297,11 @@
     var streamUrl = base + '/track/' + enc(picked.id);
     if (!hasTime(2200)) return null;
     var probeWait = Math.min(4500, Math.max(2000, timeLeft() - 300));
-    var probed = probeAudioStream(streamUrl, null, probeWait);
+    // Resolve only the exact equivalent track route on the known same service, and only
+    // if its old endpoint explicitly sends that redirect. 401/403 and other hosts stay denied.
+    var migrationTarget = catalog !== base ? catalog + '/track/' + enc(picked.id) : '';
+    var probed = probeAudioStream(streamUrl, null, probeWait, migrationTarget);
+    if (probed && probed.canonicalUrl) streamUrl = probed.canonicalUrl;
     if (!probed) return null;
 
     clearCooldown(coolKey);

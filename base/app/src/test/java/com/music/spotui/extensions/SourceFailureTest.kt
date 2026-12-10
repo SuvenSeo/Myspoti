@@ -20,4 +20,12 @@ class SourceFailureTest {
         assertEquals(SourceFailure.NO_MATCH, SourceFailure.aggregate(listOf(SourceFailure.NO_MATCH, SourceFailure.NO_MATCH)))
         assertEquals(SourceFailure.INACTIVE, SourceFailure.aggregate(emptyList()))
     }
+    @org.junit.Test fun onlyVerifiedNegativeAllowsAutomaticSpotifyFallback() {
+        for (failure in SourceFailure.entries) {
+            org.junit.Assert.assertEquals(failure.name, failure in setOf(SourceFailure.NO_MATCH, SourceFailure.NO_FLAC), failure.confirmsFlacUnavailable)
+        }
+        org.junit.Assert.assertFalse(SourceFailure.aggregate(listOf(SourceFailure.NO_MATCH, SourceFailure.TIMEOUT)).confirmsFlacUnavailable)
+        org.junit.Assert.assertFalse(SourceFailure.aggregate(listOf(SourceFailure.NO_FLAC, SourceFailure.SIGN_IN)).confirmsFlacUnavailable)
+        org.junit.Assert.assertTrue(SourceFailure.aggregate(listOf(SourceFailure.NO_MATCH, SourceFailure.NO_FLAC)).confirmsFlacUnavailable)
+    }
 }

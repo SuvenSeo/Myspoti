@@ -5,12 +5,13 @@
 (function () {
   'use strict';
 
-  var EXT_VERSION = '1.2.1';
+  var EXT_VERSION = '1.2.2';
   var DEFAULT_UA = 'LosslessFLAC-Myspoti/' + EXT_VERSION + ' (Android; Myspoti Extension API/1)';
   var STREAM_CACHE_MS = 180000;
 
   var BUDGET = {
     audio: 13200,
+    patientAudio: 23000,
     ahead: 9500,
     download: 26500,
     trackinfo: 2200,

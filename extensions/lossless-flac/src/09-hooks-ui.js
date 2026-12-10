@@ -80,6 +80,10 @@
     if (!track.title) return [];
 
     var order = effectiveAudioOrder();
+    // Prioritize the repaired lookup in the shipped order, not over the user's custom order.
+    if (track.patientFlac && settingStr('audio_priority', DEFAULT_AUDIO_ORDER) === DEFAULT_AUDIO_ORDER) {
+      order = ['tidal'].concat(order.filter(function (code) { return code !== 'tidal'; }));
+    }
     var wantLossless = wantTier !== 'HIGH' && wantTier !== 'small';
     var results = [];
     var fallbackLossy = [];
@@ -166,12 +170,16 @@
     }
     var isAhead = !!(input && input.ahead);
     var isRetry = !isAhead && !!(input && input.again === true);
-    return withBudget(isAhead ? BUDGET.ahead : BUDGET.audio, isAhead, function () {
+    var requireFlac = !!(input && input.requireFlac === true);
+    var patient = requireFlac && !isAhead && input.patientFlac === true;
+    return withBudget(isAhead ? BUDGET.ahead : (patient ? BUDGET.patientAudio : BUDGET.audio), isAhead, function () {
       var t0 = Date.now();
       var track = normalizeTrackInput(input);
       if (!track.title) return null;
 
+      track.patientFlac = patient;
       var wantTier = settingStr('preferred_quality', 'HI_RES_LOSSLESS');
+      if (requireFlac && wantTier === 'HIGH') wantTier = 'LOSSLESS';
       var trackKey = track.id || track.uri || (track.artist + '::' + track.title);
       var cacheKey = trackKey + '::' + wantTier;
 
@@ -205,6 +213,12 @@
         var missSummary = label + ' [' + (trace.length ? trace.join(', ') : 'nessuna fonte attiva') + ']';
         if (!isAhead) appendDiag('audio-miss', missSummary);
         log('audio-miss (' + elapsed + 'ms): ' + missSummary);
+        return audioMiss(evidence);
+      }
+
+      if (requireFlac && media.format !== 'flac' && media.format !== 'dash-flac') {
+        // Some adapters had no definitive answer, so a lossy hit alone does not prove no FLAC.
+        appendDiag('audio-miss', label + ' [lossy only so far; FLAC unverified]');
         return audioMiss(evidence);
       }
 

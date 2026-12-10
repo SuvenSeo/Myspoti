@@ -1488,12 +1488,29 @@ object SongPlayer {
         routingContext = contextName
         song?.let(::showRouted)
         routeJob = scope.launch {
+            fun stopWithoutFallback(reason: com.music.spotui.extensions.SourceFailure) {
+                main.post {
+                    if (!isLatest()) return@post
+                    routingState.value = null
+                    bufferingState.value = false
+                    val message = Graph.app.getString(app.myspoti.engine.R.string.strict_lossless_check_failed, reason.label)
+                    android.widget.Toast.makeText(Graph.app, message, android.widget.Toast.LENGTH_LONG).show()
+                    com.music.spotui.extensions.Extensions.noteAttempt(trackId) { it.copy(fallback = "Spotify not started: ${reason.label}") }
+                }
+            }
             val played = try {
                 play(isLatest) { s -> main.post { if (isLatest()) showRouted(s) } }
+            } catch (blocked: com.music.spotui.extensions.ExtensionAudio.FlacLookupBlocked) {
+                stopWithoutFallback(blocked.reason)
+                return@launch
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 app.myspoti.host.android.Logbook.log("audio: asking the extensions for $trackId failed: $error")
+                if (strictLossless() && com.music.spotui.extensions.Extensions.sessionSource.value != com.music.spotui.extensions.SPOTIFY_SOURCE) {
+                    stopWithoutFallback(com.music.spotui.extensions.SourceFailure.TEMPORARY)
+                    return@launch
+                }
                 false
             }
             if (!played || !isLatest()) main.post {
@@ -1517,8 +1534,15 @@ object SongPlayer {
      * plays it from [positionMs], in the list it came from, and goes on with that list (as a miss
      * at the pick does). False: it cannot (no Spotify id, data saver), the caller skips it.
      */
-    fun playUnavailableOnSpotify(t: com.music.spotui.data.local.LocalTrack, positionMs: Long): Boolean =
-        playLocalOnSpotify(t, positionMs, "not available from extensions")
+    fun playUnavailableOnSpotify(t: com.music.spotui.data.local.LocalTrack, positionMs: Long): Boolean {
+        val ext = com.music.spotui.extensions.Extensions
+        if (strictLossless() && ext.sessionSource.value != com.music.spotui.extensions.SPOTIFY_SOURCE &&
+            !com.music.spotui.extensions.ExtensionAudio.consumeSpotifyFallback(streamedTrackId(t))) {
+            ext.noteAttempt(streamedTrackId(t)) { it.copy(fallback = "Spotify not started: FLAC availability was not confirmed") }
+            return false
+        }
+        return playLocalOnSpotify(t, positionMs, "not available from extensions")
+    }
 
     private fun playLocalOnSpotify(t: com.music.spotui.data.local.LocalTrack, positionMs: Long, why: String): Boolean {
         val id = streamedTrackId(t)

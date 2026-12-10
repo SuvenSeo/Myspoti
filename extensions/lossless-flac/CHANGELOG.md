@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2
+
+- Use the default provider’s moved catalog address and accept its exact media migration redirect only.
+- A foreground FLAC-only request waits longer, does not honor a conflicting lossy quality setting, and keeps uncertain outcomes distinct from confirmed misses.
+
 ## 1.2.1
 
 - Ordinary repeated playback lookups are no longer treated as open failures.

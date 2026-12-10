@@ -5,12 +5,13 @@
 (function () {
   'use strict';
 
-  var EXT_VERSION = '1.2.1';
+  var EXT_VERSION = '1.2.2';
   var DEFAULT_UA = 'LosslessFLAC-Myspoti/' + EXT_VERSION + ' (Android; Myspoti Extension API/1)';
   var STREAM_CACHE_MS = 180000;
 
   var BUDGET = {
     audio: 13200,
+    patientAudio: 23000,
     ahead: 9500,
     download: 26500,
     trackinfo: 2200,
@@ -870,7 +871,8 @@
       durationMs: Math.max(0, Number(t.durationMs || 0)),
       durationSec: t.durationMs ? Math.round(Number(t.durationMs) / 1000) : 0,
       isrc: t.isrc ? String(t.isrc).trim().toUpperCase() : '',
-      ahead: !!t.ahead
+      ahead: !!t.ahead,
+      patientFlac: t.patientFlac === true
     };
   }
 
@@ -1504,7 +1506,7 @@
    * Probes the first 42 bytes of a direct stream URL (`Range: bytes=0-41`) to confirm real audio,
    * extract total byte size from `Content-Range`, and detect format (`flac`, `mp3`, `m4a`, `webm`).
    */
-  function probeAudioStream(url, extraHeaders, timeoutMs) {
+  function probeAudioStream(url, extraHeaders, timeoutMs, knownMigrationTarget) {
     if (!url || !/^https?:\/\//i.test(url)) return null;
     var h = { 'Range': 'bytes=0-41' };
     if (extraHeaders) {
@@ -1513,6 +1515,12 @@
       }
     }
     var r = httpGet(url, h, timeoutMs || 4500);
+    var canonicalUrl = '';
+    if (r.status === 308 && knownMigrationTarget && headerValue(r.headers, 'location') === knownMigrationTarget) {
+      if (!hasTime(2200)) return null;
+      r = httpGet(knownMigrationTarget, h, timeoutMs || 4500);
+      canonicalUrl = knownMigrationTarget;
+    }
     if (r.status !== 200 && r.status !== 206) return null;
     var ct = headerValue(r.headers, 'content-type').toLowerCase();
     if (ct.indexOf('text/html') >= 0 || ct.indexOf('application/json') >= 0 || ct.indexOf('text/plain') >= 0) return null;
@@ -1529,7 +1537,7 @@
 
     var body = r.text || '';
     if (body.indexOf('fLaC') === 0 || ct.indexOf('flac') >= 0) {
-      return { format: 'flac', totalBytes: totalBytes };
+      return { format: 'flac', totalBytes: totalBytes, canonicalUrl: canonicalUrl };
     }
     if (body.indexOf('ID3') === 0 || ct.indexOf('mpeg') >= 0 || ct.indexOf('mp3') >= 0) {
       return { format: 'mp3', totalBytes: totalBytes };
@@ -2185,6 +2193,14 @@
    * (`https://tracks.monochrome.st`). Uses a fast 2.2s search timeout and 5-minute cooldown
    * when the upstream host is unreachable so playback immediately falls over to healthy sources.
    */
+  // The published default catalog moved. Keep custom endpoints untouched and never allow
+  // arbitrary redirects or bypass a provider's denial. This host is already manifest-allowed.
+  function monochromeCatalogBase(base) {
+    return base.toLowerCase() === 'https://tracks.monochrome.st'
+      ? 'https://apiv2.monochrome.st/default'
+      : base;
+  }
+
   function resolveMonochromeTracksSource(track, wantTier, forDownload) {
     if (!settingBool('monochrome_enabled', true) || !hasTime(2400)) return null;
     var base = stripSlash(settingStr('monochrome_url', 'https://tracks.monochrome.st'));
@@ -2201,8 +2217,10 @@
       track.isrc = memCatalogCache[isrcCacheKey];
     }
 
-    var monoUrl = base + '/search/tracks?q=' + enc(rawQuery) + '&limit=10';
-    var monoResp = httpGet(monoUrl, { 'Accept': 'application/json' }, 2200);
+    var catalog = monochromeCatalogBase(base);
+    var lookupMs = track.patientFlac && !forDownload ? 8500 : 2200;
+    var monoUrl = catalog + '/search/tracks?q=' + enc(rawQuery) + '&limit=10';
+    var monoResp = httpGet(monoUrl, { 'Accept': 'application/json' }, lookupMs);
 
     if (!monoResp || !monoResp.ok || !monoResp.json) {
       if (!monoResp || monoResp.status === 0 || monoResp.status >= 500 || monoResp.status === 429) {
@@ -2217,7 +2235,7 @@
     var picked = pickBestCandidate(track, rawList, mapMonochromeItem, forDownload);
 
     if (!picked && queries[1] && hasTime(2600)) {
-      var altResp = httpGet(base + '/search/tracks?q=' + enc(queries[1]) + '&limit=10', { 'Accept': 'application/json' }, 2200);
+      var altResp = httpGet(catalog + '/search/tracks?q=' + enc(queries[1]) + '&limit=10', { 'Accept': 'application/json' }, Math.min(lookupMs, 3500));
       if (altResp.ok && altResp.json) {
         var altList = Array.isArray(altResp.json.tracks) ? altResp.json.tracks : [];
         picked = pickBestCandidate(track, altList, mapMonochromeItem, forDownload);
@@ -2233,7 +2251,11 @@
     var streamUrl = base + '/track/' + enc(picked.id);
     if (!hasTime(2200)) return null;
     var probeWait = Math.min(4500, Math.max(2000, timeLeft() - 300));
-    var probed = probeAudioStream(streamUrl, null, probeWait);
+    // Resolve only the exact equivalent track route on the known same service, and only
+    // if its old endpoint explicitly sends that redirect. 401/403 and other hosts stay denied.
+    var migrationTarget = catalog !== base ? catalog + '/track/' + enc(picked.id) : '';
+    var probed = probeAudioStream(streamUrl, null, probeWait, migrationTarget);
+    if (probed && probed.canonicalUrl) streamUrl = probed.canonicalUrl;
     if (!probed) return null;
 
     clearCooldown(coolKey);
@@ -3665,6 +3687,10 @@
     if (!track.title) return [];
 
     var order = effectiveAudioOrder();
+    // Prioritize the repaired lookup in the shipped order, not over the user's custom order.
+    if (track.patientFlac && settingStr('audio_priority', DEFAULT_AUDIO_ORDER) === DEFAULT_AUDIO_ORDER) {
+      order = ['tidal'].concat(order.filter(function (code) { return code !== 'tidal'; }));
+    }
     var wantLossless = wantTier !== 'HIGH' && wantTier !== 'small';
     var results = [];
     var fallbackLossy = [];
@@ -3751,12 +3777,16 @@
     }
     var isAhead = !!(input && input.ahead);
     var isRetry = !isAhead && !!(input && input.again === true);
-    return withBudget(isAhead ? BUDGET.ahead : BUDGET.audio, isAhead, function () {
+    var requireFlac = !!(input && input.requireFlac === true);
+    var patient = requireFlac && !isAhead && input.patientFlac === true;
+    return withBudget(isAhead ? BUDGET.ahead : (patient ? BUDGET.patientAudio : BUDGET.audio), isAhead, function () {
       var t0 = Date.now();
       var track = normalizeTrackInput(input);
       if (!track.title) return null;
 
+      track.patientFlac = patient;
       var wantTier = settingStr('preferred_quality', 'HI_RES_LOSSLESS');
+      if (requireFlac && wantTier === 'HIGH') wantTier = 'LOSSLESS';
       var trackKey = track.id || track.uri || (track.artist + '::' + track.title);
       var cacheKey = trackKey + '::' + wantTier;
 
@@ -3790,6 +3820,12 @@
         var missSummary = label + ' [' + (trace.length ? trace.join(', ') : 'nessuna fonte attiva') + ']';
         if (!isAhead) appendDiag('audio-miss', missSummary);
         log('audio-miss (' + elapsed + 'ms): ' + missSummary);
+        return audioMiss(evidence);
+      }
+
+      if (requireFlac && media.format !== 'flac' && media.format !== 'dash-flac') {
+        // Some adapters had no definitive answer, so a lossy hit alone does not prove no FLAC.
+        appendDiag('audio-miss', label + ' [lossy only so far; FLAC unverified]');
         return audioMiss(evidence);
       }
 

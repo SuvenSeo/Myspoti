@@ -938,16 +938,18 @@ object Extensions {
     suspend fun audio(
         track: TrackInfo, timeoutMs: Long = AUDIO_MS, ahead: Boolean = false,
         excludedProviders: Set<String> = emptySet(), refreshRefusedUrl: Boolean = false,
+        onFailure: (SourceFailure) -> Unit = {},
     ): AudioStream? {
-        if (!isReady) return null
+        fun unavailable(reason: SourceFailure): AudioStream? { onFailure(reason); return null }
+        if (!isReady) return unavailable(SourceFailure.STARTING)
         val strict = com.music.spotui.data.preferences.StrictLosslessPref.on
-        val fallback = if (strict) "FLAC first: Spotify may play if no FLAC is usable" else "Spotify"
+        val fallback = if (strict) "FLAC first" else "Spotify"
         val attempt = attempts.start(track.id, track.title, ahead)
         // None had it a moment ago: not asked again (a queue reaching it, a replay, a resume).
         if (excludedProviders.isEmpty() && (!strict || ahead) && misses.skips(track.id, ahead)) {
             Logbook.log("audio: ${track.title}${if (ahead) " (ahead)" else ""} not asked again: no extension had it under a minute ago")
             attempts.update(attempt) { it.copy(fallback = "$fallback: no extension had it under a minute ago, not asked again") }
-            return null
+            return unavailable(SourceFailure.NO_MATCH)
         }
         // Picked right after launch: the audio sources still loading are waited for, not skipped.
         if (!audioStarted.isCompleted) {
@@ -961,9 +963,8 @@ object Extensions {
         // nothing recorded, the caller falls back for now and the song is asked again later.
         if (withIsrc.isrc.isNullOrBlank() && !app.myspoti.host.android.MyspotiRuntime.api.ready.value) {
             attempts.update(attempt) { it.copy(fallback = "$fallback: no ISRC yet (Spotify not ready)") }
-            return null
+            return unavailable(SourceFailure.STARTING)
         }
-        val input = AudioQuery.toJson(withIsrc, ahead, again = refreshRefusedUrl)
         probeStale(Hook.AUDIO_SOURCE)
         val skipped = mutableListOf<PlayAttempt.Ask>()
         _registry.value.extensions.filter { it.enabled && health.inactive(it.id) && runtimes[it.id]?.provides(Hook.AUDIO_SOURCE) == true }
@@ -975,7 +976,7 @@ object Extensions {
         val asked = LosslessRoutePolicy.alternatives(available(Hook.AUDIO_SOURCE, skipped), excludedProviders)
         if (asked.isEmpty()) {
             attempts.update(attempt) { it.copy(asked = skipped.toList(), fallback = "$fallback: no source to ask") }
-            return null
+            return unavailable(SourceFailure.aggregate(skipped.map { SourceFailure.fromKey(it.outcome, it.detail ?: it.skippedReason) }))
         }
         val label = "${track.title}${if (ahead) " (ahead)" else ""}"
         Logbook.log("audio: asked ${asked.joinToString { it.first }} for $label")
@@ -983,11 +984,14 @@ object Extensions {
         val answers = ConcurrentHashMap<String, PlayAttempt.Ask>()
         // All asked at once; a slow source above one that answered is waited for briefly, not to its limit.
         val found = HookDispatch.firstInOrderWithin(asked, AUDIO_GRACE_MS) { (id, rt) ->
-            val a = ask(id, rt, Hook.AUDIO_SOURCE, input, timeoutMs, AudioStream::parse)
+            val requireFlac = LosslessRoutePolicy.requiresFlac(strict, id)
+            val budget = if (strict && !ahead && timeoutMs >= AUDIO_MS) HookBudgets.PATIENT_FLAC_AUDIO else timeoutMs
+            val input = AudioQuery.toJson(withIsrc, ahead, again = refreshRefusedUrl, requireFlac = requireFlac, patientFlac = budget > AUDIO_MS)
+            val a = ask(id, rt, Hook.AUDIO_SOURCE, input, budget, AudioStream::parse)
             val accepted = a.value?.takeIf { LosslessRoutePolicy.accept(LosslessRoutePolicy.requiresFlac(strict, id), it) }
             val rejected = a.value != null && accepted == null
-            answers[id] = PlayAttempt.Ask(id, if (rejected) "quality-unavailable" else a.outcome.key, a.ms,
-                detail = if (rejected) "FLAC not declared" else a.outcome.detail)
+            answers[id] = PlayAttempt.Ask(id, if (rejected) "skipped" else a.outcome.key, a.ms,
+                detail = if (rejected) "FLAC not declared; availability unverified" else a.outcome.detail)
             accepted
         }
         val ms = System.currentTimeMillis() - t0
@@ -995,10 +999,12 @@ object Extensions {
         val all = skipped + asked.map { (id, _) -> answers[id] ?: PlayAttempt.Ask(id, Outcome.Skipped().key, ms, "not needed: another source answered first") }
         if (found == null) {
             Logbook.log("audio: no extension had $label ($ms ms)")
-            val failure = SourceFailure.aggregate(all.map { SourceFailure.fromKey(it.outcome, it.detail ?: it.skippedReason) })
+            val reasons = all.map { SourceFailure.fromKey(it.outcome, it.detail ?: it.skippedReason) }
+            // An excluded provider previously offered a stream; absence on that provider is unproved.
+            val failure = SourceFailure.aggregate(if (strict && excludedProviders.isNotEmpty()) reasons + SourceFailure.TEMPORARY else reasons)
             if (excludedProviders.isEmpty() && failure == SourceFailure.NO_MATCH) misses.record(track.id, ahead)
             attempts.update(attempt) { it.copy(asked = all, fallback = "$fallback: ${failure.label}") }
-            return null
+            return unavailable(failure)
         }
         misses.forget(track.id)
         val (c, a) = found
@@ -1035,11 +1041,13 @@ object Extensions {
         }
         // This was an explicit source pick: the previous source can keep playing, so its
         // replacement receives the full hook budget, unlike an automatic first-play fast path.
-        val a = kotlinx.coroutines.withTimeoutOrNull(AUDIO_MS) {
-            ask(id, rt, Hook.AUDIO_SOURCE, AudioQuery.toJson(info, false), AUDIO_MS, AudioStream::parse)
+        val requireFlac = LosslessRoutePolicy.requiresFlac(preferFlac, id)
+        val budget = if (requireFlac) HookBudgets.PATIENT_FLAC_AUDIO else AUDIO_MS
+        val a = kotlinx.coroutines.withTimeoutOrNull(budget + 1_000) {
+            ask(id, rt, Hook.AUDIO_SOURCE, AudioQuery.toJson(info, false, requireFlac = requireFlac, patientFlac = budget > AUDIO_MS), budget, AudioStream::parse)
         }
         if (a == null) {
-            attempts.update(attempt) { it.copy(asked = listOf(PlayAttempt.Ask(id, "network", AUDIO_MS, detail = SourceFailure.TIMEOUT.label)), fallback = "the current source continues") }
+            attempts.update(attempt) { it.copy(asked = listOf(PlayAttempt.Ask(id, "network", budget, detail = SourceFailure.TIMEOUT.label)), fallback = "the current source continues") }
             return failed(SourceFailure.TIMEOUT)
         }
         val stream = a.value
@@ -1105,8 +1113,9 @@ object Extensions {
     /** For the player's loading thread (never the main one). */
     fun audioBlocking(
         track: TrackInfo, ahead: Boolean = false, excludedProviders: Set<String> = emptySet(), refreshRefusedUrl: Boolean = false,
+        onFailure: (SourceFailure) -> Unit = {},
     ): AudioStream? = runBlocking(Dispatchers.IO) {
-        audio(track, ahead = ahead, excludedProviders = excludedProviders, refreshRefusedUrl = refreshRefusedUrl)
+        audio(track, ahead = ahead, excludedProviders = excludedProviders, refreshRefusedUrl = refreshRefusedUrl, onFailure = onFailure)
     }
 
     // ── How a source call ended: outcomes, cooldowns, sign-in ──
@@ -1157,7 +1166,11 @@ object Extensions {
             // An answer the app cannot use is a failure too, said in its log (the sandbox logs its own).
             val out = try { raw?.let(parse) } catch (e: ExtensionException) { log(id, "failed: ${e.message}"); throw e }
             failures.succeeded(id)
-            return out to (if (out != null) Outcome.Found else Outcome.NotFound)
+            return out to when {
+                out != null -> Outcome.Found
+                hook == Hook.AUDIO_SOURCE -> Outcome.Skipped("source returned no explicit availability result")
+                else -> Outcome.NotFound
+            }
         } catch (e: app.myspoti.extensions.ExtensionBusy) {
             // It was still busy (a slow lookup before): not its fault, nothing counted.
             log(id, "${hook.key} skipped: ${e.message}")

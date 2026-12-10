@@ -11,6 +11,8 @@ object HookBudgets {
     const val ROMANIZE = 8_000L
     /** An audio-source hook call. */
     const val AUDIO = 15_000L
+    /** Foreground, explicitly requested FLAC only; prefetch and ordinary playback are unchanged. */
+    const val PATIENT_FLAC_AUDIO = 25_000L
     /** A download-source hook call (an extension may try several places). */
     const val DOWNLOAD = 30_000L
     /** A block, tap or page-message hook call: the screen waits for it. */
