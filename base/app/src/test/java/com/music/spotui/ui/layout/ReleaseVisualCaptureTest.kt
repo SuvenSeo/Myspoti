@@ -64,7 +64,7 @@ class ReleaseVisualCaptureTest {
         AppFontPref.set(app, AppFont.CAL_SANS)
         PlayerStylePref.set(app, PlayerStyle.FULL_BLEED)
         ImmersiveGlassRefreshPref.set(app, true)
-        val audio = app.getSystemService(AudioManager::class.java)
+        val audio = requireNotNull(app.getSystemService(AudioManager::class.java))
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) / 3, 0)
         @Suppress("UNCHECKED_CAST")
         val now = SongPlayer.nowPlaying as MutableState<SongPlayer.NowPlaying>
