@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 12.0.2
+
+- **MySpoti branding:** New green and black icon and MySpoti name. Existing installations can update in place.
+- **Immersive lyrics:** The active line follows playback more closely, including after seeks or timing corrections. Lyrics matching now avoids using synced timings from a different recording when it can distinguish the versions.
+
 ## 12.0.1
 
 - **Lossless FLAC:** A normal replay no longer skips a source that just worked. Temporary lookup failures are not remembered as proof a recording is absent. Spotify remains the fallback when the preferred lossless source cannot play.

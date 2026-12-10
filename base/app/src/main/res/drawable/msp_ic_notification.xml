@@ -1,11 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status bar and Samsung Now Bar mark: the launcher's wave line. Same name as the
-     engine's generic icon (host-android), so the app's own replaces it in the notification. -->
+<!-- MySpoti: vector trace of the approved brand artwork. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <group android:scaleX="0.375" android:scaleY="0.375" android:translateX="-8.25" android:translateY="-8.6">
-        <path android:pathData="M27.25,55.11 L27.25,60.64 A4.95,4.95 0 0 0 37.15,60.64 L37.15,45.97 A5.67,5.67 0 0 1 48.5,45.97 L48.5,62.72 A5.12,5.12 0 0 0 58.74,62.72 L58.74,52.89 A5.36,5.36 0 0 1 69.47,52.89 L69.47,58.57 Q69.47,65.07 75.97,65.07 L80.96,65.07" android:strokeColor="#FFFFFFFF" android:strokeWidth="7"
-            android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <group android:scaleX="0.028" android:scaleY="0.028" android:translateX="-5.5568" android:translateY="-2.819">
+        <path android:fillColor="#FFFFFF" android:pathData="M324.5,447 C324.5,356.5 397.5,283.5 488.5,283.5 C567.5,283.5 634.7,339.3 650.1,417 C681.2,377.6 726.7,353.3 778,353.3 C861.8,353.3 930,422.5 930,509 L930,682 C930,735.6 890.3,775 837,775 C784.2,775 742.5,738.5 733.8,687 C725.9,736 690.3,770.8 645,770.8 C603,770.8 570,736.1 570,693 C570,675 578,660.5 593.4,652.3 L713.5,579.8 C731,570.2 730.6,547.9 713.8,539.3 L577.5,464.7 C561.6,454.6 541,466.2 541,485.6 L541,683 C541,734.8 500.4,773 449.8,773 L418.8,773 C364.9,773 324.5,735.2 324.5,682 Z" />
     </group>
 </vector>

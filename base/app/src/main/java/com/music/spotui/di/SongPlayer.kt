@@ -132,6 +132,7 @@ object SongPlayer {
     @Volatile private var durationMs = 0L
     @Volatile private var positionMs = 0L
     @Volatile private var positionAt = 0L
+    @Volatile private var lyricsSample: com.music.spotui.data.entity.LyricsPlaybackSample? = null
     /** The page says it plays, but nothing is heard (see [onSoundStalled]): the clock waits. */
     @Volatile private var soundStalled = false
     @Volatile var currentTrackId: String = ""
@@ -787,6 +788,7 @@ object SongPlayer {
         SpeakerKeepAlive.set(playing && _activeDevice.value == null)
         val lengthBefore = durationMs
         durationMs = item?.durationMs ?: 0L
+        val sampledAt = SystemClock.elapsedRealtime()
         val reported = s.positionAt(System.currentTimeMillis())
         // A seek on its way: the page's old position does not take the clock back (see [seekTo]).
         if (seekHeld(uri) && seekLanded(s)) seekUntil = 0L
@@ -794,8 +796,15 @@ object SongPlayer {
         // Keep the running clock when the player only nudges it (< 1 s).
         if (!seeking && !(wasPlaying && playing && !wasBuffering && !isBuffering && kotlin.math.abs(reported - predicted) < 1000)) {
             positionMs = reported
-            positionAt = SystemClock.elapsedRealtime()
+            positionAt = sampledAt
         }
+        // A stable scrubber can ignore sub-second corrections; lyrics cannot. Do not
+        // apply samples taken during a seek, buffering, a paused intent, or another route.
+        lyricsSample = if (!seeking && playing && !isBuffering && !s.isPaused && !s.isBuffering &&
+            !adState.value && !soundStalled && item != null
+        ) com.music.spotui.data.entity.LyricsPlaybackSample(
+            uri, reported, sampledAt, s.speed.takeIf { it.isFinite() && it > 0.0 } ?: 1.0, item.durationMs,
+        ) else null
         val leftId = trackIdOf(_nowPlaying.value.uri)
         val trackChanged = uri != _nowPlaying.value.uri
         // Repeat once on a Spotify song: the page's repeat-track loops for good. The page seen
@@ -2562,7 +2571,9 @@ object SongPlayer {
         if (title.isBlank()) return null
         return com.music.spotui.data.api.LyricsApi.Track(
             trackId = currentTrackId, title = title, artist = st.singer.value, album = st.album.value,
-            durationMs = durationMs, coverUrl = st.coverUri.value,
+            durationMs = if (currentTrackId.isBlank() && LocalPlayer.active.value && !routing)
+                LocalPlayer.knownLength() ?: LocalPlayer.current()?.durationMs ?: durationMs else durationMs,
+            coverUrl = st.coverUri.value,
         )
     }
 
@@ -3467,6 +3478,14 @@ object SongPlayer {
         if (!playing || isBuffering) return base
         val now = base + (SystemClock.elapsedRealtime() - positionAt)
         return if (durationMs > 0) now.coerceAtMost(durationMs) else now
+    }
+
+    /** Exact local player clock or latest accepted Spotify timing, without moving the scrubber. */
+    internal fun getLyricsPosition(): Long {
+        val uri = _nowPlaying.value.uri
+        if (LocalPlayer.active.value || routing || !playing || isBuffering || soundStalled ||
+            adState.value || pendingTrackId != null || seekHeld(uri)) return getCurrentPosition()
+        return lyricsSample?.positionFor(uri, SystemClock.elapsedRealtime(), positionAt) ?: getCurrentPosition()
     }
 
     /**

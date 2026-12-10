@@ -7,6 +7,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LyricsListeningFocusTest {
+    @Test fun reducedMotionDoesNotSnapToTheNextLineEarly() {
+        assertEquals(3, LyricsListeningFocus.scrollTarget(3, 4, reduceMotion = true))
+        assertEquals(4, LyricsListeningFocus.scrollTarget(3, 4, reduceMotion = false))
+        assertEquals(-1, LyricsListeningFocus.scrollTarget(-1, 0, reduceMotion = true))
+    }
+
     @Test fun appliesOnlyForOptedInTimedLyricsAndNotWhileReadingOrSelecting() {
         assertTrue(LyricsListeningFocus.applies(edition = true, synced = true, browsing = false))
         assertFalse(LyricsListeningFocus.applies(edition = false, synced = true, browsing = false))

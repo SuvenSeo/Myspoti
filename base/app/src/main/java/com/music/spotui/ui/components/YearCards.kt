@@ -101,7 +101,7 @@ object YearCards {
     private fun footer(c: Canvas, deck: YearDeck, card: YearCard) {
         val index = deck.cards.indexOf(card).let { if (it < 0) card.ordinal else it } + 1
         val mark = type(33f, Typeface.BOLD, fade(INK, 165), tracking = 0.16f)
-        c.drawText("Myspoti", MARGIN, H - 116f, mark)
+        c.drawText("MySpoti", MARGIN, H - 116f, mark)
         mark.textAlign = Paint.Align.RIGHT
         c.drawText("%02d".format(index), W - MARGIN, H - 116f, mark)
     }
