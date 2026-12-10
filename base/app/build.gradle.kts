@@ -33,7 +33,7 @@ android {
 
     // Keep the installed package IDs and signing channels; only the Android-visible labels change.
     // Local builds (no version given) are on the beta side, like the phone test builds.
-    val version = (findProperty("appVersionName") as String?) ?: "13.0.0-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "13.0.1-beta.1"
     // "-beta" as in UpdateChecker.isBeta, one predicate for the app id, the label and the log stripping.
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
     defaultConfig {
@@ -47,7 +47,7 @@ android {
         minSdk = 29
         targetSdk = 36
         // CI release builds pass the tag's version (-PappVersionName / -PappVersionCode).
-        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 13000
+        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 13001
         versionName = version
         // GitHub "owner/repo" whose releases the app checks for updates. CI sets it to the
         // repository it builds; -PupdateRepo / MYSPOTI_UPDATE_REPO still override it.
@@ -230,7 +230,7 @@ dependencies {
  */
 tasks.register("collectApks") {
     mustRunAfter("assembleRelease")
-    val version = (findProperty("appVersionName") as String?) ?: "13.0.0-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "13.0.1-beta.1"
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
     val app = when { findProperty("overDev") != null -> "Sonnet-dev"; beta -> "Sonnet-Beta"; else -> "V5-Sonnet" }
     // Copies: the configuration cache cannot keep a reference to the script's own values.

@@ -7,7 +7,6 @@ import com.music.spotui.ui.theme.AppMuted
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -36,7 +35,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -86,12 +84,6 @@ internal fun AboutContent() {
                     color = AppMuted, fontSize = 13.sp)
             }
         }
-        val links = LocalUriHandler.current
-        Text(
-            stringResource(R.string.spotless_provenance),
-            modifier = Modifier.clickable { links.openUri("https://github.com/kota-zo/myspoti") },
-            color = AppMuted, fontSize = 12.sp,
-        )
         Text(stringResource(R.string.about_free), color = AppMuted, fontSize = 13.sp,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp))
         UpdateSection()

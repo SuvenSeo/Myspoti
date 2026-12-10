@@ -17,12 +17,19 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import app.myspoti.engine.R
+import com.music.spotui.data.api.SupportReminder
 import kotlin.math.roundToInt
 
 /** Observe, never consume, so the same gesture can reach the real Home below. */
@@ -56,12 +63,16 @@ internal fun EmeraldLaunch(onFinished: () -> Unit, backdrop: ImageBitmap = Image
     EmeraldLaunchArtwork(backdrop) { state.value }
 }
 
-/** The two halves of the Spotless mark meet, hold, then zoom through to Home. */
+/** The original M outline and the hand-drawn centerline are independent paths. */
 @Composable
 internal fun EmeraldLaunchArtwork(backdrop: ImageBitmap, frame: () -> EmeraldFrame) {
-    val top = remember { PathParser().parsePathString(TOP).toPath() }
-    val bottom = remember { PathParser().parsePathString(BOTTOM).toPath() }
-    val green = Color(0xFF1ED760)
+    val silhouette = remember { PathParser().parsePathString(MARK).toPath() }
+    val pen = remember {
+        val path = PathParser().parsePathString(CENTERLINE).toPath()
+        PathMeasure().apply { setPath(path, forceClosed = false) }
+    }
+    val trace = remember { Path() }
+    val green = SupportReminder.Accent.MYSPOTI_GREEN.color
     Canvas(Modifier.fillMaxSize()) {
         val current = frame()
         if (current.finished) return@Canvas
@@ -80,19 +91,24 @@ internal fun EmeraldLaunchArtwork(backdrop: ImageBitmap, frame: () -> EmeraldFra
             )
         }
         if (current.ink <= 0f || current.stroke <= 0f) return@Canvas
-        val scale = (minOf(size.width, size.height) * 0.19f / 100f) * current.zoom
-        val shift = 33f * (1f - current.stroke)
-        val ink = current.ink * (current.stroke * 1.65f).coerceIn(0f, 1f)
+        val scale = (size.width * 0.18f / 693f) * current.zoom
         withTransform({
             translate(size.width / 2, size.height / 2)
             scale(scale, scale, pivot = Offset.Zero)
-            translate(-50f, -50f)
+            translate(-626.5f, -517.85f)
         }) {
-            withTransform({ translate(-shift, -0.47f * shift) }) { drawPath(top, green, alpha = ink) }
-            withTransform({ translate(shift, 0.47f * shift) }) { drawPath(bottom, green, alpha = ink) }
+            if (current.stroke >= 0.995f) {
+                drawPath(silhouette, green, alpha = current.ink)
+            } else {
+                trace.rewind()
+                pen.getSegment(0f, pen.length * current.stroke, trace, startWithMoveTo = true)
+                clipPath(silhouette) {
+                    drawPath(trace, green, alpha = current.ink, style = Stroke(140f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+            }
         }
     }
 }
 
-private const val TOP = "M99.4,45.3 C96.4,16.5 75.8,0.2 51,0 C24.3,-0.3 3.9,18.3 1,36.2 C-1.9,54.4 10,60.1 19.3,57 C33,52.6 41.9,41.8 56.2,34.4 C72.3,25.9 89.4,27.9 99.4,45.3 Z"
-private const val BOTTOM = "M0.5,54.8 C3,83.3 24.2,100 50.6,100 C76.6,100 97,81.9 99.4,64.7 C101.5,49.4 91.1,40.1 80.3,40.4 C67.6,40.8 55.1,51.7 43.4,60.2 C27.8,71.4 10.4,74 0.5,54.8 Z"
+private const val MARK = "M280,621 C280,535 320,444 385,391 C436,347 492,319 557,319 C631,319 683,366 683,432 C683,477 656,522 667,527 C674,531 684,516 700,497 C736,451 779,413 825,413 C866,413 895.5,443.5 895.5,483 C895.5,519 875,558 874,584 C873,599 880,604 892,600 C911,594 921,576 937,573.7 C958,570 973,586.8 973,607.5 C973,657 917,716.7 857,716.7 C808,716.7 777,682 777,636 C777,607 787.2,579 795.6,551 C803,527 799.4,512 784.4,512 C764,512 750,534 731,562 C683,635 655,707.3 599,707.3 C559,707.3 535,674 535,633 C535,581 584,512 584,471 C584,448 569,432.6 542,432.6 C466,432.6 368.8,545 368.8,665 C369,692.5 355.5,711 336,711 C306,711 280,674 280,621 Z"
+private const val CENTERLINE = "M325,664 C316,540 408,403 526,378 C644,353 655,425 608,543 C566,651 593,704 682,565 C761,435 854,412 846,516 C837,599 812,707 899,653 C919,642 931,622 942,611"
