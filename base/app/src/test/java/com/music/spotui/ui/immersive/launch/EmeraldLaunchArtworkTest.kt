@@ -3,7 +3,6 @@ package com.music.spotui.ui.immersive.launch
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -83,11 +82,16 @@ class EmeraldLaunchArtworkTest {
             }
         }
         rule.mainClock.advanceTimeBy(300)
-        rule.onRoot().performTouchInput { click() }
-        rule.mainClock.advanceTimeByFrame()
-        assertEquals(1, skips)
-        assertEquals(1, homeTaps)
-        assertEquals(false, show.value)
+        rule.onRoot().performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(48)
+        assertTrue("The intro stays attached until Home receives pointer up", show.value)
+        rule.onRoot().performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(96)
+        rule.runOnIdle {
+            assertEquals(1, skips)
+            assertEquals(1, homeTaps)
+            assertEquals(false, show.value)
+        }
     }
 
     @Test fun androidDrawsTheGreenMarkAndHandsTheSameSurfaceBackToHome() {
