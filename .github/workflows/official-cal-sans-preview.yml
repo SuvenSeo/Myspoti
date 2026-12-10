@@ -1,0 +1,37 @@
+name: Official Cal Sans Android preview
+on:
+  push:
+    branches: [preview/official-cal-sans]
+    paths: [.github/workflows/official-cal-sans-preview.yml]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: '5c39b10f1810679f5143cba116f41ef5afc45c02'
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-37.0 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Verify upstream font bytes
+        run: echo '77675a170fdb742f4322612d24b358119f7994122289e1909470b5297bf5f12c  base/app/src/main/res/font/cal_sans.ttf' | sha256sum -c
+      - name: Render Cal Sans and check wider Home filters
+        working-directory: base
+        run: ./gradlew :app:testDebugUnitTest --tests '*ScreenShotsTest.homeGlass*' --tests '*ScreenShotsTest.calSans*'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: official-cal-sans-preview
+          path: |
+            base/app/build/outputs/roborazzi/immersive-cal-sans*.png
+            base/app/build/test-results/testDebugUnitTest/
+          retention-days: 14
