@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Starts a Live Radio station by handing it to [LocalPlayer] as a one-item "queue" (no duration,
@@ -20,10 +21,10 @@ import kotlinx.coroutines.launch
  * session or notification exists here, so removing this file removes the feature cleanly.
  */
 object RadioPlayer {
-    /** Read by the metadata loop on IO, so written from the main thread and seen there. */
+    /** Set on Main by playback, and read/updated on IO during stream relocation. */
     @Volatile private var started: RadioStation? = null
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** The station's own metadata being followed (see [follow]); cancelled when it stops or another station starts. */
     private var metadata: Job? = null
@@ -64,7 +65,7 @@ object RadioPlayer {
             app.myspoti.host.android.Logbook.log("radio: ${station.name} did not start: ${it::class.simpleName}: ${it.message}")
             app.myspoti.host.android.Logbook.log(it.stackTraceToString().lineSequence().take(6).joinToString(" | "))
         }
-        scope.launch { runCatching { RadioBrowserApi.reportClick(station.stationUuid) } }
+        scope.launch(Dispatchers.IO) { runCatching { RadioBrowserApi.reportClick(station.stationUuid) } }
     }
 
     /** Leaves radio: only actually stops LocalPlayer if it is still on the station (not, say, a song since played). */
@@ -83,12 +84,17 @@ object RadioPlayer {
     private fun follow() {
         metadata?.cancel()
         metadata = scope.launch {
-            while (current() != null) {
-                val station = started ?: return@launch
-                // Paused: the station plays on, but nothing of it is being heard, so nothing is asked.
-                if (LocalPlayer.playWhenReady()) IcyMetadata.poll(station.streamUrl)?.let { now ->
-                    // The station may have been left (or another started) while the answer was on its way.
-                    if (started?.stationUuid == station.stationUuid) LocalPlayer.radioNowPlaying(now.title, now.artist.ifBlank { station.name })
+            while (true) {
+                // ExoPlayer getters are main-thread-only, just like writes.
+                val station = current() ?: return@launch
+                if (LocalPlayer.playWhenReady()) {
+                    // Only the blocking network read belongs on IO.
+                    val now = withContext(Dispatchers.IO) { IcyMetadata.poll(station.streamUrl) }
+                    val active = current() ?: return@launch
+                    // Ignore a result for an old address or a station paused during the read.
+                    if (now != null && active == station && LocalPlayer.playWhenReady()) {
+                        LocalPlayer.radioNowPlaying(now.title, now.artist.ifBlank { station.name })
+                    }
                 }
                 delay(METADATA_EVERY_MS)
             }
