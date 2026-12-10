@@ -17,7 +17,7 @@ internal object PartyPage {
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0b0d">
-<title>Myspoti Party</title>
+<title>Spotless Party</title>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;min-height:100%;background:#0b0b0d;color:#f2f2f5;
@@ -72,7 +72,7 @@ internal object PartyPage {
 </head>
 <body>
 <div class="wrap" id="join" hidden>
-  <h1>Myspoti Party</h1>
+  <h1>Spotless Party</h1>
   <p class="muted small">Type the code on the TV to join the queue.</p>
   <div class="codes"><input id="c" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="Room code"></div>
   <div class="row"><input id="name" placeholder="Your name" maxlength="24" aria-label="Your name"><button class="accent" id="enter">Join</button></div>
@@ -80,7 +80,7 @@ internal object PartyPage {
 </div>
 <div class="wrap" id="app" hidden>
   <div class="row">
-    <h1 class="grow">Myspoti Party</h1>
+    <h1 class="grow">Spotless Party</h1>
     <span class="pill" id="people">1</span>
   </div>
   <div class="card">

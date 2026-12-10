@@ -51,7 +51,7 @@ class EmeraldLaunchArtworkTest {
             (0 until pixels.height step 3).sumOf { y ->
                 (0 until pixels.width step 3).count { x ->
                     val p = pixels[x, y]
-                    p.red < 0.1f && p.green > 0.80f && p.blue in 0.25f..0.40f
+                    p.red in 0.10f..0.14f && p.green > 0.80f && p.blue in 0.34f..0.40f
                 }
             }
         }
@@ -60,7 +60,7 @@ class EmeraldLaunchArtworkTest {
         assertEquals(0, finishes)
         rule.mainClock.advanceTimeBy(375)
         val completeInk = ink()
-        assertTrue("A complete mark should cover more pixels than the initial stroke", completeInk > strokeInk)
+        assertTrue("A complete mark should cover more pixels than the initial reveal", completeInk > strokeInk)
         rule.mainClock.advanceTimeBy(180)
         assertTrue("Zoom must grow the exact completed mark", ink() > completeInk)
         rule.mainClock.advanceTimeBy(500)
@@ -109,7 +109,7 @@ class EmeraldLaunchArtworkTest {
         for (y in full.height * 42 / 100 until full.height * 58 / 100) {
             for (x in full.width * 39 / 100 until full.width * 61 / 100) {
                 val p = full[x, y]
-                if (p.red < 0.1f && p.green > 0.80f && p.blue in 0.25f..0.40f) ink++
+                if (p.red in 0.10f..0.14f && p.green > 0.80f && p.blue in 0.34f..0.40f) ink++
             }
         }
         assertTrue("Full green signature did not render", ink > 240)

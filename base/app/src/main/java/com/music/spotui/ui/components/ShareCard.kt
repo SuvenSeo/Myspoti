@@ -124,7 +124,7 @@ object ShareCard {
             color = Color.argb(170, 255, 255, 255); textSize = 40f; textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); letterSpacing = 0.12f
         }
-        c.drawText("MySpoti", W / 2f, H - 150f, mark)
+        c.drawText("Spotless", W / 2f, H - 150f, mark)
         return out
     }
 }

@@ -64,7 +64,7 @@ object SettingsBackup {
      */
     fun apply(context: Context, text: String): Applied {
         val root = runCatching { JSONObject(text.trim()) }.getOrElse { throw IllegalArgumentException("not a settings document") }
-        if (root.optString("app") != APP) throw IllegalArgumentException("not a Sonnet settings document")
+        if (root.optString("app") != APP) throw IllegalArgumentException("not a Spotless settings document")
         if (root.optInt("version") > VERSION) throw IllegalArgumentException("saved by a newer version")
         val prefs = root.optJSONObject("prefs") ?: throw IllegalArgumentException("no settings in it")
         // Read it all before writing anything.

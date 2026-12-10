@@ -74,7 +74,7 @@ object HandoffHost {
         remoteOwner = ""
         HandoffNsd.advertise(
             context,
-            "Sonnet ${HandoffPref.deviceName}",
+            "Spotless ${HandoffPref.deviceName}",
             s.port,
             HandoffPref.deviceId,
             HandoffPref.deviceName,

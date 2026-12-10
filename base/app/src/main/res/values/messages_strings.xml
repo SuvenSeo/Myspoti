@@ -18,7 +18,7 @@
     </plurals>
     <string name="messages_release_headline">New release from %1$s</string>
     <string name="messages_episode_headline">New episode of %1$s</string>
-    <string name="messages_app_updated">MySpoti updated</string>
+    <string name="messages_app_updated">Spotless updated</string>
     <string name="messages_app_version">You are now on version %1$s.</string>
     <string name="messages_extension_updated">%1$s updated</string>
     <string name="messages_extension_version">You are now on version %1$s.</string>

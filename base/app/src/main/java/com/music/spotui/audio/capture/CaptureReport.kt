@@ -19,7 +19,7 @@ data class CaptureReport(
     val environment: List<String>,
 ) {
     fun text(): String = buildString {
-        appendLine("Myspoti Show mode — capture self-test")
+        appendLine("Spotless Show mode — capture self-test")
         environment.forEach { appendLine(it) }
         appendLine("Mode: $mode")
         appendLine(

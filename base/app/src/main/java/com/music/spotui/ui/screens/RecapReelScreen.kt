@@ -83,7 +83,7 @@ import java.util.Date
 import java.util.Locale
 
 private const val CARD_MS = 6_000
-private const val WORDMARK = "MySpoti"
+private const val WORDMARK = "Spotless"
 
 /**
  * The recap as a reel: one full-screen card per highlight — the minutes, the song, the artist, the

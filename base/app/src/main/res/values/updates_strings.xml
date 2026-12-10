@@ -8,5 +8,5 @@
     <string name="updates_install_again">Install again</string>
     <string name="updates_open_page">Download from GitHub</string>
     <string name="updates_up_to_date">Up to date</string>
-    <string name="updates_no_release">No release found for MySpoti yet. A private repository hides its releases from the app.</string>
+    <string name="updates_no_release">No release found for Spotless yet. A private repository hides its releases from the app.</string>
 </resources>

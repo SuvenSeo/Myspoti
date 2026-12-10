@@ -521,7 +521,7 @@ private fun TransferExportPane() {
                 0 -> "Liked Songs"
                 1 -> chosen?.second ?: "Playlist"
                 2 -> chosen?.second ?: "Album"
-                else -> "Myspoti library"
+                else -> "Spotless library"
             }
             val rows = withContext(Dispatchers.IO) {
                 runCatching {
@@ -540,7 +540,7 @@ private fun TransferExportPane() {
             }
             val text = if (format == 0) ExportText.csv(rows)
             else ExportText.json(rows, name, java.time.Instant.now().toString())
-            val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "-").ifBlank { "Myspoti" }
+            val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "-").ifBlank { "Spotless" }
             val fileName = "$safe.${if (format == 0) "csv" else "json"}"
             if (share) {
                 val file = withContext(Dispatchers.IO) { runCatching { writeShared(context, fileName, text) }.getOrNull() }

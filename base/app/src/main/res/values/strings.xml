@@ -1,5 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name">MySpoti</string>
+    <string name="app_name">Spotless</string>
     <string name="aa_playlists">Playlists</string>
     <string name="aa_albums">Albums</string>
     <string name="aa_artists">Artists</string>
@@ -46,4 +46,5 @@
     <string name="strict_lossless_detail">Wait for enabled FLAC sources. Use Spotify only when the sources confirm FLAC is unavailable. A temporary error leaves the song ready to retry. Local files and podcasts are unchanged.</string>
     <string name="strict_lossless_unavailable">FLAC could not start. Retry or pick another source.</string>
     <string name="strict_lossless_check_failed">Could not confirm FLAC: %1$s. Retry or pick another source.</string>
+    <string name="spotless_provenance" translatable="false">Based on Myspoti by kota-zo · GPL-3.0</string>
 </resources>

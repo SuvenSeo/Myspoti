@@ -34,7 +34,7 @@ class EmeraldLaunchMotionTest {
         assertEquals(EmeraldFrame.Finished, motion.frame(1271))
     }
 
-    @Test fun aLateFrameStillShowsTheCompleteMBeforeZooming() {
+    @Test fun aLateFrameStillShowsTheCompleteMarkBeforeZooming() {
         val motion = EmeraldLaunchMotion()
         motion.frame(290)
         val complete = motion.frame(980)

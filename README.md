@@ -1,8 +1,8 @@
-# Sonnet
+# Spotless
 
-Sonnet is a GPL-3.0 fork of **Myspoti 2.4.0** under a new name and a new app id, so it installs beside the apps it came from. The Kotlin packages (`com.music.spotui`, `app.myspoti.engine`) keep their names: they are the fork's provenance and renaming them is a 400-file refactor that buys nobody anything.
+Spotless is the Android continuation of this GPL-3.0 fork of [Myspoti 2.4.0](https://github.com/kota-zo/myspoti). It retains this fork’s existing stable application ID so users can upgrade in place. Spotless is an independent app, not affiliated with Spotify. The Kotlin packages (`com.music.spotui`, `app.myspoti.engine`) keep their names: they are the fork's provenance and renaming them is a 400-file refactor that buys nobody anything.
 
-[![Latest release](https://img.shields.io/github/v/release/kota-zo/myspoti?label=release)](https://github.com/kota-zo/myspoti/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/SuvenSeo/Myspoti?label=release)](https://github.com/kota-zo/myspoti/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/github/license/kota-zo/myspoti)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/jXKnGVFnGS)
 
@@ -13,7 +13,7 @@ Sonnet is a GPL-3.0 fork of **Myspoti 2.4.0** under a new name and a new app id,
 </p>
 
 <p align="center">
-  <a href="https://github.com/kota-zo/myspoti/releases/latest"><b>⬇ Download the latest APK</b></a>
+  <a href="https://github.com/SuvenSeo/Myspoti/releases/latest"><b>⬇ Download the latest APK</b></a>
 </p>
 
 <p align="center"><sub>The Immersive look and many ideas come from <a href="https://github.com/kushagrasinghx/BitChord">BitChord</a>: see <a href="#bitchord">Credits</a>.</sub></p>
@@ -42,7 +42,7 @@ Under the hood, the official Spotify Web Player plays the music, hidden inside t
 
 ## Get started
 
-1. Download the APK from the [latest release](https://github.com/kota-zo/myspoti/releases/latest) and open it (Android 10 or later). Android asks once to allow installs from your browser or file manager.
+1. Download the APK from the [latest release](https://github.com/SuvenSeo/Myspoti/releases/latest) and open it (Android 10 or later). Android asks once to allow installs from your browser or file manager.
 2. Tap **Log in with Spotify** and sign in.
 3. Pick the sound quality, allow what you want (notifications, Bluetooth, local files…), and you are in.
 

@@ -324,7 +324,7 @@ private fun TestButton(label: String, accent: Boolean = false, onClick: () -> Un
 
 private fun copy(ctx: Context, text: String) {
     val clipboard = ctx.getSystemService(ClipboardManager::class.java)
-    clipboard?.setPrimaryClip(ClipData.newPlainText("Myspoti capture self-test", text))
+    clipboard?.setPrimaryClip(ClipData.newPlainText("Spotless capture self-test", text))
 }
 
 private const val TEST_MS = 5_000L

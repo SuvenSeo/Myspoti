@@ -3,7 +3,7 @@ package com.music.spotui.ui.immersive.launch
 import kotlin.math.exp
 
 /**
- * One bounded visual sequence, never steered by Home or network state. Draw the M, give the
+ * One bounded visual sequence, never steered by Home or network state. Assemble the Spotless mark, give the
  * completed mark a visible beat, then zoom it away to the real Home behind the canvas.
  */
 internal class EmeraldLaunchMotion {

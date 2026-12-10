@@ -43,7 +43,7 @@ object AppShuffle {
     /** Bumped by every play and by the end of the shuffle: a list loaded for an older one plays nothing. */
     private val gen = AtomicInteger()
 
-    /** The list played in Myspoti's order (null: none). */
+    /** The list played in Spotless's order (null: none). */
     @Volatile private var list: String? = null
     /** Its track uris in that order, [at]: the song playing. */
     private var order: List<String> = emptyList()
@@ -70,7 +70,7 @@ object AppShuffle {
     private class Noted(val uri: String, val tracks: List<SongsModel>, val plain: List<String>?, val complete: Boolean)
     @Volatile private var noted: Noted? = null
 
-    /** Myspoti's order may play [contextUri] now. */
+    /** Spotless's order may play [contextUri] now. */
     private fun usable(contextUri: String): Boolean =
         AppShufflePref.on && contextUri.isNotBlank() && contextUri !in imposed && SmartShuffle.on.value != contextUri &&
             // Another device plays: the page only commands it, and the order is the page's own.
@@ -82,7 +82,7 @@ object AppShuffle {
 
     /**
      * [song] picked in [p] (ContextViewModel, on Spotify), [plain] the order the list plays in
-     * without shuffle. True: it plays in Myspoti's order (shuffle on, the option on); false: the
+     * without shuffle. True: it plays in Spotless's order (shuffle on, the option on); false: the
      * caller plays it as before.
      */
     fun play(p: ContextPageModel, song: SongsModel, plain: List<String>?): Boolean {
@@ -120,7 +120,7 @@ object AppShuffle {
             whenPlaying {
                 val now = SongPlayer.nowPlaying.value
                 if (now.contextUri != was || !now.uri.startsWith(TRACK)) return@whenPlaying false
-                app.myspoti.host.android.Logbook.log("shuffle: Myspoti's off, $was back in its order")
+                app.myspoti.host.android.Logbook.log("shuffle: Spotless's off, $was back in its order")
                 SongPlayer.playSong(now.uri, contextUri = was, order = back, positionMs = SongPlayer.getCurrentPosition(), askExtensions = false)
                 true
             }
@@ -196,7 +196,7 @@ object AppShuffle {
             dealt
         }
         val song = songs.getValue(dealt[from])
-        app.myspoti.host.android.Logbook.log("shuffle: Myspoti's order for $uri, ${dealt.size} songs, playing at ${from + 1}")
+        app.myspoti.host.android.Logbook.log("shuffle: Spotless's order for $uri, ${dealt.size} songs, playing at ${from + 1}")
         val state = Graph.currentSongState
         // Spotify's shuffle would mix the order again.
         SongPlayer.setPageShuffle(false)
@@ -208,7 +208,7 @@ object AppShuffle {
 
     /**
      * A state of the page (SongPlayer.applyState) on [contextUri] and the song [uri]; [trusted]: its
-     * [shuffle] is not an older state than the last shuffle asked for. True: Myspoti's order plays
+     * [shuffle] is not an older state than the last shuffle asked for. True: Spotless's order plays
      * the list (the player shows shuffle on).
      */
     fun onPage(contextUri: String, uri: String, shuffle: Boolean, trusted: Boolean): Boolean {
@@ -245,7 +245,7 @@ object AppShuffle {
         }
         if (restore) SongPlayer.setPageShuffle(true)
         told?.let { l ->
-            app.myspoti.host.android.Logbook.log("shuffle: Spotify keeps its own shuffle on $l, Myspoti's order left")
+            app.myspoti.host.android.Logbook.log("shuffle: Spotify keeps its own shuffle on $l, Spotless's order left")
             main.post { android.widget.Toast.makeText(Graph.app, Graph.app.getString(R.string.myspoti_shuffle_imposed), android.widget.Toast.LENGTH_LONG).show() }
         }
         return mine
@@ -255,7 +255,7 @@ object AppShuffle {
     fun unshuffled(contextUri: String, sent: List<String>?): List<String>? =
         synchronized(this) { if (list == contextUri && sent != null && sent == order) plain else sent }
 
-    /** The option turned off: a list playing in Myspoti's order goes on in Spotify's shuffle. */
+    /** The option turned off: a list playing in Spotless's order goes on in Spotify's shuffle. */
     fun forget() {
         val was = list
         clear()

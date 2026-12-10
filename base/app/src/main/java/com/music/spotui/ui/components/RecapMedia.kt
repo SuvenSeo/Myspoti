@@ -13,7 +13,7 @@ import java.io.File
  * reel do, each marked pending until its bytes are written.
  */
 object RecapMedia {
-    private const val ALBUM = "Myspoti"
+    private const val ALBUM = "Spotless"
 
     /** Writes [bitmap] to Pictures/Myspoti; false when the store refused it. */
     fun saveImage(context: Context, bitmap: Bitmap, name: String): Boolean = runCatching {
