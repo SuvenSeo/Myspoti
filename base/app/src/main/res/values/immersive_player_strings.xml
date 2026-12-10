@@ -29,4 +29,5 @@
     <string name="immersive_player_output_muted">Muted</string>
     <string name="immersive_player_output_cast">Cast</string>
     <string name="immersive_player_output_connect">Another device</string>
+    <string name="fullbleed_audio_output">Audio Output</string>
 </resources>

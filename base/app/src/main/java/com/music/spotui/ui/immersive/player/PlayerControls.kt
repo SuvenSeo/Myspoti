@@ -15,6 +15,8 @@ package com.music.spotui.ui.immersive.player
 
 import com.music.spotui.ui.components.zoneOn
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,6 +36,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -55,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import app.myspoti.engine.R
-import com.music.spotui.ui.components.NowPlayingActionRow
 import com.music.spotui.ui.components.playerClock
 import com.music.spotui.ui.components.rememberFrameClock
 import com.music.spotui.ui.immersive.shell.GlassHold
@@ -86,6 +88,8 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -101,6 +105,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -319,6 +324,7 @@ private fun PlayerScrubTimes(
     style: androidx.compose.ui.text.TextStyle,
     alpha: Float,
     lift: Dp = 8.dp,
+    centerLabel: (@Composable () -> Unit)? = null,
 ) {
     // The tick runs at the bar's rate (~15 a second) and this is read on every one of them; the
     // two labels change only when a second turns over (or under a held thumb). The state carries
@@ -344,9 +350,16 @@ private fun PlayerScrubTimes(
             // The slider's touch band is taller than its bar: the clocks sit back up under it.
             .offset(y = -lift),
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        ClockText(elapsedText, style, color)
-        ClockText(remainingText, style, color)
+        if (centerLabel == null) {
+            ClockText(elapsedText, style, color)
+            ClockText(remainingText, style, color)
+        } else {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { ClockText(elapsedText, style, color) }
+            Box(Modifier.weight(2f), contentAlignment = Alignment.Center) { centerLabel() }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { ClockText(remainingText, style, color) }
+        }
     }
 }
 
@@ -391,14 +404,14 @@ internal fun PlayerControlsBlock(
         if (showVolume) {
             OriginalVolumeRow(volume, Modifier.fillMaxWidth().padding(horizontal = 4.dp), compact = true)
         }
-        val buttons = com.music.spotui.data.preferences.PlayerButtonsPref.on
-        if (buttons) NowPlayingActionRow(
+        FullBleedFooter(
             lyricsOpen = lyricsOpen,
             queueOpen = queueOpen,
+            output = rememberOutputGlyph(muted = rememberMuted(volume)),
             onLyrics = onToggleLyrics,
-            onDevices = onOpenDevices,
+            onOutput = onOpenDevices,
             onQueue = onToggleQueue,
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).padding(horizontal = 2.dp),
+            modifier = Modifier.padding(top = 4.dp),
         )
         // Buttons from extensions (player.buttons), under the player's own controls.
         val extTrack = androidx.compose.runtime.remember(state.title, state.artist) { com.music.spotui.extensions.Extensions.currentTrack() }
@@ -429,6 +442,7 @@ internal fun originalFormatTime(ms: Long): String {
 internal fun OriginalScrubber(
     state: ImmersivePlayerState,
     onSeek: (Long) -> Unit,
+    centerLabel: (@Composable () -> Unit)? = null,
 ) {
     val scrub = rememberPlayerScrub(state.title, state.positionMs, state.durationMs)
     // As many ticks as the bar has pixels to move, as the Classic player's: ~5 a second on a long song.
@@ -448,15 +462,50 @@ internal fun OriginalScrubber(
             mixZone = { state.mixCue?.zoneOn(state.durationMs, incomingShown = state.blend?.outgoingWords == false) },
             mixColor = com.music.spotui.ui.immersive.Immersive.Accent,
         )
-        OriginalScrubTimes(frame, scrub, state)
+        OriginalScrubTimes(frame, scrub, state, centerLabel)
         TintedSpeedNote(Modifier.align(Alignment.CenterHorizontally).offset(y = (-4).dp))
     }
 }
 
-/** The elapsed and remaining times under the seek bar, in the tabular figures the look sets. */
+/** The elapsed and remaining times under the seek bar, in tabular figures. */
 @Composable
-private fun OriginalScrubTimes(frame: State<Long>, scrub: PlayerScrub, state: ImmersivePlayerState) {
-    PlayerScrubTimes(scrub, state, frame, ::originalFormatTime, Immersive.Caption, 0.55f, lift = 9.dp)
+private fun OriginalScrubTimes(
+    frame: State<Long>,
+    scrub: PlayerScrub,
+    state: ImmersivePlayerState,
+    centerLabel: (@Composable () -> Unit)?,
+) {
+    PlayerScrubTimes(
+        scrub, state, frame, ::originalFormatTime, Immersive.Caption, 0.55f,
+        lift = if (centerLabel == null) 9.dp else 3.dp,
+        centerLabel = centerLabel,
+    )
+}
+
+/** The actual playback source and quality, between the two time stamps in Full Bleed. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun FullBleedSourceCaption(onSource: () -> Unit, onSourceLong: () -> Unit) {
+    val label = com.music.spotui.ui.components.playingSourceLabel()
+    val lossless = com.music.spotui.ui.components.playingSourceLossless()
+    val tint = LocalPlayerTint.current
+    Box(
+        Modifier.heightIn(min = 28.dp).then(
+            if (label.isBlank()) Modifier else Modifier.combinedClickable(
+                interactionSource = remember { MutableInteractionSource() }, indication = null,
+                role = Role.Button, onLongClick = onSourceLong, onClick = onSource,
+            ),
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (label.isNotBlank()) Text(
+            text = label,
+            style = Immersive.Caption,
+            color = ColorProducer { if (lossless) Immersive.AccentInk else tint.value.copy(alpha = 0.72f) },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /**
@@ -555,6 +604,7 @@ internal fun OriginalTransportRow(
     onNext: () -> Unit,
     /** The press-and-hold on the skip glyphs: a tap still skips, a hold winds the song. */
     hold: PlayerHoldSeek? = null,
+    appleSkipIcons: Boolean = false,
 ) {
     val playSize = 88.dp
     val playTouch = 92.dp
@@ -565,7 +615,7 @@ internal fun OriginalTransportRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         OriginalTransportGlyph(
-            icon = Icons.Rounded.SkipPrevious,
+            icon = if (appleSkipIcons) Icons.Rounded.FastRewind else Icons.Rounded.SkipPrevious,
             contentDescription = stringResource(R.string.immersive_player_previous),
             size = 64.dp,
             touchSize = ORIGINAL_SKIP_TOUCH_SIZE,
@@ -597,7 +647,7 @@ internal fun OriginalTransportRow(
         }
         }
         OriginalTransportGlyph(
-            icon = Icons.Rounded.SkipNext,
+            icon = if (appleSkipIcons) Icons.Rounded.FastForward else Icons.Rounded.SkipNext,
             contentDescription = stringResource(R.string.immersive_player_next),
             size = 64.dp,
             touchSize = ORIGINAL_SKIP_TOUCH_SIZE,

@@ -14,7 +14,6 @@ package com.music.spotui.ui.immersive.player
 
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
-import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -33,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -57,11 +57,11 @@ import java.security.MessageDigest
  */
 const val APPLE_COVER_SHARE = 0.60f
 
-/** Start the transparent fade in the last 22% of the sharp artwork crop. */
-const val COVER_FADE_START = 0.78f
+/** Begin a barely visible transition before the crop ends; avoid a flat hard cut. */
+const val COVER_FADE_START = 0.70f
 private const val COVER_FADE_STOPS = 16
 /** With the refresh, the art remains crisp almost to the song credits. */
-private const val EXTENDED_COVER_FADE_START = 0.86f
+private const val EXTENDED_COVER_FADE_START = 0.75f
 
 /** Fallback solid when the palette has no colour yet. */
 private val APPLE_DARK_FALLBACK = Color(0xFF2A2A2A)
@@ -152,8 +152,8 @@ fun Modifier.appleCoverArtworkFade(
     val stops = Array(COVER_FADE_STOPS) { i ->
         val t = i / (COVER_FADE_STOPS - 1f)
         val y = start + (1f - start) * t
-        // Ease both ends of the shorter transition to avoid a visible seam.
-        val mix = if (extended) t * t * (3f - 2f * t) else EaseOutCubic.transform(t)
+        // Zero slope at both ends keeps even a white sleeve from drawing a horizontal edge.
+        val mix = smoothCoverFade(t)
         y to Color.Black.copy(alpha = mix)
     }
     val mask = Brush.verticalGradient(*stops)
@@ -256,7 +256,10 @@ internal fun usesDarkAppleFrost(bitmap: Bitmap): Boolean {
 }
 
 @Composable
-internal fun AppleCoverBackground(palette: MeshPalette, imageUrl: String?, modifier: Modifier = Modifier) {
+internal fun AppleCoverBackground(
+    palette: MeshPalette, imageUrl: String?, modifier: Modifier = Modifier,
+    coverShare: Float = APPLE_COVER_SHARE,
+) {
     val context = LocalContext.current.applicationContext
     var frost by remember(imageUrl) { mutableStateOf<Bitmap?>(null) }
     DisposableEffect(context, imageUrl) {
@@ -277,21 +280,34 @@ internal fun AppleCoverBackground(palette: MeshPalette, imageUrl: String?, modif
         onDispose { target?.let(requests::clear) }
     }
 
-    val darkCover = remember(frost) { frost?.let(::usesDarkAppleFrost) ?: false } && !Immersive.light
+    val light = Immersive.light
+    val darkCover = remember(frost) { frost?.let(::usesDarkAppleFrost) ?: false } && !light
     val tint = if (darkCover) Color(0xFF080808) else layaPaletteBackground(palette)
-    // Normal covers keep their existing color wash. With a near-black edge the charcoal
-    // scrim was brighter than the art and made its fade look like a horizontal boundary.
-    // Keep the frost near black through that join and bring the blurred detail back gradually.
-    val scrim = remember(tint, darkCover) {
+    val join = (coverShare.takeIf(Float::isFinite) ?: APPLE_COVER_SHARE).coerceIn(0.54f, 0.70f)
+    val scrim = remember(frost, tint, darkCover, light, join) {
         if (darkCover) Brush.verticalGradient(
+            // Keep the proven near-black join for genuinely dark, neutral sleeves.
             0f to tint.copy(alpha = 0.96f),
             0.64f to tint.copy(alpha = 0.96f),
             1f to tint.copy(alpha = 0.80f),
-        ) else Brush.verticalGradient(
-            0f to tint.copy(alpha = 0.48f),
-            APPLE_COVER_SHARE to tint.copy(alpha = 0.68f),
-            1f to tint.copy(alpha = 0.76f),
-        )
+        ) else {
+            // Derive separate washes from the upper and lower regions of the same blurred image.
+            // This preserves a sleeve's changing hue down to the controls instead of laying a
+            // flat, single palette colour over them. Sampling only reruns when the bitmap changes.
+            val upper = frost?.let { layaDarkLight(frostBand(it, 0.42f)) } ?: tint
+            val lower = frost?.let { layaDarkLight(frostBand(it, 0.76f)) } ?: tint
+            val neutral = if (light) Color(0xFFF5F5F7) else Color(0xFF101012)
+            Brush.verticalGradient(
+                0f to lerp(tint, upper, 0.55f).copy(alpha = 0.39f),
+                0.35f to upper.copy(alpha = 0.45f),
+                0.53f to lerp(upper, lower, 0.45f).copy(alpha = 0.62f),
+                // The credits join keeps some underlying texture; the increasing body protects
+                // fine text and transport glyphs even with a very bright or busy cover.
+                join to lerp(upper, lower, 0.68f).copy(alpha = 0.72f),
+                0.76f to lerp(lower, neutral, 0.23f).copy(alpha = 0.78f),
+                1f to lerp(lower, neutral, 0.38f).copy(alpha = 0.86f),
+            )
+        }
     }
     Box(modifier.background(tint)) {
         frost?.let {
@@ -300,6 +316,32 @@ internal fun AppleCoverBackground(palette: MeshPalette, imageUrl: String?, modif
         }
         Box(Modifier.fillMaxSize().background(scrim))
     }
+}
+
+/** Smoothstep profile for the sharp crop: both endpoints are flat and the mask stays monotone. */
+internal fun smoothCoverFade(fraction: Float): Float {
+    val t = fraction.coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+/** A bounded average of a region of the software frost, so one bright fleck cannot set its hue. */
+internal fun frostBand(bitmap: Bitmap, fraction: Float): Color {
+    val center = (fraction.coerceIn(0f, 1f) * (bitmap.height - 1)).toInt()
+    val stride = (bitmap.height / 16).coerceAtLeast(1)
+    var red = 0
+    var green = 0
+    var blue = 0
+    for (row in -1..1) {
+        val y = (center + row * stride).coerceIn(0, bitmap.height - 1)
+        for (column in 0..4) {
+            val x = (column * 2 + 1) * bitmap.width / 10
+            val pixel = bitmap.getPixel(x, y)
+            red += (pixel ushr 16) and 255
+            green += (pixel ushr 8) and 255
+            blue += pixel and 255
+        }
+    }
+    return Color(red / 15, green / 15, blue / 15)
 }
 
 /** The sleeve decode size the player uses, kept here so the preload matches it. */

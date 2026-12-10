@@ -393,9 +393,12 @@ private fun AppleMusicPlayer(
     BoxWithConstraints(modifier.fillMaxSize().then(sheetDrag)) {
         val extendedArt = com.music.spotui.data.preferences.ImmersiveGlassRefreshPref.on
         // The artwork and title share an anchor; the compact screen/font-size limit below still
-        // reserves the title's room, and the transport retains its existing position.
-        val expandedHeight = maxHeight * APPLE_COVER_SHARE + if (extendedArt) 12.dp else 0.dp
-        AppleCoverBackground(palette, sleeveUrl, Modifier.fillMaxSize())
+        // reserves the title's room when the screen is short.
+        val expandedHeight = maxHeight * (APPLE_COVER_SHARE - 0.018f) + if (extendedArt) 12.dp else 0.dp
+        AppleCoverBackground(
+            palette, sleeveUrl, Modifier.fillMaxSize(),
+            coverShare = expandedHeight / maxHeight.coerceAtLeast(1.dp),
+        )
         CompositionLocalProvider(LocalPlayerTint provides tint) {
             Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
@@ -425,7 +428,7 @@ private fun AppleMusicPlayer(
                         val inset = PaddingValues(start = left, end = left, top = 12.dp, bottom = 12.dp)
                         when (shown) {
                             Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize().testTag("fullBleedInlineLyrics"), inset)
-                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize().testTag("fullBleedInlineQueue"), inset)
+                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize().testTag("fullBleedInlineQueue"), inset, state, actions)
                             else -> Box(Modifier.fillMaxSize())
                         }
                     }
@@ -504,6 +507,7 @@ private fun AppleMusicPlayer(
                             onMore = if (navController != null && state.song != null) ({ showMenu = true }) else null,
                             onSource = { showQuality = true },
                             onSourceLong = { showNerd = true },
+                            sourceInCredits = false,
                         )
                     }
 
@@ -537,6 +541,9 @@ private fun AppleMusicPlayer(
                         onToggleLyrics = { panel = if (lyricsOpen) Panel.NONE else Panel.LYRICS },
                         onToggleQueue = { panel = if (queueOpen) Panel.NONE else Panel.QUEUE },
                         onOpenDevices = { showDevices = true },
+                        fullBleed = true,
+                        onSource = { showQuality = true },
+                        onSourceLong = { showNerd = true },
                     )
                 }
             }
@@ -754,7 +761,7 @@ private fun FullBleedImmersivePlayer(
                         val inset = PaddingValues(start = left, end = left, top = 12.dp, bottom = 12.dp)
                         when (shown) {
                             Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), inset)
-                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), inset)
+                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), inset, state, actions)
                             else -> Box(Modifier.fillMaxSize())
                         }
                     }
@@ -1101,7 +1108,7 @@ private fun LandscapePlayer(
                     Crossfade(targetState = if (sidePane || beside) Panel.NONE else panel, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerLandscapePanel") { shown ->
                         when (shown) {
                             Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
-                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), state, actions)
                             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Box(
                                     Modifier
@@ -1142,7 +1149,7 @@ private fun LandscapePlayer(
                     Crossfade(targetState = if (beside) panel else Panel.NONE, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerBesidePanel") { shown ->
                         when (shown) {
                             Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
-                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), state, actions)
                             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Column(Modifier.widthIn(max = PLAYER_MAX_WIDTH).verticalScroll(rememberScrollState())) {
                                     Row(Modifier.fillMaxWidth().heightIn(min = HEADER_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
@@ -1163,7 +1170,7 @@ private fun LandscapePlayer(
                     Crossfade(targetState = panel, animationSpec = com.music.spotui.ui.immersive.motion.ImmersiveMotion.panelFadeSpec(), modifier = Modifier.fillMaxSize(), label = "playerSidePane") { shown ->
                         when (shown) {
                             Panel.LYRICS -> ImmersiveLyricsPanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
-                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp))
+                            Panel.QUEUE -> ImmersiveQueuePanel(Modifier.fillMaxSize(), PaddingValues(vertical = 4.dp), state, actions)
                             else -> Box(Modifier.fillMaxSize())
                         }
                     }
@@ -1702,14 +1709,14 @@ private fun RowScope.OriginalPlayerCredits(
     onMore: (() -> Unit)?,
     onSource: () -> Unit,
     onSourceLong: () -> Unit = {},
+    sourceInCredits: Boolean = true,
 ) {
     // The header is a fixed ORIGINAL_HEADER_HEIGHT: the three lines are set tighter, so none is
     // clipped at the bottom. The source line's room is kept from the start (it is only known
     // a moment after the song starts), so its arrival fades in below the title and artist
     // instead of moving them.
-    val sourceLabel = com.music.spotui.ui.components.playingSourceLabel()
-    val lossless = com.music.spotui.ui.components.playingSourceLossless()
-    val sourceShown = com.music.spotui.data.preferences.PlayerSourceLinePref.shown
+    val sourceShown = sourceInCredits && com.music.spotui.data.preferences.PlayerSourceLinePref.shown
+    val sourceLabel = if (sourceShown) com.music.spotui.ui.components.playingSourceLabel() else ""
     val hasSource = sourceLabel.isNotBlank() && !state.adPlaying
     val sourceAlpha by animateFloatAsState(if (hasSource) 1f else 0f, tween(250), label = "sourceLine")
     val lineH = if (state.adPlaying) 24.sp else 22.sp
@@ -1818,9 +1825,16 @@ private fun OriginalControlsBlock(
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
     onOpenDevices: () -> Unit,
+    fullBleed: Boolean = false,
+    onSource: () -> Unit = {},
+    onSourceLong: () -> Unit = {},
 ) {
-    OriginalScrubber(state = state, onSeek = actions.seekTo)
-    Spacer(Modifier.height(8.dp))
+    val sourceUnderSeek: (@Composable () -> Unit)? =
+        if (fullBleed && !state.adPlaying && com.music.spotui.data.preferences.PlayerSourceLinePref.shown) {
+            { FullBleedSourceCaption(onSource, onSourceLong) }
+        } else null
+    OriginalScrubber(state = state, onSeek = actions.seekTo, centerLabel = sourceUnderSeek)
+    Spacer(Modifier.height(if (fullBleed) 3.dp else 8.dp))
     OriginalTransportRow(
         isPlaying = state.playing,
         isLoading = state.buffering,
@@ -1828,14 +1842,22 @@ private fun OriginalControlsBlock(
         onPrevious = actions.previous,
         onPlayPause = actions.playPause,
         onNext = actions.next,
+        appleSkipIcons = fullBleed,
     )
-    Spacer(Modifier.height(if (showVolume) 12.dp else 4.dp))
+    Spacer(Modifier.height(if (fullBleed) 4.dp else if (showVolume) 12.dp else 4.dp))
     if (showVolume) {
         OriginalVolumeRow(volume)
         // The volume slider already has room below its drawn track.
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(if (fullBleed) 3.dp else 6.dp))
     }
-    OriginalActionRow(
+    if (fullBleed) FullBleedFooter(
+        lyricsOpen = lyricsOpen,
+        queueOpen = queueOpen,
+        output = rememberOutputGlyph(muted = rememberMuted(volume)),
+        onLyrics = onToggleLyrics,
+        onOutput = onOpenDevices,
+        onQueue = onToggleQueue,
+    ) else OriginalActionRow(
         lyricsOpen = lyricsOpen,
         queueOpen = queueOpen,
         shuffleEnabled = state.shuffle || state.smart,
@@ -1854,7 +1876,8 @@ private fun OriginalControlsBlock(
     val extTrack = remember(state.title, state.artist) { com.music.spotui.extensions.Extensions.currentTrack() }
     com.music.spotui.extensions.MirrorIndicator()
     com.music.spotui.extensions.ExtensionPlayerButtons(extTrack)
-    Spacer(Modifier.height(18.dp))
+    // Keep the polished Full Bleed controls away from the gesture area, on the same page.
+    Spacer(Modifier.height(if (fullBleed) 38.dp else 18.dp))
 }
 
 /**

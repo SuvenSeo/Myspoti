@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -108,6 +109,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.RepeatIcons
 import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.player.ImmersivePlayerActions
+import com.music.spotui.ui.immersive.player.ImmersivePlayerState
+import com.music.spotui.ui.immersive.player.ImmersiveRepeat
 import com.music.spotui.ui.immersive.components.ImmersiveToggleChip
 import com.music.spotui.data.entity.SongsModel
 import com.music.spotui.data.preferences.ImmersiveEditionPref
@@ -170,7 +174,12 @@ private fun openRoute(route: String) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues()) {
+fun ImmersiveQueuePanel(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    fullBleedState: ImmersivePlayerState? = null,
+    fullBleedActions: ImmersivePlayerActions? = null,
+) {
     val queue by SongPlayer.engineQueue
     val editorial = ImmersiveEditionPref.on
     val song = Graph.currentSongState
@@ -353,13 +362,15 @@ fun ImmersiveQueuePanel(modifier: Modifier = Modifier, contentPadding: PaddingVa
         ) {
             item(key = "header") {
                 QueueHeader(
-                    shuffle = shuffle,
-                    repeatMode = repeatMode,
-                    onShuffle = {
+                    shuffle = fullBleedState?.let { it.shuffle || it.smart } ?: shuffle,
+                    repeatMode = fullBleedState?.repeatMode ?: repeatMode,
+                    onShuffle = fullBleedActions?.toggleShuffle ?: {
                         SongPlayer.setShuffle(!shuffle)
                         song.shuffle.value = !shuffle
                     },
-                    onRepeat = { SongPlayer.cycleRepeat() },
+                    onRepeat = fullBleedActions?.cycleRepeat ?: { SongPlayer.cycleRepeat() },
+                    smart = fullBleedState?.smart == true,
+                    announceMode = fullBleedState != null,
                 )
             }
             if (hasCurrent) {
@@ -682,25 +693,49 @@ private fun QueueEntry(row: QRow, removed: SnapshotStateList<String>, next: Bool
 }
 
 @Composable
-private fun QueueHeader(
+internal fun QueueHeader(
     shuffle: Boolean,
     repeatMode: Int,
     onShuffle: () -> Unit,
     onRepeat: () -> Unit,
+    smart: Boolean = false,
+    announceMode: Boolean = false,
 ) {
+    val shuffleState = stringResource(when {
+        smart -> R.string.smart_shuffle_title
+        shuffle -> R.string.immersive_player_shuffle_on
+        else -> R.string.immersive_player_shuffle_off
+    })
+    val repeatState = stringResource(when (repeatMode) {
+        ImmersiveRepeat.ONE -> R.string.immersive_player_repeat_one
+        ImmersiveRepeat.ONCE -> R.string.immersive_player_repeat_once
+        ImmersiveRepeat.ALL -> R.string.immersive_player_repeat_all
+        else -> R.string.immersive_player_repeat_off
+    })
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = stringResource(R.string.immersive_queue_title),
             style = Immersive.Title,
             modifier = Modifier.weight(1f),
         )
-        ImmersiveToggleChip(Icons.Rounded.Shuffle, stringResource(R.string.immersive_queue_shuffle), shuffle, onShuffle)
+        ImmersiveToggleChip(
+            if (smart) Icons.Rounded.AutoAwesome else Icons.Rounded.Shuffle,
+            stringResource(R.string.immersive_queue_shuffle),
+            shuffle,
+            onShuffle,
+            modifier = if (announceMode) Modifier.semantics { stateDescription = shuffleState } else Modifier,
+        )
         Spacer(Modifier.width(8.dp))
         ImmersiveToggleChip(
-            when (repeatMode) { 2 -> Icons.Rounded.RepeatOne; 3 -> RepeatIcons.once; else -> Icons.Rounded.Repeat },
+            when (repeatMode) {
+                ImmersiveRepeat.ONE -> Icons.Rounded.RepeatOne
+                ImmersiveRepeat.ONCE -> RepeatIcons.once
+                else -> Icons.Rounded.Repeat
+            },
             stringResource(R.string.immersive_queue_repeat),
-            repeatMode != 0,
+            repeatMode != ImmersiveRepeat.OFF,
             onRepeat,
+            modifier = if (announceMode) Modifier.semantics { stateDescription = repeatState } else Modifier,
         )
     }
 }

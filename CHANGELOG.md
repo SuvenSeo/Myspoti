@@ -2,6 +2,13 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 12.1.0
+
+- **Full Bleed player:** A softer artwork fade carries more of the cover’s colors through the title and controls, with a more compact layout and double-triangle skip icons.
+- **Playback source:** The Spotify or lossless source caption now sits between the timestamps below the scrubber. The seek bar’s thickness and playback behavior are unchanged.
+- **Queue:** Shuffle and repeat live inside the Full Bleed Queue. Lyrics, audio output, and Queue remain accessible from the player.
+- **About:** Removed the Discord and Source code rows and fundraising prompts. The version and updater remain.
+
 ## 12.0.5
 
 - **Home Glass:** The category bar and selected pill now have fully rounded ends and use the same glass treatment as the bottom navigation and mini-player.

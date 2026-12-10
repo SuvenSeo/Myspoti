@@ -21,6 +21,9 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -68,6 +71,8 @@ class FullBleedPanelEntryTest {
     private val artist = "Coastline Static"
     private var transportTaps = 0
     private var sheetCloses = 0
+    private val shuffleMode = androidx.compose.runtime.mutableIntStateOf(0)
+    private val repeatMode = androidx.compose.runtime.mutableIntStateOf(ImmersiveRepeat.OFF)
     private val seeks = mutableListOf<Long>()
     private var savedQueue: SongPlayer.EngineQueue? = null
     private val queueState get() = SongPlayer.engineQueue as MutableState<SongPlayer.EngineQueue>
@@ -124,12 +129,15 @@ class FullBleedPanelEntryTest {
                         playbackRequested = requested,
                         positionMs = { 15_000L },
                         durationMs = 180_000L,
-                        shuffle = false,
-                        repeatMode = ImmersiveRepeat.OFF,
+                        shuffle = shuffleMode.intValue == 1,
+                        smart = shuffleMode.intValue == 2,
+                        repeatMode = repeatMode.intValue,
                         liked = false,
                     ),
                     actions = ImmersivePlayerActions(
                         playPause = { transportTaps++ }, close = { sheetCloses++ }, seekTo = { seeks.add(it); Unit },
+                        toggleShuffle = { shuffleMode.intValue = (shuffleMode.intValue + 1) % 3 },
+                        cycleRepeat = { repeatMode.intValue = (repeatMode.intValue + 1) % 4 },
                     ),
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -288,6 +296,49 @@ class FullBleedPanelEntryTest {
         draw(500)
         assertEquals("settled transport top must not move", oldTransport.top, transport.bounds().top, 1f)
         assertEquals("settled transport bottom must not move", oldTransport.bottom, transport.bounds().bottom, 1f)
+    }
+
+    @Test fun fullBleedFooterIsEvenlySpacedAndMovesPlaybackModesIntoQueue() {
+        show(reduce = true)
+        val ctx = RuntimeEnvironment.getApplication()
+        val lyrics = control(R.string.immersive_player_lyrics).bounds()
+        val output = control(R.string.fullbleed_audio_output).bounds()
+        val queue = control(R.string.immersive_player_queue)
+        val queueBounds = queue.bounds()
+        assertEquals(output.center.x - lyrics.center.x, queueBounds.center.x - output.center.x, 1f)
+
+        val shuffle = control(R.string.immersive_queue_shuffle)
+        val repeat = control(R.string.immersive_queue_repeat)
+        shuffle.assertDoesNotExist()
+        repeat.assertDoesNotExist()
+        queue.performClick()
+        draw(64)
+        rule.onNodeWithTag("fullBleedInlineQueue").assertIsDisplayed()
+
+        shuffle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+            ctx.getString(R.string.immersive_player_shuffle_off)))
+        shuffle.performClick()
+        draw(64)
+        shuffle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+            ctx.getString(R.string.immersive_player_shuffle_on)))
+        shuffle.performClick()
+        draw(64)
+        shuffle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+            ctx.getString(R.string.smart_shuffle_title)))
+
+        repeat.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+            ctx.getString(R.string.immersive_player_repeat_off)))
+        repeat.performClick()
+        draw(64)
+        repeat.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+            ctx.getString(R.string.immersive_player_repeat_all)))
+        repeat.performClick()
+        draw(64)
+        repeat.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+            ctx.getString(R.string.immersive_player_repeat_one)))
+        control(R.string.immersive_player_queue_close).performClick()
+        draw(64)
+        rule.onNodeWithTag("fullBleedInlineQueue").assertDoesNotExist()
     }
 
     @Test fun footerLyricsAndQueueEachOpenInlineAndReturn() {
