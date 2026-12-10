@@ -13,8 +13,8 @@ import com.music.spotui.data.preferences.AppFont
  * Open Font License 1.1 (base/licenses/). Each is a single variable font file whose "wght" axis
  * gives every weight in [weights]; the files are the weights and glyphs the app draws, not the
  * whole upstream cut. Inter also has an optical-size axis, so it is cut twice, as its designer
- * intends: [AppFamilies.text] at opsz 14, [AppFamilies.display] at opsz 32 for titles. The
- * others use one cut for both.
+ * intends: [AppFamilies.text] at opsz 14, [AppFamilies.display] at opsz 32 for titles. Cal Sans similarly uses separate optical sizes for text and display.
+ * The others use one cut for both.
  *
  * Each family is built on first use, so a font nobody picks is never parsed.
  */
@@ -56,8 +56,11 @@ private val inter by lazy {
     AppFamilies(family(R.font.inter, 14f, interWeight), family(R.font.inter, 32f, interWeight))
 }
 
-/** Cal Sans, the Google Fonts release: Latin only, weights 400-700 (800 and 900 ask for 700). */
-private val calSans by lazy { AppFamilies(family(R.font.cal_sans), family(R.font.cal_sans)) }
+/** Official Cal Sans v2: use the Text UI optical size for labels and a display size for titles. */
+private val calSans by lazy {
+    val axisWeights = mapOf(800 to 700, 900 to 700)
+    AppFamilies(family(R.font.cal_sans, 10f, axisWeights), family(R.font.cal_sans, 32f, axisWeights))
+}
 
 /** Google Sans Flex: Latin only, weights 400-800. */
 private val googleSansFlex by lazy { AppFamilies(family(R.font.google_sans_flex), family(R.font.google_sans_flex)) }

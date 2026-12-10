@@ -137,11 +137,10 @@ Latin, with its weight and optical-size axes. Licence text in `base/licenses/Int
 ## Cal Sans — SIL Open Font License 1.1
 https://github.com/calcom/sans
 
-One of the fonts in Settings > Display > App font (`base/app/src/main/res/font/cal_sans.ttf`),
-Copyright 2021 The Cal Sans Project Authors, taken from the Google Fonts release in that repository
-(`fonts/calsans-google-fonts/variable/CalSans[GEOM,SHRP,YTAS,opsz,wght].ttf`). Cut down to Latin,
-weights 400-700, with its novelty axes (GEOM, SHRP, YTAS) and its optical size fixed at their
-defaults. Licence text in `base/licenses/CalSans-OFL.txt`.
+One of the fonts in Settings > Display > App font (`base/app/src/main/res/font/cal_sans.ttf`).
+Copyright 2021 The Cal Sans Project Authors. This is the unmodified `CalSansVF.ttf` from the
+[official Cal Sans v2.020 release](https://github.com/calcom/sans/releases/tag/v2.020), bundled
+with all upstream glyphs and axes. Licence text in `base/licenses/CalSans-OFL.txt`.
 
 ## Google Sans Flex — SIL Open Font License 1.1
 https://github.com/googlefonts/googlesans-flex

@@ -27,7 +27,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -206,6 +211,48 @@ class ScreenShotsTest {
 
     @Test
     fun homeGlassLight() = light("home-glass", ::assertHomeGlass) { homeGlassFixture() }
+
+    @Test
+    fun homeGlassFacetsSelectAndClear() {
+        rule.setContent {
+            val facet = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+            page {
+                HomeFacetsBar(
+                    facet = facet.value,
+                    labels = mapOf("" to "All", "music-chip" to "Music",
+                        "podcasts-chip" to "Podcasts", "audiobooks-chip" to "Audiobooks"),
+                    podcasts = true, select = { facet.value = it }, visible = { 1f }, homeGlass = true,
+                )
+            }
+        }
+        rule.onNodeWithText("All").assertIsSelected().assertWidthIsEqualTo(56.dp)
+        rule.onNodeWithText("Music").performClick().assertIsSelected()
+        rule.onNodeWithContentDescription("All").performClick()
+        rule.onNodeWithText("All").assertIsSelected()
+    }
+
+    @Test
+    fun calSansHomeGlassDark() = withCalSans {
+        dark("cal-sans-home-glass", ::assertHomeGlass) {
+            homeGlassFixture(title = "Café del Mar", artist = "José Padilla")
+        }
+    }
+
+    @Test
+    fun calSansPlayerDark() = withCalSans {
+        dark("cal-sans-player") { player(PlayerStyle.FULL_BLEED) }
+    }
+
+    private fun withCalSans(block: () -> Unit) {
+        val pref = com.music.spotui.data.preferences.AppFontPref
+        val before = pref.current(com.music.spotui.data.preferences.Look.IMMERSIVE)
+        pref.set(app, com.music.spotui.data.preferences.AppFont.CAL_SANS)
+        try {
+            block()
+        } finally {
+            pref.set(app, before)
+        }
+    }
 
     @Test
     fun homeGlassPhotographyDark() {
