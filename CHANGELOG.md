@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 12.0.4
+
+- **Home Glass:** The selected category uses fully rounded ends. Short labels like All have a slightly wider pill, without making the bar taller.
+- **Cal Sans:** Bundles the full official font, with separate optical sizes for small labels and larger headings. Select it in Settings → Display → App font. The default font stays the same.
+
 ## 12.0.3
 
 - **Home Glass:** Optional artwork-tinted glass for the Immersive Home screen. To try it, turn on Immersive Edition and then Home Glass in Settings → Display. Off by default.
