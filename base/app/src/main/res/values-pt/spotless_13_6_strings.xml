@@ -15,4 +15,14 @@
         <item quantity="many">%d músicas selecionadas</item>
         <item quantity="other">%d músicas selecionadas</item>
     </plurals>
+    <string name="immersive_offline_pill">Offline · as transferências tocam</string>
+    <string name="immersive_offline_needs_connection">Precisa de ligação</string>
+    <string name="immersive_offline_home">Está offline. O resto do Início volta quando houver ligação.</string>
+    <string name="immersive_offline_home_empty">Está offline. As músicas que transferir tocam aqui sem ligação.</string>
+    <string name="immersive_offline_shelf">As suas transferências</string>
+    <string name="immersive_offline_all_downloads">Músicas transferidas</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="one">%d música</item>
+        <item quantity="other">%d músicas</item>
+    </plurals>
 </resources>

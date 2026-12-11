@@ -16,4 +16,16 @@
         <item quantity="many">Zaznaczono %d utworów</item>
         <item quantity="other">Zaznaczono %d utworu</item>
     </plurals>
+    <string name="immersive_offline_pill">Offline · pobrane nadal grają</string>
+    <string name="immersive_offline_needs_connection">Wymaga połączenia</string>
+    <string name="immersive_offline_home">Jesteś offline. Reszta strony głównej wróci po połączeniu.</string>
+    <string name="immersive_offline_home_empty">Jesteś offline. Pobrane utwory grają tu bez połączenia.</string>
+    <string name="immersive_offline_shelf">Twoje pobrane</string>
+    <string name="immersive_offline_all_downloads">Pobrane utwory</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="one">%d utwór</item>
+        <item quantity="few">%d utwory</item>
+        <item quantity="many">%d utworów</item>
+        <item quantity="other">%d utworu</item>
+    </plurals>
 </resources>

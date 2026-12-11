@@ -16,4 +16,16 @@
         <item quantity="many">Выбрано %d треков</item>
         <item quantity="other">Выбрано %d трека</item>
     </plurals>
+    <string name="immersive_offline_pill">Нет сети · загрузки играют</string>
+    <string name="immersive_offline_needs_connection">Нужна сеть</string>
+    <string name="immersive_offline_home">Нет сети. Остальная Главная вернётся при подключении.</string>
+    <string name="immersive_offline_home_empty">Нет сети. Загруженные песни играют здесь без подключения.</string>
+    <string name="immersive_offline_shelf">Ваши загрузки</string>
+    <string name="immersive_offline_all_downloads">Загруженные песни</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="one">%d песня</item>
+        <item quantity="few">%d песни</item>
+        <item quantity="many">%d песен</item>
+        <item quantity="other">%d песни</item>
+    </plurals>
 </resources>

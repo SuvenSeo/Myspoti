@@ -198,6 +198,8 @@ private fun ImmersiveShell(navController: androidx.navigation.NavHostController,
             miniPlayer = { m -> com.music.spotui.ui.immersive.player.ImmersiveMiniPlayer(m) },
             modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).then(behindPlayer),
         )
+        // Offline: a slim capsule under the top bar, behind the player.
+        com.music.spotui.ui.immersive.components.OfflinePill(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
         com.music.spotui.ui.immersive.player.ImmersivePlayerOverlay(navController)
         // Spotify changed its web player under the app: said at once, over everything.
         com.music.spotui.ui.immersive.components.PlayerHealthNotice(Modifier.align(androidx.compose.ui.Alignment.TopCenter))

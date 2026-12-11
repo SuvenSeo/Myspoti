@@ -15,4 +15,14 @@
         <item quantity="many">%d brani selezionati</item>
         <item quantity="other">%d brani selezionati</item>
     </plurals>
+    <string name="immersive_offline_pill">Offline · i download si ascoltano</string>
+    <string name="immersive_offline_needs_connection">Serve una connessione</string>
+    <string name="immersive_offline_home">Sei offline. Il resto della Home torna quando ti colleghi.</string>
+    <string name="immersive_offline_home_empty">Sei offline. I brani scaricati si ascoltano qui senza connessione.</string>
+    <string name="immersive_offline_shelf">I tuoi download</string>
+    <string name="immersive_offline_all_downloads">Brani scaricati</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="one">%d brano</item>
+        <item quantity="other">%d brani</item>
+    </plurals>
 </resources>

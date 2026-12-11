@@ -14,4 +14,14 @@
         <item quantity="one">%d τραγούδι επιλέχθηκε</item>
         <item quantity="other">%d τραγούδια επιλέχθηκαν</item>
     </plurals>
+    <string name="immersive_offline_pill">Εκτός σύνδεσης · οι λήψεις παίζουν</string>
+    <string name="immersive_offline_needs_connection">Χρειάζεται σύνδεση</string>
+    <string name="immersive_offline_home">Είστε εκτός σύνδεσης. Η υπόλοιπη Αρχική επιστρέφει με τη σύνδεση.</string>
+    <string name="immersive_offline_home_empty">Είστε εκτός σύνδεσης. Τα τραγούδια που κατεβάζετε παίζουν εδώ χωρίς σύνδεση.</string>
+    <string name="immersive_offline_shelf">Οι λήψεις σας</string>
+    <string name="immersive_offline_all_downloads">Τραγούδια σε λήψη</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="one">%d τραγούδι</item>
+        <item quantity="other">%d τραγούδια</item>
+    </plurals>
 </resources>

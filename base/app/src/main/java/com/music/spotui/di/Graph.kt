@@ -29,6 +29,8 @@ object Graph {
         // Downloaded songs (private storage), and the downloads left unfinished last time.
         // Supporter thank-yous (accent colour) before any screen draws.
         com.music.spotui.data.api.SupportReminder.init(application)
+        // Online or not, as one flag the screens read (the Offline pill, Home's downloads).
+        com.music.spotui.data.Connection.init(application)
         com.music.spotui.data.offline.OfflineStore.init(application)
         com.music.spotui.data.offline.OfflineCollections.init(application)
         // What the lists leave out (podcasts, explicit, the AI guess), then the library index they read.

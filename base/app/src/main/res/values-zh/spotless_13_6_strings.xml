@@ -13,4 +13,13 @@
     <plurals name="immersive_queue_selected">
         <item quantity="other">已选择 %d 首歌曲</item>
     </plurals>
+    <string name="immersive_offline_pill">离线 · 已下载的仍可播放</string>
+    <string name="immersive_offline_needs_connection">需要联网</string>
+    <string name="immersive_offline_home">你已离线。联网后首页的其余内容会回来。</string>
+    <string name="immersive_offline_home_empty">你已离线。下载的歌曲可在此离线播放。</string>
+    <string name="immersive_offline_shelf">你的下载</string>
+    <string name="immersive_offline_all_downloads">已下载的歌曲</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="other">%d 首歌曲</item>
+    </plurals>
 </resources>

@@ -15,4 +15,14 @@
         <item quantity="one">%d song selected</item>
         <item quantity="other">%d songs selected</item>
     </plurals>
+    <string name="immersive_offline_pill">Offline · downloads still play</string>
+    <string name="immersive_offline_needs_connection">Needs a connection</string>
+    <string name="immersive_offline_home">You\'re offline. The rest of Home comes back once you\'re connected.</string>
+    <string name="immersive_offline_home_empty">You\'re offline. Songs you download play here without a connection.</string>
+    <string name="immersive_offline_shelf">Your downloads</string>
+    <string name="immersive_offline_all_downloads">Downloaded songs</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
 </resources>

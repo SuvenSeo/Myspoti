@@ -15,4 +15,14 @@
         <item quantity="many">%d canciones seleccionadas</item>
         <item quantity="other">%d canciones seleccionadas</item>
     </plurals>
+    <string name="immersive_offline_pill">Sin conexión · las descargas suenan</string>
+    <string name="immersive_offline_needs_connection">Necesita conexión</string>
+    <string name="immersive_offline_home">Estás sin conexión. El resto de Inicio vuelve cuando te conectes.</string>
+    <string name="immersive_offline_home_empty">Estás sin conexión. Las canciones que descargues suenan aquí sin conexión.</string>
+    <string name="immersive_offline_shelf">Tus descargas</string>
+    <string name="immersive_offline_all_downloads">Canciones descargadas</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="one">%d canción</item>
+        <item quantity="other">%d canciones</item>
+    </plurals>
 </resources>

@@ -2,6 +2,14 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 13.6.0
+
+- **One Transparency setting:** Display has one choice, Glass, Frosted or Solid, in place of the separate liquid glass, solid surfaces and glass strength settings.
+- **Labs finished:** The Immersive looks that were in Labs are now the standard look: the refreshed glass bars, the fuller player and lyrics, colour-washed album and artist pages, and the springy tab bar (Bouncy motion in Display turns the spring off). The Labs page is gone.
+- **Seek bar:** The player's seek bar doubles in height under your thumb and its times brighten while you drag. Nothing around it moves.
+- **Queue:** Select several songs at once to play next or remove, and reshuffle the queue while shuffle is on.
+- **Offline:** When the phone has no connection, a small Offline pill shows under the top bar, Home starts with your downloads, and songs that need a connection are dimmed and say so.
+
 ## 13.5.0
 
 - **Safer updates:** The updater checks each download's SHA-256 against what GitHub reports, and before installing it checks that the APK is Spotless, is newer, and is signed with the same key. Every release also lists a SHA256SUMS.txt.

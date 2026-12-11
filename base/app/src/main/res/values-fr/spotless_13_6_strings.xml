@@ -15,4 +15,14 @@
         <item quantity="many">%d titres sélectionnés</item>
         <item quantity="other">%d titres sélectionnés</item>
     </plurals>
+    <string name="immersive_offline_pill">Hors ligne · les téléchargements jouent</string>
+    <string name="immersive_offline_needs_connection">Nécessite une connexion</string>
+    <string name="immersive_offline_home">Vous êtes hors ligne. Le reste de l\'accueil revient une fois connecté.</string>
+    <string name="immersive_offline_home_empty">Vous êtes hors ligne. Les titres téléchargés jouent ici sans connexion.</string>
+    <string name="immersive_offline_shelf">Vos téléchargements</string>
+    <string name="immersive_offline_all_downloads">Titres téléchargés</string>
+    <plurals name="immersive_offline_songs">
+        <item quantity="one">%d titre</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
 </resources>
