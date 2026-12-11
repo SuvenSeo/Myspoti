@@ -593,13 +593,19 @@ internal fun AppleTrackRow(
     trackNumber: Int? = null,
     duration: String? = null,
     compactAlbum: Boolean = false,
+    editorial: Boolean = false,
     liked: Boolean = false,
     offline: OfflineStatus? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
+    val lightEditorial = editorial && Immersive.light
+    val subtitleStyle = if (lightEditorial) AppleRowSubtitle.copy(color = Immersive.Text.copy(alpha = 0.78f))
+        else AppleRowSubtitle
+    // The pale tint beneath these rows is darker than the standard white row surface.
+    val playingInk = if (lightEditorial) lerp(Immersive.AccentInk, Immersive.Text, 0.28f) else Immersive.AccentInk
     val titleColor by androidx.compose.animation.animateColorAsState(
-        targetValue = if (current) Immersive.AccentInk else Immersive.Text,
+        targetValue = if (current) playingInk else Immersive.Text,
         label = "apple row title",
     )
     val subtitle = if (song.album.isNotBlank() && song.singer.isNotBlank()) "${song.singer} · ${song.album}" else song.singer.ifBlank { song.album }
@@ -636,7 +642,7 @@ internal fun AppleTrackRow(
                     modifier = Modifier.size(20.dp),
                 ) else Text(
                     text = "$trackNumber",
-                    style = AppleRowSubtitle.copy(fontSize = 14.sp, color = Immersive.Text.copy(alpha = 0.6f)),
+                    style = subtitleStyle.copy(fontSize = 14.sp, color = Immersive.Text.copy(alpha = if (lightEditorial) 0.78f else 0.6f)),
                     maxLines = 1,
                 )
             }
@@ -656,14 +662,14 @@ internal fun AppleTrackRow(
                         DownloadBadge(offline, size = 14.dp)
                         Spacer(Modifier.width(6.dp))
                     }
-                    if (!compactAlbum) Text(text = subtitle, style = AppleRowSubtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!compactAlbum) Text(text = subtitle, style = subtitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
         trailing?.invoke()
         if (duration != null) {
             Spacer(Modifier.width(10.dp))
-            Text(text = duration, style = AppleRowSubtitle, maxLines = 1)
+            Text(text = duration, style = subtitleStyle, maxLines = 1)
         }
         if (liked) {
             Spacer(Modifier.width(8.dp))

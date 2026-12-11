@@ -767,6 +767,7 @@ private fun ImmersiveContextContent(
                             // An album's page carries the length of each song, as Apple's does.
                             duration = if ((numbered || editorial) && song.durationMs > 0) formatDuration(song.durationMs) else null,
                             compactAlbum = editorial && numbered,
+                            editorial = editorial,
                             liked = likes,
                             offline = keep,
                             trailing = trails,
