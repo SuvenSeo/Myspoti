@@ -118,3 +118,42 @@ jobs:
             base/app/build/reports/lint-results-debug.html
           retention-days: 14
           if-no-files-found: ignore
+
+  # Dependency verification (base/gradle/verification-metadata.xml) and the wrapper's checksum.
+  # While the metadata file is missing, this job writes it from every task the other jobs and
+  # release.yml run, and keeps it as an artifact to commit. Verification stays lenient
+  # (base/gradle.properties) until a run shows no failures; then it can be made strict.
+  supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Verification metadata
+        run: |
+          if [ ! -f gradle/verification-metadata.xml ]; then
+            ./gradlew --write-verification-metadata sha256 unitTests engineFreeCheck assembleDebug assembleRelease :app:lintDebug --continue || true
+          fi
+      - name: Wrapper checksum
+        run: |
+          url=$(sed -n 's/^distributionUrl=//p' gradle/wrapper/gradle-wrapper.properties | sed 's/\\:/:/')
+          zip=$(find ~/.gradle/wrapper/dists -name "$(basename "$url")" | head -1)
+          published=$(curl -fsSL "$url.sha256")
+          echo "published=$published"
+          if [ -n "$zip" ]; then echo "local=$(sha256sum "$zip" | cut -d' ' -f1)"; fi
+          echo "$published" > wrapper-sha256.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: supply-chain
+          path: |
+            base/gradle/verification-metadata.xml
+            base/wrapper-sha256.txt
+          retention-days: 14
+          if-no-files-found: ignore
