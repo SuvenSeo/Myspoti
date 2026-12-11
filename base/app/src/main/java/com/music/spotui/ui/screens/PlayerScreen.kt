@@ -1175,7 +1175,8 @@ fun AddButton(
 @Composable
 internal fun CanvasVideo(url: String, playing: Boolean, onFirstFrame: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val exo = remember(url) { com.music.spotui.ui.components.CanvasPlayer.get(context, url) }
+    val generation = com.music.spotui.ui.components.CanvasPlayer.generation
+    val exo = remember(url, generation) { com.music.spotui.ui.components.CanvasPlayer.get(context, url) }
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     val requested by androidx.compose.runtime.rememberUpdatedState(playing)
     val shown by androidx.compose.runtime.rememberUpdatedState(onFirstFrame)
