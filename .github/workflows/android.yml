@@ -141,8 +141,8 @@ jobs:
   # (base/app/src/test/screenshots), the lint baseline (base/app/lint-baseline.xml) and the
   # dependency verification metadata (base/gradle/verification-metadata.xml). Whichever is missing
   # on a pull request from this repository is recorded here and committed to its branch; the next
-  # push is checked against them. Verification stays lenient (base/gradle.properties) until a run
-  # shows no failures.
+  # push is checked against them. The verification metadata is also rewritten when the pull request
+  # changes a dependency, since verification is strict (base/gradle.properties).
   baselines:
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
@@ -152,6 +152,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.head_ref }}
+          fetch-depth: 0
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -161,12 +162,15 @@ jobs:
           packages: "platforms;android-37.0 build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v6
       - name: Record what is missing
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
           if [ -z "$(ls app/src/test/screenshots/*.png 2>/dev/null)" ]; then
             ./gradlew :app:testDebugUnitTest -PrecordScreenshots --continue || true
           fi
           if [ ! -f app/lint-baseline.xml ]; then ./gradlew :app:updateLintBaseline || true; fi
-          if [ ! -f gradle/verification-metadata.xml ]; then
+          deps_changed=$(git diff --name-only "origin/$BASE_REF"...HEAD -- gradle/libs.versions.toml '*.gradle.kts' settings.gradle.kts | head -1)
+          if [ ! -f gradle/verification-metadata.xml ] || [ -n "$deps_changed" ]; then
             ./gradlew --write-verification-metadata sha256 unitTests engineFreeCheck assembleDebug assembleRelease :app:lintDebug --continue || true
           fi
       - name: Commit them
