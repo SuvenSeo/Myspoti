@@ -29,6 +29,15 @@ class LosslessRoutePolicyTest {
         for (reason in listOf(SourceFailure.COOLDOWN, SourceFailure.SIGN_IN, SourceFailure.NO_MATCH, SourceFailure.NO_FLAC))
             assertFalse(LosslessRoutePolicy.retryEarlyLookup(true, reason, 200L))
     }
+    @Test fun repeatedTapsDoNotRestartLookupButDifferentSongAndDeliberatePauseStillWork() {
+        assertTrue(LosslessRoutePolicy.ignoresRapidLookupToggle(true, true, 226))
+        assertFalse(LosslessRoutePolicy.ignoresRapidLookupToggle(true, true, 800))
+        assertFalse(LosslessRoutePolicy.ignoresRapidLookupToggle(true, false, 226))
+        assertFalse(LosslessRoutePolicy.ignoresRapidLookupToggle(false, true, 226))
+        assertTrue(LosslessRoutePolicy.samePendingLookup(true, "a", "list", "a", "list"))
+        assertFalse(LosslessRoutePolicy.samePendingLookup(true, "a", "list", "b", "list"))
+        assertFalse(LosslessRoutePolicy.samePendingLookup(false, "a", "list", "a", "list"))
+    }
     private fun stream(codec: String? = null, mime: String? = null, label: String? = null) =
         AudioStream("https://example.invalid/audio", emptyMap(), mime, null, codec = codec, source = label)
 

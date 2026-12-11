@@ -1503,6 +1503,7 @@ object SongPlayer {
     }
 
     private var routingUntil = 0L
+    private var routingStartedAt = 0L
     private var routingContext = ""
     /** A song is shown loading while the extensions are asked for its audio (nothing plays yet). */
     val routing: Boolean get() = routingState.value != null && SystemClock.elapsedRealtime() < routingUntil
@@ -1519,6 +1520,9 @@ object SongPlayer {
         trackId: String, song: SongsModel?, contextName: String, fallback: () -> Unit,
         play: suspend (isLatest: () -> Boolean, shown: (SongsModel) -> Unit) -> Boolean,
     ) {
+        if (strictLossless() && com.music.spotui.extensions.LosslessRoutePolicy.samePendingLookup(
+                routing, routingState.value, routingContext, trackId, contextName,
+            )) return
         routeJob?.cancel()
         val ask = routeAsk.incrementAndGet()
         app.myspoti.host.android.Logbook.log("audio: request routed (FLAC only=${!allowsSpotifyMusic()}, FLAC preferred=${strictLossless()})")
@@ -1533,7 +1537,8 @@ object SongPlayer {
         playing = false; bufferingState.value = true
         positionMs = 0; positionAt = SystemClock.elapsedRealtime()
         routingState.value = trackId
-        routingUntil = SystemClock.elapsedRealtime() + ROUTE_HOLD_MS
+        routingStartedAt = SystemClock.elapsedRealtime()
+        routingUntil = routingStartedAt + ROUTE_HOLD_MS
         routingContext = contextName
         song?.let(::showRouted)
         routeJob = scope.launch {
@@ -2159,6 +2164,10 @@ object SongPlayer {
     }
 
     fun pause(by: String = "user") {
+        if (strictLossless() && com.music.spotui.extensions.LosslessRoutePolicy.ignoresRapidLookupToggle(
+                routing, by == "user", SystemClock.elapsedRealtime() - routingStartedAt,
+            )) return
+        if (routing) app.myspoti.host.android.Logbook.log("audio: user cancelled the pending lookup ($by)")
         if (by != BY_CALL) callPause.userActed()
         app.myspoti.host.android.Logbook.log("pause asked by $by")
         userActed()
@@ -3116,6 +3125,10 @@ object SongPlayer {
 
     /** Move playback to [device] (Spotify Connect transfer). */
     fun transferTo(device: ConnectDevice) {
+        if (!allowsSpotifyMusic() && !_nowPlaying.value.uri.startsWith("spotify:episode:")) {
+            showStrictUnavailable()
+            return
+        }
         sourcePickEpoch.incrementAndGet()
         cancelPendingSourceRoute()
         transportGen.incrementAndGet()

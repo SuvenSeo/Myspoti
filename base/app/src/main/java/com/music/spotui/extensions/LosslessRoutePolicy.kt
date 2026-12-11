@@ -26,6 +26,13 @@ internal object LosslessRoutePolicy {
     fun retryEarlyLookup(flacOnly: Boolean, reason: SourceFailure, elapsedMs: Long): Boolean =
         flacOnly && reason == SourceFailure.TEMPORARY && elapsedMs in 0 until 10_000L
 
+    /** Prevent a quick double tap from cancelling the lookup it just started. */
+    fun ignoresRapidLookupToggle(routing: Boolean, byUser: Boolean, elapsedMs: Long): Boolean =
+        routing && byUser && elapsedMs in 0 until 650L
+
+    fun samePendingLookup(active: Boolean, pendingId: String?, pendingContext: String, id: String, context: String): Boolean =
+        active && id.isNotBlank() && pendingId == id && pendingContext == context
+
     fun <T> alternatives(candidates: List<Pair<String, T>>, excluded: Set<String>): List<Pair<String, T>> =
         candidates.filterNot { it.first in excluded }
 
