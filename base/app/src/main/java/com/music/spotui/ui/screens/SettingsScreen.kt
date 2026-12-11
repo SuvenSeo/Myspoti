@@ -484,13 +484,6 @@ fun SettingsScreen(navController: NavController) {
                 onChecked = { com.music.spotui.data.preferences.BubblyMotionPref.set(ctx, it) },
             )
             PlayerStyleRow()
-            // The pages it draws are the Immersive look's, so it is offered there and nowhere else.
-            if (com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE) OptionRow(
-                label = stringResource(R.string.settings_apple_pages_title),
-                detail = stringResource(R.string.settings_apple_pages_detail),
-                checked = com.music.spotui.data.preferences.ApplePagesPref.on,
-                onChecked = { com.music.spotui.data.preferences.ApplePagesPref.set(ctx, it) },
-            )
             OptionRow(
                 label = stringResource(R.string.settings_solid_nav_title),
                 detail = stringResource(R.string.settings_solid_nav_detail),

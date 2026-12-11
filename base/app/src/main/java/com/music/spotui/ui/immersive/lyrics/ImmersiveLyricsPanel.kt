@@ -512,7 +512,7 @@ private fun LyricsList(
     var browsing by remember { mutableStateOf(false) }
 
     val listeningFocus = LyricsListeningFocus.applies(
-        edition = com.music.spotui.data.preferences.ImmersiveEditionPref.on,
+        edition = true,
         synced = isSynced,
         browsing = browsing || selecting,
     )

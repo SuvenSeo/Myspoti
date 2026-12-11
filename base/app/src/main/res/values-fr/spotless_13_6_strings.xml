@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">Transparence</string>
+    <string name="settings_transparency_glass">Verre</string>
+    <string name="settings_transparency_frosted">Dépoli</string>
+    <string name="settings_transparency_solid">Opaque</string>
+    <string name="settings_transparency_detail">Ce qu’on voit de la page à travers les barres, les panneaux et le mini-lecteur.</string>
+    <string name="settings_transparency_no_glass">Le verre demande Android 12 ou plus récent, vous aurez donc Dépoli.</string>
+</resources>

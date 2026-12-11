@@ -200,7 +200,7 @@ internal fun ImmersiveContextPage(
     BoxWithConstraints(Modifier.fillMaxSize().background(Immersive.Page)) {
         // The Apple Music page draws its sleeve inset on a wash; the page this app had runs the
         // artwork to the screen's edges, so the size each is laid out to is its own.
-        val apple = com.music.spotui.data.preferences.ApplePagesPref.on
+        val apple = true
         val artSize = if (apple) appleSleeve(maxWidth, maxHeight) else albumSleeve(maxWidth, maxHeight)
         when (val r = resp) {
             is Response.Loading -> ContextLoading(navController, artSize, apple, sharedCover)

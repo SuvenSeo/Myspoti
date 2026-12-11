@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">Transparenz</string>
+    <string name="settings_transparency_glass">Glas</string>
+    <string name="settings_transparency_frosted">Milchglas</string>
+    <string name="settings_transparency_solid">Deckend</string>
+    <string name="settings_transparency_detail">Wie viel von der Seite durch Leisten, Fenster und den Mini-Player scheint.</string>
+    <string name="settings_transparency_no_glass">Glas braucht Android 12 oder neuer, daher siehst du Milchglas.</string>
+</resources>

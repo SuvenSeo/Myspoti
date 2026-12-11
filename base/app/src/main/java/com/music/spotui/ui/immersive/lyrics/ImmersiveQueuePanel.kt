@@ -114,7 +114,6 @@ import com.music.spotui.ui.immersive.player.ImmersivePlayerState
 import com.music.spotui.ui.immersive.player.ImmersiveRepeat
 import com.music.spotui.ui.immersive.components.ImmersiveToggleChip
 import com.music.spotui.data.entity.SongsModel
-import com.music.spotui.data.preferences.ImmersiveEditionPref
 import com.music.spotui.ui.screens.ExplicitBadge
 import com.music.spotui.ui.screens.nowPlayingSong
 import com.music.spotui.ui.viewmodel.PlayerViewModel
@@ -181,7 +180,8 @@ fun ImmersiveQueuePanel(
     fullBleedActions: ImmersivePlayerActions? = null,
 ) {
     val queue by SongPlayer.engineQueue
-    val editorial = ImmersiveEditionPref.on
+    // The clearer setlist queue, the default since the Labs switch went in 13.6.0.
+    val editorial = true
     val song = Graph.currentSongState
     val context = LocalContext.current
     val playerViewModel: PlayerViewModel = viewModel()

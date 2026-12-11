@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spotless 13.6.0: the Immersive recommendations (Transparency, offline Home, queue, onboarding, extensions, large screens). -->
+<resources>
+    <string name="settings_transparency_title">Transparency</string>
+    <string name="settings_transparency_glass">Glass</string>
+    <string name="settings_transparency_frosted">Frosted</string>
+    <string name="settings_transparency_solid">Solid</string>
+    <string name="settings_transparency_detail">How much of the page shows through bars, sheets and the mini player.</string>
+    <string name="settings_transparency_no_glass">Glass needs Android 12 or later, so you get Frosted.</string>
+</resources>

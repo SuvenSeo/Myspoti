@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_labs_title">Labs</string>
-    <string name="settings_labs_row_detail">Εμφανίσεις και λειτουργίες υπό δοκιμή</string>
-    <string name="settings_labs_detail">Μπορεί να αλλάξουν ή να καταργηθούν σε επόμενη έκδοση.</string>
     <string name="settings_show_all_title">Εμφάνιση όλων των ρυθμίσεων</string>
     <string name="settings_show_all_detail">Όταν είναι ανενεργό, οι Ρυθμίσεις δείχνουν όσες αλλάζουν οι περισσότεροι. Η αναζήτηση βρίσκει κάθε ρύθμιση.</string>
     <string name="language_partial_header">Μερικώς μεταφρασμένες</string>

@@ -282,10 +282,8 @@ internal fun AlbumBackdrop(
             Box(
                 Modifier.matchParentSize().background(
                     if (isLiked) Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5), Color(0xFFC4EFD9)))
-                    // The Apple Music page: the sleeve's colour held down the page, never black.
-                    else if (com.music.spotui.data.preferences.ApplePagesPref.on)
-                        Brush.verticalGradient(listOf(lerp(tint, Immersive.Scrim, 0.05f), applePagePage(tint), applePagePage(tint)))
-                    else Brush.verticalGradient(listOf(lerp(tint, Immersive.Scrim, 0.1f), lerp(tint, Immersive.Scrim, 0.62f), Immersive.Page)),
+                    // The colour-washed page: the sleeve's colour held down the page, never black.
+                    else Brush.verticalGradient(listOf(lerp(tint, Immersive.Scrim, 0.05f), applePagePage(tint), applePagePage(tint))),
                 ),
             )
             when {
@@ -303,7 +301,7 @@ internal fun AlbumBackdrop(
             }
             // Dark over the status bar for the bar's controls, clear across the art, then the page
             // colour at full strength at the foot: no line where the artwork stops.
-            val ground = if (com.music.spotui.data.preferences.ApplePagesPref.on) applePagePage(tint) else Immersive.Page
+            val ground = applePagePage(tint)
             Box(
                 Modifier.matchParentSize().background(
                     Brush.verticalGradient(

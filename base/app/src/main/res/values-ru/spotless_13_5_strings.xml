@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_labs_title">Лаборатория</string>
-    <string name="settings_labs_row_detail">Оформление и функции на испытании</string>
-    <string name="settings_labs_detail">Они могут измениться или исчезнуть в следующей версии.</string>
     <string name="settings_show_all_title">Показать все настройки</string>
     <string name="settings_show_all_detail">Если выключено, в Настройках видны самые востребованные. Поиск находит любую настройку.</string>
     <string name="language_partial_header">Переведены частично</string>

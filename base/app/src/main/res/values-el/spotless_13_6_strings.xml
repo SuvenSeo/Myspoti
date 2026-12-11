@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">Διαφάνεια</string>
+    <string name="settings_transparency_glass">Γυαλί</string>
+    <string name="settings_transparency_frosted">Θαμπό</string>
+    <string name="settings_transparency_solid">Συμπαγές</string>
+    <string name="settings_transparency_detail">Πόσο φαίνεται η σελίδα πίσω από μπάρες, φύλλα και το μίνι πρόγραμμα αναπαραγωγής.</string>
+    <string name="settings_transparency_no_glass">Το Γυαλί θέλει Android 12 ή νεότερο, οπότε βλέπεις Θαμπό.</string>
+</resources>

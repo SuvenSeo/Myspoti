@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">Прозрачность</string>
+    <string name="settings_transparency_glass">Стекло</string>
+    <string name="settings_transparency_frosted">Матовое</string>
+    <string name="settings_transparency_solid">Сплошное</string>
+    <string name="settings_transparency_detail">Насколько страница видна сквозь панели, листы и мини-плеер.</string>
+    <string name="settings_transparency_no_glass">Стеклу нужен Android 12 или новее, поэтому будет Матовое.</string>
+</resources>

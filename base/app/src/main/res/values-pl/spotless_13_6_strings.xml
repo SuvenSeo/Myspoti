@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">Przezroczystość</string>
+    <string name="settings_transparency_glass">Szkło</string>
+    <string name="settings_transparency_frosted">Matowe</string>
+    <string name="settings_transparency_solid">Pełne</string>
+    <string name="settings_transparency_detail">Ile strony widać przez paski, panele i miniodtwarzacz.</string>
+    <string name="settings_transparency_no_glass">Szkło wymaga Androida 12 lub nowszego, więc zobaczysz Matowe.</string>
+</resources>

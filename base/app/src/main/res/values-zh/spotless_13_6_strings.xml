@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">透明度</string>
+    <string name="settings_transparency_glass">玻璃</string>
+    <string name="settings_transparency_frosted">磨砂</string>
+    <string name="settings_transparency_solid">实色</string>
+    <string name="settings_transparency_detail">页面透过栏、面板和迷你播放器显示的程度。</string>
+    <string name="settings_transparency_no_glass">玻璃效果需要 Android 12 或更高版本，因此会使用磨砂。</string>
+</resources>

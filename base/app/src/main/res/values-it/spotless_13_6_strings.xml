@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">Trasparenza</string>
+    <string name="settings_transparency_glass">Vetro</string>
+    <string name="settings_transparency_frosted">Satinato</string>
+    <string name="settings_transparency_solid">Opaco</string>
+    <string name="settings_transparency_detail">Quanto della pagina si vede attraverso barre, pannelli e mini player.</string>
+    <string name="settings_transparency_no_glass">Vetro richiede Android 12 o successivo, quindi vedrai Satinato.</string>
+</resources>

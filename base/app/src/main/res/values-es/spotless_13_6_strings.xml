@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">Transparencia</string>
+    <string name="settings_transparency_glass">Cristal</string>
+    <string name="settings_transparency_frosted">Esmerilado</string>
+    <string name="settings_transparency_solid">Opaco</string>
+    <string name="settings_transparency_detail">Cuánto de la página se ve a través de barras, paneles y el minirreproductor.</string>
+    <string name="settings_transparency_no_glass">Cristal necesita Android 12 o posterior, así que verás Esmerilado.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_transparency_title">Transparência</string>
+    <string name="settings_transparency_glass">Vidro</string>
+    <string name="settings_transparency_frosted">Fosco</string>
+    <string name="settings_transparency_solid">Sólido</string>
+    <string name="settings_transparency_detail">Quanto da página aparece por trás das barras, painéis e do miniplayer.</string>
+    <string name="settings_transparency_no_glass">O Vidro precisa do Android 12 ou mais recente, por isso verás Fosco.</string>
+</resources>

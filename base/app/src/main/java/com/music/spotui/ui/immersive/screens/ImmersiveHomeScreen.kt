@@ -80,7 +80,6 @@ import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
 import com.music.spotui.data.entity.withLikedFirst
 import com.music.spotui.data.entity.withoutDj
-import com.music.spotui.data.preferences.ImmersiveEditionPref
 import com.music.spotui.data.preferences.getRecentItems
 import com.music.spotui.di.Graph
 import com.music.spotui.di.SongPlayer
@@ -141,8 +140,9 @@ fun ImmersiveHomeScreen(navController: NavController) {
     LaunchedEffect(Unit) { ProfileCache.ensure(context) }
     // The inbox's unread count, for the bell in the header (see MessageStore.init).
     LaunchedEffect(Unit) { com.music.spotui.data.local.MessageStore.init(context) }
-    val frontRow = frontRowForFacet(ImmersiveEditionPref.on, facet)
-    val homeGlass = ImmersiveEditionPref.on && com.music.spotui.data.preferences.ImmersiveHomeGlassPref.on
+    val frontRow = frontRowForFacet(true, facet)
+    // Home's artwork runs under glass controls when Transparency is Glass (Settings > Display).
+    val homeGlass = com.music.spotui.data.preferences.TransparencyPref.current == com.music.spotui.data.preferences.Transparency.GLASS
     var recentsRefresh by remember { mutableStateOf(0) }
     // An old feed is read again when Home shows again (see HomeViewModel.refreshIfStale).
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {

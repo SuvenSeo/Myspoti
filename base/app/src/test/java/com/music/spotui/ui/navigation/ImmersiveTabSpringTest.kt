@@ -31,15 +31,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import app.myspoti.engine.R
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.music.spotui.data.preferences.ImmersiveTabSpringPref
 import com.music.spotui.data.preferences.Look
 import com.music.spotui.ui.immersive.motion.ImmersiveMotion.Pages
 import com.music.spotui.ui.immersive.shell.ImmersiveBottomChrome
 import com.music.spotui.ui.look.LocalLook
 import com.music.spotui.ui.look.LocalReduceMotion
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -58,8 +55,6 @@ class ImmersiveTabSpringTest {
     private val home = Color(0xff103236)
     private val library = Color(0xff29233c)
 
-    @After fun reset() = ImmersiveTabSpringPref.set(app, false)
-
     @Test fun directionFollowsDockAndDetailsDoNotJoinTheTabSlide() {
         assertEquals(1, Pages.springTabStep(Routes.Home.route, Routes.Library.route))
         assertEquals(-1, Pages.springTabStep(Routes.Library.route, Routes.Home.route))
@@ -77,10 +72,10 @@ class ImmersiveTabSpringTest {
                         nav,
                         startDestination = Routes.Home.route,
                         modifier = Modifier.fillMaxSize(),
-                        enterTransition = Pages.enter(reduce, ImmersiveTabSpringPref.on),
-                        exitTransition = Pages.exit(reduce, ImmersiveTabSpringPref.on),
-                        popEnterTransition = Pages.popEnter(reduce, ImmersiveTabSpringPref.on),
-                        popExitTransition = Pages.popExit(reduce, ImmersiveTabSpringPref.on),
+                        enterTransition = Pages.enter(reduce, true),
+                        exitTransition = Pages.exit(reduce, true),
+                        popEnterTransition = Pages.popEnter(reduce, true),
+                        popExitTransition = Pages.popExit(reduce, true),
                     ) {
                         page(Routes.Home.route, tabHost = nav) {
                             Fixture("home-page", "Good evening", home, listOf("Recently played", "For your evening"))
@@ -116,9 +111,6 @@ class ImmersiveTabSpringTest {
     }
 
     @Test fun actualPageMovesWithoutDissolvingAndThenSettles() {
-        assertFalse(ImmersiveTabSpringPref.on)
-        ImmersiveTabSpringPref.set(app, true)
-        assertTrue(app.getSharedPreferences("settings_prefs", 0).getBoolean("immersive_tab_spring", false))
         show(reduce = false)
         rule.mainClock.autoAdvance = false
         val root = rule.onRoot()
