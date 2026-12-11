@@ -1,5 +1,7 @@
 package com.music.spotui.ui.screens
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -220,28 +222,28 @@ internal fun InstallPrompt() {
         containerColor = tone(0xFF282828),
         icon = { ExtIcon(m.id, m.name, null, p.pkg.icon, 48.dp) },
         title = {
-            Text(stringResource(if (plan is InstallPlan.Fresh) R.string.extensions_prompt_title_install else R.string.extensions_prompt_title_update, m.name), color = AppText)
+            Text(stringResource(if (plan is InstallPlan.Fresh) R.string.extensions_prompt_title_install else R.string.extensions_prompt_title_update, m.name), color = LookText)
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.extensions_prompt_by, authorLine(m.author, p.origin?.repo), m.version, m.id), color = AppMuted, fontSize = 12.sp)
+                Text(stringResource(R.string.extensions_prompt_by, authorLine(m.author, p.origin?.repo), m.version, m.id), color = LookMuted, fontSize = 12.sp)
                 Text(stringResource(R.string.extensions_prompt_source, if (p.source == "file") stringResource(R.string.extensions_prompt_source_file) else p.source),
-                    color = AppMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    color = LookMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 // Where it came from, and how much that listing vouches for it (never instead of the tick below).
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                     TrustPill(ExtensionStore.trustOfSource(p.source, m.id))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.ext_trust_note), color = AppMuted, fontSize = 11.sp)
+                    Text(stringResource(R.string.ext_trust_note), color = LookMuted, fontSize = 11.sp)
                 }
-                if (m.description.isNotBlank()) Text(m.description, color = AppText, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+                if (m.description.isNotBlank()) Text(m.description, color = LookText, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
                 if (plan is InstallPlan.Update && m.changelog.isNotBlank()) {
                     PromptHeader(R.string.extension_changelog)
-                    Text(m.changelog, color = AppText, fontSize = 13.sp)
+                    Text(m.changelog, color = LookText, fontSize = 13.sp)
                 }
-                Text(stringResource(R.string.extensions_prompt_sha, p.pkg.sha256.take(16) + "…"), color = AppMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 6.dp))
+                Text(stringResource(R.string.extensions_prompt_sha, p.pkg.sha256.take(16) + "…"), color = LookMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 6.dp))
                 when {
                     plan is InstallPlan.NotNewer -> Text(stringResource(R.string.extensions_prompt_not_newer, plan.installed.version), color = Warning, modifier = Modifier.padding(top = 10.dp))
-                    silentUpdate -> Text(stringResource(R.string.extensions_prompt_update_same_rights, (plan as InstallPlan.Update).from.version, m.version), color = AppText, modifier = Modifier.padding(top = 10.dp))
+                    silentUpdate -> Text(stringResource(R.string.extensions_prompt_update_same_rights, (plan as InstallPlan.Update).from.version, m.version), color = LookText, modifier = Modifier.padding(top = 10.dp))
                     else -> {
                         PromptHeader(R.string.actions_title)
                         // An update lists only what changes: what it asks anew, and what was unticked before.
@@ -270,7 +272,7 @@ internal fun InstallPrompt() {
                 ) { Text(stringResource(if (plan is InstallPlan.Fresh) R.string.extensions_install else R.string.extensions_update), color = AppAccent) }
             }
         },
-        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.extensions_cancel), color = AppText) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.extensions_cancel), color = LookText) } },
     )
 }
 
@@ -282,10 +284,10 @@ internal fun InstallPrompt() {
 @Composable
 internal fun RiskBox(accepted: Boolean, onAccepted: (Boolean) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(10.dp)).background(Warning.copy(alpha = 0.10f)).padding(10.dp)) {
-        Text(stringResource(R.string.ext_third_party_notice), color = AppText, fontSize = 13.sp)
+        Text(stringResource(R.string.ext_third_party_notice), color = LookText, fontSize = 13.sp)
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp).toggleable(accepted, role = Role.Checkbox, onValueChange = onAccepted)) {
             Checkbox(checked = accepted, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = Warning))
-            Text(stringResource(R.string.ext_risk_accept), color = AppText, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+            Text(stringResource(R.string.ext_risk_accept), color = LookText, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }
@@ -313,7 +315,7 @@ internal fun ClashChoices(newName: String, clashes: List<Clash>, keepNew: Mutabl
                 androidx.compose.material3.RadioButton(selected = keepNew[c] == mine, onClick = null)
                 Text(
                     if (mine) stringResource(R.string.ext_clash_keep_new, newName, stringResource(state)) else stringResource(R.string.ext_clash_keep_old, other),
-                    color = AppText, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp),
+                    color = LookText, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp),
                 )
             }
         }
@@ -327,10 +329,10 @@ internal fun ClashDialog(m: Manifest, clashes: List<Clash>, onDismiss: () -> Uni
     com.music.spotui.ui.components.LookAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = tone(0xFF282828),
-        title = { Text(m.name, color = AppText, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { Text(m.name, color = LookText, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) { ClashChoices(m.name, clashes, keepNew) } },
         confirmButton = { TextButton(onClick = { onDone(keepNew.toMap()) }) { Text(stringResource(R.string.ext_clash_ok), color = AppAccent) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.extensions_cancel), color = AppText) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.extensions_cancel), color = LookText) } },
     )
 }
 
@@ -372,13 +374,13 @@ internal fun ActionRow(a: Ask, new: Boolean = false) {
         ActionTile(a)
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(askLabel(a)), color = if (a.critical) Warning else AppText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                Text(stringResource(askLabel(a)), color = if (a.critical) Warning else LookText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (a.critical) { androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp)); ExtPill(stringResource(R.string.action_critical), Color.Black, Warning) }
                 if (new) { androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp)); ExtPill(stringResource(R.string.extensions_prompt_new), AppAccent, AppAccent.copy(alpha = 0.15f)) }
             }
-            Text(a.why.ifBlank { stringResource(R.string.action_no_why) }, color = AppMuted, fontSize = 12.sp)
-            if (a.hosts.isNotEmpty() && a.hosts != listOf("*")) Text(a.hosts.joinToString(), color = AppMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            Text(a.why.ifBlank { stringResource(R.string.action_no_why) }, color = LookMuted, fontSize = 12.sp)
+            if (a.hosts.isNotEmpty() && a.hosts != listOf("*")) Text(a.hosts.joinToString(), color = LookMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         }
     }
 }

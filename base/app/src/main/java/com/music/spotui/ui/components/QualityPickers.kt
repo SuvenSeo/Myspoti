@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.AppMuted
@@ -129,9 +131,9 @@ private fun <T> QualityGroup(
         return
     }
     Column(modifier.fillMaxWidth().selectableGroup()) {
-        Text(title, color = AppText, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+        Text(title, color = LookText, fontSize = 17.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-        Text(detail, color = AppMuted, fontSize = 13.sp,
+        Text(detail, color = LookMuted, fontSize = 13.sp,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp))
         for (o in options) {
             val on = o.value == selected
@@ -142,10 +144,10 @@ private fun <T> QualityGroup(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 RadioButton(selected = on, onClick = null, modifier = Modifier.padding(horizontal = 8.dp),
-                    colors = RadioButtonDefaults.colors(selectedColor = AppAccent, unselectedColor = AppMuted))
+                    colors = RadioButtonDefaults.colors(selectedColor = AppAccent, unselectedColor = LookMuted))
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(stringResource(o.label), color = if (on) AppAccent else AppText, fontSize = 16.sp)
-                    Text(stringResource(o.detail), color = AppMuted, fontSize = 12.sp)
+                    Text(stringResource(o.label), color = if (on) AppAccent else LookText, fontSize = 16.sp)
+                    Text(stringResource(o.detail), color = LookMuted, fontSize = 12.sp)
                 }
             }
         }
@@ -189,7 +191,7 @@ fun DownloadAskHost() {
     LookAlertDialog(
         onDismissRequest = { DownloadAsk.pending = null },
         containerColor = tone(0xFF282828),
-        title = { Text(stringResource(R.string.quality_download_title), color = AppText) },
+        title = { Text(stringResource(R.string.quality_download_title), color = LookText) },
         text = {
             Column {
                 for (o in choices) {
@@ -201,8 +203,8 @@ fun DownloadAskHost() {
                             })
                             .padding(vertical = 8.dp),
                     ) {
-                        Text(stringResource(o.label), color = AppText, fontSize = 16.sp)
-                        Text(stringResource(o.detail), color = AppMuted, fontSize = 12.sp)
+                        Text(stringResource(o.label), color = LookText, fontSize = 16.sp)
+                        Text(stringResource(o.detail), color = LookMuted, fontSize = 12.sp)
                     }
                 }
             }
@@ -210,7 +212,7 @@ fun DownloadAskHost() {
         confirmButton = {},
         dismissButton = {
             androidx.compose.material3.TextButton(onClick = { DownloadAsk.pending = null }) {
-                Text(stringResource(R.string.add_to_playlist_button_cancel), color = AppText)
+                Text(stringResource(R.string.add_to_playlist_button_cancel), color = LookText)
             }
         },
     )

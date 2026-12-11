@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -93,7 +95,7 @@ fun AddCollectionToPlaylistSheet(sourceUri: String, title: String, onDismiss: ()
     com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = tone(0xFF1A1A1A)) {
         Column(modifier = Modifier.navigationBarsPadding().imePadding()) {
             Text(
-                title, color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                title, color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(20.dp, 4.dp, 20.dp, 12.dp),
             )
             FindInListField(
@@ -105,11 +107,11 @@ fun AddCollectionToPlaylistSheet(sourceUri: String, title: String, onDismiss: ()
             when {
                 list == null || reading -> Text(
                     stringResource(if (reading) R.string.add_collection_reading else R.string.loading_playlists),
-                    color = AppMuted, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 12.dp),
+                    color = LookMuted, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 12.dp),
                 )
                 shown.isEmpty() -> Text(
                     stringResource(if (list.isEmpty()) R.string.add_to_playlist_empty else R.string.add_to_playlist_no_match, query.trim()),
-                    color = AppMuted, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 12.dp),
+                    color = LookMuted, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 12.dp),
                 )
                 else -> LazyColumn(modifier = Modifier.heightIn(max = 420.dp).padding(top = 4.dp)) {
                     items(shown.size, key = { i -> "pick:${shown[i].folderUri ?: shown[i].id}" }, contentType = { "pick" }) { i ->
@@ -127,8 +129,8 @@ fun AddCollectionToPlaylistSheet(sourceUri: String, title: String, onDismiss: ()
             // Outside the dialog: nothing is added (the Web Player's onOutside).
             onDismissRequest = { asking = null; onDismiss() },
             containerColor = tone(0xFF282828),
-            title = { Text(stringResource(if (some) R.string.duplicate_title_some else R.string.duplicate_title_all), color = AppText) },
-            text = { Text(stringResource(if (some) R.string.duplicate_text_some else R.string.duplicate_text_all, target.name), color = AppMuted) },
+            title = { Text(stringResource(if (some) R.string.duplicate_title_some else R.string.duplicate_title_all), color = LookText) },
+            text = { Text(stringResource(if (some) R.string.duplicate_text_some else R.string.duplicate_text_all, target.name), color = LookMuted) },
             confirmButton = {
                 TextButton(onClick = {
                     asking = null
@@ -137,7 +139,7 @@ fun AddCollectionToPlaylistSheet(sourceUri: String, title: String, onDismiss: ()
             },
             dismissButton = {
                 TextButton(onClick = { asking = null; write(target, plan.all) }) {
-                    Text(stringResource(if (some) R.string.duplicate_add_all else R.string.duplicate_add_anyway), color = AppText)
+                    Text(stringResource(if (some) R.string.duplicate_add_all else R.string.duplicate_add_anyway), color = LookText)
                 }
             },
         )
@@ -152,7 +154,7 @@ fun AlbumOptionsSheet(albumUri: String, name: String, known: com.music.spotui.da
     if (adding) { AddCollectionToPlaylistSheet(albumUri, name, onDismiss); return }
     com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-            Text(name, color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(name, color = LookText, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(20.dp, 0.dp, 20.dp, 8.dp))
             QueueListRows(albumUri, known, onDismiss)
             // Liked Songs has no playlist to copy from: only the albums.

@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.AppMuted
@@ -233,7 +235,7 @@ fun DevicesSheet(onDismiss: () -> Unit) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(
                 stringResource(R.string.listen_on),
-                color = AppText, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                color = LookText, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
             // The output playing now, the song, and its quality (tap: what plays, and change it).
@@ -244,7 +246,7 @@ fun DevicesSheet(onDismiss: () -> Unit) {
             ) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(activeDeviceLabel(), color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                        Text(activeDeviceLabel(), color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (remote == null) Text(
                             stringResource(streamingLabel(com.music.spotui.data.preferences.getStreamingQuality(context, com.music.spotui.data.DataSaver.metered))),
@@ -298,7 +300,7 @@ fun DevicesSheet(onDismiss: () -> Unit) {
                 }
                 if (list.none { !it.isSelf } && !headphones && remote == null && com.music.spotui.cast.CastDiscovery.devices.isEmpty() &&
                     com.music.spotui.connect.LanDiscovery.devices.isEmpty() && com.music.spotui.cast.CastPlayback.device.value == null)
-                    Text(stringResource(R.string.no_devices), color = AppText.copy(alpha = 0.7f), modifier = Modifier.padding(20.dp))
+                    Text(stringResource(R.string.no_devices), color = LookText.copy(alpha = 0.7f), modifier = Modifier.padding(20.dp))
             }
             // Spotify Connect devices of the network that are not logged in to the account yet.
             com.music.spotui.connect.LanDeviceRows()
@@ -325,11 +327,11 @@ private fun DeviceRow(icon: ImageVector, name: String, detail: String?, current:
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = if (current) Green else AppText, modifier = Modifier.size(28.dp))
+        Icon(icon, contentDescription = null, tint = if (current) Green else LookText, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(16.dp))
         Column {
-            Text(name, color = if (current) Green else AppText, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            if (detail != null) Text(detail, color = AppMuted, fontSize = 13.sp)
+            Text(name, color = if (current) Green else LookText, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            if (detail != null) Text(detail, color = LookMuted, fontSize = 13.sp)
         }
     }
 }
@@ -373,7 +375,7 @@ fun QualitySheet(onDismiss: () -> Unit) {
     }
     com.music.spotui.ui.components.LookSheet(onDismissRequest = onDismiss, containerColor = SheetColor) {
         Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text(stringResource(R.string.quality_sheet_title), color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            Text(stringResource(R.string.quality_sheet_title), color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             val text = now
             Text(
@@ -394,16 +396,16 @@ fun QualitySheet(onDismiss: () -> Unit) {
                 val output = activeDeviceLabel()
                 val reported = extId?.let(com.music.spotui.extensions.ExtensionAudio::qualityOf)
                 if (!reported.isNullOrBlank()) {
-                    Text(stringResource(R.string.why_source_announced, reported), color = AppMuted, fontSize = 14.sp,
+                    Text(stringResource(R.string.why_source_announced, reported), color = LookMuted, fontSize = 14.sp,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
                 }
-                Text(stringResource(R.string.immersive_quality_output, output), color = AppMuted, fontSize = 14.sp,
+                Text(stringResource(R.string.immersive_quality_output, output), color = LookMuted, fontSize = 14.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             }
             val detailsId = extId ?: lastAttemptId
             var why by remember(detailsId) { mutableStateOf(false) }
             if (detailsId != null) {
-                Text(stringResource(R.string.why_source_title), color = AppText, fontSize = 15.sp,
+                Text(stringResource(R.string.why_source_title), color = LookText, fontSize = 15.sp,
                     modifier = Modifier.fillMaxWidth().clickable { why = true }.padding(horizontal = 20.dp, vertical = 12.dp))
                 if (why) WhySourceSheet(detailsId, if (local && (!immersive || playing)) detectedLabel(player.audioFormat()) else null) { why = false }
             }
@@ -437,14 +439,14 @@ private fun JamSection(onDismiss: () -> Unit) {
     }
     fun failed() = android.widget.Toast.makeText(context, context.getString(R.string.jam_failed), android.widget.Toast.LENGTH_SHORT).show()
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Text(stringResource(R.string.jam_title), color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.jam_title), color = LookText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         val s = session
         if (s != null) {
             Text(stringResource(R.string.jam_members, s.members.size), color = Green, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
             // A member: where the music plays, as Spotify let this phone in (see JamSession.listensHere).
             if (!s.isHost) Text(stringResource(if (s.listensHere) R.string.jam_plays_here else R.string.jam_plays_on_host),
-                color = AppMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
-            Text(stringResource(R.string.jam_invite), color = AppText, fontSize = 15.sp,
+                color = LookMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
+            Text(stringResource(R.string.jam_invite), color = LookText, fontSize = 15.sp,
                 modifier = Modifier.fillMaxWidth().clickable {
                     scope.launch {
                         val url = runCatching { jam.inviteLink() }.getOrNull() ?: return@launch failed()
@@ -452,7 +454,7 @@ private fun JamSection(onDismiss: () -> Unit) {
                         context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                 }.padding(vertical = 10.dp))
-            Text(stringResource(R.string.jam_leave), color = AppText, fontSize = 15.sp,
+            Text(stringResource(R.string.jam_leave), color = LookText, fontSize = 15.sp,
                 modifier = Modifier.fillMaxWidth().clickable {
                     scope.launch { runCatching { if (s.isHost) jam.end() else jam.leave() }; onDismiss() }
                 }.padding(vertical = 10.dp))
@@ -464,7 +466,7 @@ private fun JamSection(onDismiss: () -> Unit) {
             }.padding(vertical = 10.dp))
         // Spotify refuses to start a Jam on a free account (FREE_USER_NOT_ALLOWED); joining one works.
         if (availability == app.myspoti.api.JamAvailability.RESTRICTED && session == null) Text(stringResource(R.string.jam_start_premium),
-            color = AppMuted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
+            color = LookMuted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
         // Join: scan the QR code another phone shows in its Jam.
         Text(stringResource(R.string.jam_scan), color = Green, fontSize = 15.sp,
             modifier = Modifier.fillMaxWidth().clickable {
@@ -541,7 +543,7 @@ fun SleepTimerSheet(onDismiss: () -> Unit) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(
                 stringResource(R.string.context_menu_sleep_timer),
-                color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
             val endOfTrack = stringResource(R.string.context_menu_sleep_timer_end_of_track)
@@ -553,7 +555,7 @@ fun SleepTimerSheet(onDismiss: () -> Unit) {
             options.forEach { (label, minutes) ->
                 Text(
                     label,
-                    color = AppText, fontSize = 16.sp,
+                    color = LookText, fontSize = 16.sp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { SongPlayer.setSleepTimer(minutes); onDismiss() }
@@ -602,10 +604,10 @@ fun QueueSheet(contextName: String, onDismiss: () -> Unit) {
         Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.action_queue_label), color = AppText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.action_queue_label), color = LookText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     if (contextName.isNotBlank()) Row(modifier = Modifier.padding(top = 4.dp)) {
-                        Text(stringResource(R.string.playing_on), color = AppText.copy(alpha = 0.7f), fontSize = 14.sp)
-                        Text(contextName, color = AppText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.playing_on), color = LookText.copy(alpha = 0.7f), fontSize = 14.sp)
+                        Text(contextName, color = LookText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)) {
                         Icon(activeDeviceIcon(), contentDescription = null, tint = Green, modifier = Modifier.size(16.dp))
@@ -624,7 +626,7 @@ fun QueueSheet(contextName: String, onDismiss: () -> Unit) {
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(AppText)
+                                    .background(LookText)
                                     .clickable { if (playing) SongPlayer.pause() else SongPlayer.play() },
                             ) {
                                 Icon(
@@ -666,7 +668,7 @@ private fun PillButton(label: String, onClick: () -> Unit) {
             .background(tone(0xFF3E3E3E))
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 8.dp),
-    ) { Text(label, color = AppText, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(label, color = LookText, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
 }
 
 private val QueueHeaderHeight = 48.dp
@@ -1001,7 +1003,7 @@ private fun QueueHeaderItem(entry: QEntry.Header, contextName: String, drag: Que
         }
         if (entry.queuedSection) Text(
             stringResource(R.string.clear_queue),
-            color = AppText, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            color = LookText, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier
                 .padding(end = 20.dp)
                 .clickable { drag.clearQueued() },
@@ -1037,7 +1039,7 @@ private fun QueueRowItem(entry: QEntry.Row, index: Int, editing: Boolean, drag: 
                 if (editing) Icon(
                     Icons.Default.RemoveCircleOutline,
                     contentDescription = stringResource(R.string.aligned_curation_first_save_default_row_remove_action_description),
-                    tint = AppText.copy(alpha = 0.8f),
+                    tint = LookText.copy(alpha = 0.8f),
                     modifier = Modifier
                         .padding(end = 12.dp)
                         .size(24.dp)
@@ -1047,7 +1049,7 @@ private fun QueueRowItem(entry: QEntry.Row, index: Int, editing: Boolean, drag: 
                 Icon(
                     Icons.Default.DragHandle,
                     contentDescription = stringResource(R.string.edit_playlist_items_move_chip),
-                    tint = AppText.copy(alpha = 0.8f),
+                    tint = LookText.copy(alpha = 0.8f),
                     modifier = Modifier
                         .size(28.dp)
                         .pointerInput(item.uid + item.uri) {
@@ -1084,7 +1086,7 @@ private fun SwipeLeftToRemove(enabled: Boolean, onRemove: () -> Unit, content: @
             contentAlignment = Alignment.CenterEnd,
             modifier = Modifier.matchParentSize().background(if (armed) Color(0xFFE22134) else Color(0xFF7A1F1F)),
         ) {
-            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.aligned_curation_first_save_default_row_remove_action_description), tint = AppText, modifier = Modifier.padding(end = 24.dp).size(24.dp))
+            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.aligned_curation_first_save_default_row_remove_action_description), tint = LookText, modifier = Modifier.padding(end = 24.dp).size(24.dp))
         }
         Box(
             modifier = Modifier
@@ -1118,7 +1120,7 @@ private fun SwipeLeftToRemove(enabled: Boolean, onRemove: () -> Unit, content: @
 @Composable
 private fun SheetHeader(text: String) {
     Text(
-        text, color = AppText, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+        text, color = LookText, fontSize = 15.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(horizontal = 20.dp),
     )
 }
@@ -1172,7 +1174,7 @@ private fun QueueSheetRow(
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(
-                    song.title, color = if (current) Green else AppText, fontSize = 16.sp,
+                    song.title, color = if (current) Green else LookText, fontSize = 16.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1180,13 +1182,13 @@ private fun QueueSheetRow(
                 // Mixed in by smart shuffle: marked, as in the official app, not taken for one of the playlist's songs.
                 if (rec) { Icon(Icons.Outlined.AutoAwesome, contentDescription = stringResource(R.string.smart_shuffle_recommended), tint = Green, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp)) }
                 if (song.explicit) { ExplicitBadge(); Spacer(Modifier.width(6.dp)) }
-                Text(song.singer, color = AppText.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(song.singer, color = LookText.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (rec) Icon(
             Icons.Outlined.AddCircleOutline,
             contentDescription = stringResource(R.string.smart_shuffle_add),
-            tint = AppText,
+            tint = LookText,
             modifier = Modifier.padding(end = 12.dp).size(26.dp).clip(CircleShape).clickable { com.music.spotui.ui.screens.SmartShuffle.keep(context, song) },
         )
         trailing()
@@ -1203,8 +1205,8 @@ private fun QueueAction(icon: ImageVector, label: String, active: Boolean, modif
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = if (active) Green else AppText, modifier = Modifier.size(26.dp))
+        Icon(icon, contentDescription = null, tint = if (active) Green else LookText, modifier = Modifier.size(26.dp))
         Spacer(Modifier.height(4.dp))
-        Text(label, color = if (active) Green else AppText, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(label, color = if (active) Green else LookText, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

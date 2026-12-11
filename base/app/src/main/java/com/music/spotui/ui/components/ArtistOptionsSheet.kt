@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.AppMuted
@@ -62,7 +64,7 @@ fun ArtistOptionsSheet(artistId: String, artistName: String, artistImage: String
     LookSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = tone(0xFF282828)) {
         Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState())) {
             Text(
-                artistName, color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                artistName, color = LookText, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
             )
@@ -99,7 +101,7 @@ fun ArtistOptionsSheet(artistId: String, artistName: String, artistImage: String
 /** One row of the artist menu, laid out like the track menu's rows. */
 @Composable
 private fun ArtistMenuRow(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val tint = if (enabled) AppText else Color(0xFF6A6A6A)
+    val tint = if (enabled) LookText else Color(0xFF6A6A6A)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -107,7 +109,7 @@ private fun ArtistMenuRow(icon: ImageVector, label: String, enabled: Boolean = t
             .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = if (enabled) AppMuted else Color(0xFF6A6A6A), modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = if (enabled) LookMuted else Color(0xFF6A6A6A), modifier = Modifier.size(22.dp))
         Text(label, color = tint, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp))
     }
 }

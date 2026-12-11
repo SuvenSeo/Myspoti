@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.AppMuted
@@ -186,7 +188,7 @@ fun SongOptionsSheet(
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
-                    Text(song.title, color = AppText, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(song.title, color = LookText, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(song.singer, color = MenuIconColor, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -433,7 +435,7 @@ private fun MenuRow(
             }
         }
         Spacer(modifier = Modifier.width(16.dp))
-        Text(label, color = AppText.copy(alpha = alpha), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = LookText.copy(alpha = alpha), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -456,14 +458,14 @@ internal fun CreditsSheet(song: SongsModel, onDismiss: () -> Unit, onOpenArtist:
     }
     LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828), sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-            Text(stringResource(R.string.track_credits), color = AppText, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            Text(stringResource(R.string.track_credits), color = LookText, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 modifier = Modifier.padding(20.dp, 8.dp))
-            Text(song.title, color = AppMuted, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp))
+            Text(song.title, color = LookMuted, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp))
             val roles = credits?.roles
             if (roles == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(20.dp))
-            else if (roles.isEmpty()) Text(stringResource(R.string.credits_none), color = AppMuted, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 10.dp))
+            else if (roles.isEmpty()) Text(stringResource(R.string.credits_none), color = LookMuted, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 10.dp))
             else roles.forEach { role ->
-                Text(role.role, color = AppMuted, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                Text(role.role, color = LookMuted, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     modifier = Modifier.padding(20.dp, 12.dp, 20.dp, 2.dp))
                 role.artists.forEach { person ->
                     val id = person.uri.substringAfter("spotify:artist:", "")
@@ -474,8 +476,8 @@ internal fun CreditsSheet(song: SongsModel, onDismiss: () -> Unit, onOpenArtist:
                             .then(if (opens) Modifier.clickable { onOpenArtist?.invoke(id, person.name) } else Modifier)
                             .padding(horizontal = 20.dp, vertical = 8.dp),
                     ) {
-                        Text(person.name, color = if (opens) AppText else AppMuted, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                        if (opens) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = AppMuted, modifier = Modifier.size(18.dp))
+                        Text(person.name, color = if (opens) LookText else LookMuted, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        if (opens) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = LookMuted, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -499,10 +501,10 @@ internal fun CreditsSheet(song: SongsModel, onDismiss: () -> Unit, onOpenArtist:
 internal fun SpeedSheet(onDismiss: () -> Unit) {
     LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828)) {
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            Text(stringResource(R.string.playback_speed), color = AppText, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            Text(stringResource(R.string.playback_speed), color = LookText, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 modifier = Modifier.padding(20.dp, 8.dp))
             listOf(0.5, 0.8, 1.0, 1.2, 1.5, 1.8, 2.0, 3.0).forEach { speed ->
-                Text("${speed}×", color = AppText, fontSize = 16.sp,
+                Text("${speed}×", color = LookText, fontSize = 16.sp,
                     modifier = Modifier.fillMaxWidth().clickable { SongPlayer.setSpeed(speed); onDismiss() }.padding(20.dp, 12.dp))
             }
         }

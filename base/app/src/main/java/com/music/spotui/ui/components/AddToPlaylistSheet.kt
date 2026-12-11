@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.AppMuted
@@ -103,7 +105,7 @@ fun AddToPlaylistSheet(
         Column(modifier = Modifier.navigationBarsPadding().imePadding()) {
             Text(
                 stringResource(R.string.context_menu_add_to_another_playlist),
-                color = AppText,
+                color = LookText,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -156,7 +158,7 @@ internal fun PickRow(playlist: EditablePlaylist, onClick: () -> Unit) {
             contentDescription = "",
         )
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(playlist.name, color = AppText, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            Text(playlist.name, color = LookText, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 pluralStringResource(R.plurals.liked_songs_header_metadata_text, playlist.trackCount, playlist.trackCount),
@@ -167,7 +169,7 @@ internal fun PickRow(playlist: EditablePlaylist, onClick: () -> Unit) {
         Icon(
             Icons.Default.Add,
             contentDescription = null,
-            tint = AppMuted,
+            tint = LookMuted,
             modifier = Modifier.size(22.dp),
         )
     }

@@ -1,5 +1,6 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 
@@ -94,7 +95,7 @@ fun EpisodeDownloadButton(song: SongsModel, size: Dp = 26.dp) {
         },
     ) {
         when (status) {
-            null -> Icon(Icons.Outlined.Download, stringResource(R.string.episode_download), tint = AppText.copy(alpha = 0.85f), modifier = Modifier.size(size))
+            null -> Icon(Icons.Outlined.Download, stringResource(R.string.episode_download), tint = LookText.copy(alpha = 0.85f), modifier = Modifier.size(size))
             else -> DownloadBadge(status, size = size)
         }
     }
@@ -131,8 +132,8 @@ fun EpisodeOptionsSheet(
                     modifier = Modifier.size(52.dp).clip(RoundedCornerShape(4.dp)),
                 )
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(song.title, color = AppText, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(song.singer, color = AppText.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(song.title, color = LookText, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(song.singer, color = LookText.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             SheetAction(Icons.Outlined.Share, stringResource(R.string.a11y_share)) {
@@ -205,9 +206,9 @@ private fun SheetAction(icon: ImageVector, label: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = AppText.copy(alpha = 0.9f), modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = LookText.copy(alpha = 0.9f), modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
-        Text(label, color = AppText, fontSize = 15.sp)
+        Text(label, color = LookText, fontSize = 15.sp)
     }
 }
 
@@ -259,7 +260,7 @@ fun PodcastSpeedSheet(onDismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp)) {
             Text(
                 stringResource(R.string.playback_speed),
-                color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
             Text(

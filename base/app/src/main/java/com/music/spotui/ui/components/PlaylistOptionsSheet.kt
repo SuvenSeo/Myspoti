@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import com.music.spotui.ui.theme.AppDestructive
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
@@ -155,12 +157,12 @@ fun PlaylistOptionsSheet(
                     modifier = Modifier.size(52.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
                 )
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(page.name, color = AppText, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (page.ownerName.isNotBlank()) Text(stringResource(R.string.playlist_by, page.ownerName), color = AppMuted, fontSize = 13.sp,
+                    Text(page.name, color = LookText, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (page.ownerName.isNotBlank()) Text(stringResource(R.string.playlist_by, page.ownerName), color = LookMuted, fontSize = 13.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            androidx.compose.material3.HorizontalDivider(color = AppText.copy(alpha = 0.08f))
+            androidx.compose.material3.HorizontalDivider(color = LookText.copy(alpha = 0.08f))
             Spacer(Modifier.height(6.dp))
             val share = { SpotifyCode.show(ShareTarget(page.uri, page.name, page.ownerName, page.coverUri)); onDismiss() }
             // The whole playlist into the queue, in its order (a long one is read to its end first).
@@ -273,8 +275,8 @@ fun PlaylistOptionsSheet(
     if (leavingBlend) LookAlertDialog(
         onDismissRequest = { leavingBlend = false },
         containerColor = tone(0xFF282828),
-        title = { Text(stringResource(R.string.blend_leave), color = AppText) },
-        text = { Text(stringResource(R.string.blend_leave_confirm, page.name), color = AppMuted) },
+        title = { Text(stringResource(R.string.blend_leave), color = LookText) },
+        text = { Text(stringResource(R.string.blend_leave_confirm, page.name), color = LookMuted) },
         confirmButton = {
             TextButton(onClick = {
                 leavingBlend = false
@@ -285,7 +287,7 @@ fun PlaylistOptionsSheet(
                 onDismiss(); onDeleted()
             }) { Text(stringResource(R.string.blend_leave_button), color = AppDestructive) }
         },
-        dismissButton = { TextButton(onClick = { leavingBlend = false }) { Text(stringResource(R.string.cancel), color = AppText) } },
+        dismissButton = { TextButton(onClick = { leavingBlend = false }) { Text(stringResource(R.string.cancel), color = LookText) } },
     )
 
     if (stoppingCollab) {
@@ -294,8 +296,8 @@ fun PlaylistOptionsSheet(
         LookAlertDialog(
             onDismissRequest = { stoppingCollab = false },
             containerColor = tone(0xFF282828),
-            title = { Text(stringResource(R.string.playlist_stop_collab), color = AppText) },
-            text = { Text(stringResource(if (public) R.string.playlist_stop_collab_public else R.string.playlist_stop_collab_private, page.name), color = AppMuted) },
+            title = { Text(stringResource(R.string.playlist_stop_collab), color = LookText) },
+            text = { Text(stringResource(if (public) R.string.playlist_stop_collab_public else R.string.playlist_stop_collab_private, page.name), color = LookMuted) },
             confirmButton = {
                 TextButton(onClick = {
                     stoppingCollab = false
@@ -305,15 +307,15 @@ fun PlaylistOptionsSheet(
                     com.music.spotui.data.api.SpotifySync.stopPlaylistCollaboration(page.uri) { ok -> if (ok) onChanged() else restore() }
                 }) { Text(stringResource(R.string.playlist_stop_collab), color = AppDestructive) }
             },
-            dismissButton = { TextButton(onClick = { stoppingCollab = false }) { Text(stringResource(R.string.cancel), color = AppText) } },
+            dismissButton = { TextButton(onClick = { stoppingCollab = false }) { Text(stringResource(R.string.cancel), color = LookText) } },
         )
     }
 
     if (leavingPlaylist) LookAlertDialog(
         onDismissRequest = { leavingPlaylist = false },
         containerColor = tone(0xFF282828),
-        title = { Text(stringResource(R.string.playlist_leave), color = AppText) },
-        text = { Text(stringResource(R.string.playlist_leave_confirm, page.name), color = AppMuted) },
+        title = { Text(stringResource(R.string.playlist_leave), color = LookText) },
+        text = { Text(stringResource(R.string.playlist_leave_confirm, page.name), color = LookMuted) },
         confirmButton = {
             TextButton(onClick = {
                 leavingPlaylist = false
@@ -324,13 +326,13 @@ fun PlaylistOptionsSheet(
                 onDismiss(); onDeleted()
             }) { Text(stringResource(R.string.playlist_leave_button), color = AppDestructive) }
         },
-        dismissButton = { TextButton(onClick = { leavingPlaylist = false }) { Text(stringResource(R.string.cancel), color = AppText) } },
+        dismissButton = { TextButton(onClick = { leavingPlaylist = false }) { Text(stringResource(R.string.cancel), color = LookText) } },
     )
 
     if (deleting) LookAlertDialog(
         onDismissRequest = { deleting = false },
         containerColor = tone(0xFF282828),
-        text = { Text(stringResource(R.string.playlist_delete_confirm, page.name), color = AppText) },
+        text = { Text(stringResource(R.string.playlist_delete_confirm, page.name), color = LookText) },
         confirmButton = {
             TextButton(onClick = {
                 deleting = false
@@ -340,7 +342,7 @@ fun PlaylistOptionsSheet(
                 onDismiss(); onDeleted()
             }) { Text(stringResource(R.string.actions_picker_delete), color = AppDestructive) }
         },
-        dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel), color = AppText) } },
+        dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel), color = LookText) } },
     )
 }
 
@@ -365,14 +367,14 @@ private fun EditDetailsDialog(page: ContextPageModel, onDismiss: () -> Unit, onS
         }
     }
     val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = AppText, unfocusedTextColor = AppText, cursorColor = AppAccent,
+        focusedTextColor = LookText, unfocusedTextColor = LookText, cursorColor = AppAccent,
         focusedBorderColor = AppAccent, unfocusedBorderColor = Color(0xFF555555),
-        focusedLabelColor = AppAccent, unfocusedLabelColor = AppMuted,
+        focusedLabelColor = AppAccent, unfocusedLabelColor = LookMuted,
     )
     LookAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = tone(0xFF282828),
-        title = { Text(stringResource(R.string.playlist_edit_details), color = AppText) },
+        title = { Text(stringResource(R.string.playlist_edit_details), color = LookText) },
         text = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -389,10 +391,10 @@ private fun EditDetailsDialog(page: ContextPageModel, onDismiss: () -> Unit, onS
                     Spacer(Modifier.width(12.dp))
                     Column {
                         TextButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                            Text(stringResource(R.string.playlist_change_cover), color = AppText)
+                            Text(stringResource(R.string.playlist_change_cover), color = LookText)
                         }
                         TextButton(onClick = { cover = CoverChange.Remove }) {
-                            Text(stringResource(R.string.playlist_remove_cover), color = AppMuted)
+                            Text(stringResource(R.string.playlist_remove_cover), color = LookMuted)
                         }
                     }
                 }
@@ -409,7 +411,7 @@ private fun EditDetailsDialog(page: ContextPageModel, onDismiss: () -> Unit, onS
                 Text(stringResource(R.string.playlist_save), color = AppAccent, fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = AppText) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = LookText) } },
     )
 }
 
@@ -444,9 +446,9 @@ internal fun OptionRow(icon: ImageVector, label: String, enabled: Boolean = true
         modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp)
             .then(if (enabled) Modifier else Modifier.alpha(0.4f)),
     ) {
-        Icon(icon, null, tint = AppText, modifier = Modifier.size(24.dp))
+        Icon(icon, null, tint = LookText, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(16.dp))
-        Text(label, color = AppText, fontSize = 16.sp)
+        Text(label, color = LookText, fontSize = 16.sp)
     }
 }
 
