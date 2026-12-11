@@ -227,7 +227,7 @@ dependencies {
  * build/release-apks/: V5-Sonnet-5.0.0-ARMv8.apk (64-bit phones, almost all of them),
  * V5-Sonnet-5.0.0-ARMv7.apk (32-bit), V5-Sonnet-5.0.0-universal.apk (both) and V5-Sonnet-5.0.0-TV.apk
  * (Android TV: the universal APK, since many TVs run 32-bit apps on a 64-bit chip). Betas are
- * Myspoti-Beta-..., the optimised dev builds Myspoti-dev-...
+ * Sonnet-Beta-..., the optimised dev builds Sonnet-dev-...
  */
 tasks.register("collectApks") {
     mustRunAfter("assembleRelease")

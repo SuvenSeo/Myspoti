@@ -17,7 +17,8 @@ import java.util.concurrent.TimeUnit
  */
 object UpdateChecker {
     /** [apkUrl]: the release's signed APK; blank when the release has none (then its page opens). */
-    data class Release(val version: String, val pageUrl: String, val notes: String = "", val apkUrl: String = "")
+    /** [apkSha256]: the APK's SHA-256 as GitHub reports it for the release asset, empty when it reports none. */
+    data class Release(val version: String, val pageUrl: String, val notes: String = "", val apkUrl: String = "", val apkSha256: String = "")
 
     /** Launch / resume check: not more often than this (releases can come several a day). */
     const val INTERVAL_MS = 3_600_000L
@@ -97,6 +98,7 @@ object UpdateChecker {
             is Fetch.Ok -> e.putLong("checked_at", now).putLong("tried_at", 0L)
                 .putString("version", result.release?.version).putString("url", result.release?.pageUrl)
                 .putString("notes", result.release?.notes).putString("apk", result.release?.apkUrl)
+                .putString("apk_sha256", result.release?.apkSha256)
         }
         e.apply()
     }
@@ -120,7 +122,7 @@ object UpdateChecker {
             // Betas and releases are two apps (different package names, one cannot update the
             // other): each one is offered its own channel only.
             Fetch.Ok(list.filter { !it.optBoolean("draft") && (!isBeta || it.optBoolean("prerelease")) }
-                .map { Release(it.getString("tag_name").removePrefix("v"), it.getString("html_url"), cleanNotes(it.optString("body")), apkAsset(it)) }
+                .map { val apk = apkAsset(it); Release(it.getString("tag_name").removePrefix("v"), it.getString("html_url"), cleanNotes(it.optString("body")), apk, assetSha256(it, apk)) }
                 .reduceOrNull { best, next -> if (isNewer(next.version, best.version)) next else best })
         }
     } catch (e: Exception) { Fetch.Err(false) }
@@ -134,7 +136,8 @@ object UpdateChecker {
         val version = prefs.getString("version", null) ?: return null
         val url = prefs.getString("url", null) ?: return null
         if (!manual && prefs.getString("dismissed", null) == version) return null
-        return Release(version, url, prefs.getString("notes", null).orEmpty(), prefs.getString("apk", null).orEmpty()).takeIf { isNewer(version, BuildConfig.VERSION_NAME) }
+        return Release(version, url, prefs.getString("notes", null).orEmpty(), prefs.getString("apk", null).orEmpty(), prefs.getString("apk_sha256", null).orEmpty())
+            .takeIf { isNewer(version, BuildConfig.VERSION_NAME) }
     }
 
     /** The APK names of each channel: the 3.x app, and the 2.x betas it still reads. */
@@ -142,6 +145,16 @@ object UpdateChecker {
     // a release published before the rename still updates.
     private const val STABLE_PREFIX = "V5-Sonnet"
     private const val BETA_PREFIX = "Sonnet-Beta"
+
+    /**
+     * Every name each channel's APKs have carried, newest first. "Spotless" is accepted ahead of a
+     * future rename of the APKs, so that rename can never leave installed copies without updates.
+     */
+    private val STABLE_NAMES = listOf("Spotless", STABLE_PREFIX, "V3-Myspoti", "Myspoti")
+    private val BETA_NAMES = listOf("Spotless-Beta", BETA_PREFIX, "Myspoti-Beta")
+
+    /** Local test builds: never an update for an installed app. */
+    private val LOCAL_BUILDS = listOf("myspoti-dev", "myspoti-automixlab", "sonnet-dev", "spotless-dev")
 
     /** The ABIs a release carries one APK for, and their names in it (as app/build.gradle.kts `collectApks`). */
     internal val RELEASE_ABIS = mapOf("arm64-v8a" to "ARMv8", "armeabi-v7a" to "ARMv7")
@@ -173,7 +186,7 @@ object UpdateChecker {
         val version = release.optString("tag_name").removePrefix("v")
         // The channel's own names first ("V5-Sonnet-5.0.0-ARMv8.apk"), then the older ones
         // ("Myspoti-2.5.0-ARMv8.apk"), so a release under either spelling is read.
-        val names = if (beta) listOf(BETA_PREFIX, "Myspoti-Beta") else listOf(STABLE_PREFIX, "V3-Myspoti", "Myspoti")
+        val names = if (beta) BETA_NAMES else STABLE_NAMES
         val channel = "myspoti-${if (beta) "beta" else "stable"}-$version"
         val byName = (0 until assets.length()).map { assets.getJSONObject(it) }
             .associateBy { it.optString("name").lowercase() }
@@ -191,17 +204,29 @@ object UpdateChecker {
     }
 
     /**
+     * The SHA-256 GitHub reports for the asset at [url] ("digest": "sha256:..."), lowercase hex, or empty when the
+     * release predates asset digests. The download is checked against it before it is installed.
+     */
+    internal fun assetSha256(release: JSONObject, url: String): String {
+        if (url.isEmpty()) return ""
+        val assets = release.optJSONArray("assets") ?: return ""
+        val digest = (0 until assets.length()).map { assets.getJSONObject(it) }
+            .firstOrNull { it.optString("browser_download_url") == url }?.optString("digest").orEmpty()
+        return digest.removePrefix("sha256:").lowercase().takeIf { digest.startsWith("sha256:") && it.length == 64 }.orEmpty()
+    }
+
+    /**
      * The ABI a release asset carries, or null for another file, the other channel's build, the
      * TV APK (an APK for TVs, not for a phone) or an APK without an ABI (matched by exact name).
      */
     private fun assetAbi(name: String, beta: Boolean): String? {
         val lower = name.lowercase()
-        val prefix = STABLE_PREFIX.lowercase()
-        // This channel's own names, or the 2.x ones ("myspoti-...") a release still carries.
-        if (!(lower.startsWith("$prefix-") || lower.startsWith("myspoti")) || !lower.endsWith(".apk")) return null
-        // The other channel's APK, and the local test builds, never update this app.
-        if (lower.startsWith("myspoti-beta") != beta) return null
-        if (lower.startsWith("myspoti-dev") || lower.startsWith("myspoti-automixlab")) return null
+        if (!lower.endsWith(".apk") || LOCAL_BUILDS.any { lower.startsWith(it) }) return null
+        // The beta names first: "spotless-beta-..." and "myspoti-beta-..." also start like a stable name.
+        val isBeta = BETA_NAMES.any { lower.startsWith(it.lowercase() + "-") }
+        val isStable = !isBeta && STABLE_NAMES.any { lower.startsWith(it.lowercase() + "-") }
+        // The other channel's APK never updates this app (a different package).
+        if (if (beta) !isBeta else !isStable) return null
         val stem = lower.removeSuffix(".apk")
         return when {
             stem.endsWith("-armv8") || stem.endsWith("-arm64-v8a") -> "arm64-v8a"

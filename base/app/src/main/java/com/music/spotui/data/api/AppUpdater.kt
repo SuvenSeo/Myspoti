@@ -61,6 +61,7 @@ object AppUpdater {
         val apk = File(File(app.cacheDir, "updates"), "myspoti-${release.version}.apk")
         val result = runCatching {
             download(release, apk)
+            verify(app, apk)
             install(app, apk)
         }
         // The installer session holds its own copy once committed; a failed download left a partial one.
@@ -79,6 +80,7 @@ object AppUpdater {
     private suspend fun download(release: UpdateChecker.Release, file: File): Unit = withContext(Dispatchers.IO) {
         val dir = file.parentFile!!.apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
+        val sha = java.security.MessageDigest.getInstance("SHA-256")
         http.newCall(Request.Builder().url(release.apkUrl).build()).execute().use { r ->
             if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
             val total = r.body.contentLength()
@@ -92,6 +94,7 @@ object AppUpdater {
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
+                        sha.update(buf, 0, n)
                         done += n
                         if (done > MAX_APK_BYTES) throw java.io.IOException("the download is too big (over $MAX_APK_BYTES bytes)")
                         if (total > 0) {
@@ -103,6 +106,25 @@ object AppUpdater {
             }
             if (total > 0 && done != total) throw java.io.IOException("download cut at $done / $total bytes")
         }
+        // GitHub's own digest of the asset, when the release has one: a changed or damaged file is never installed.
+        val got = sha.digest().joinToString("") { "%02x".format(it) }
+        if (release.apkSha256.isNotEmpty() && got != release.apkSha256) throw java.io.IOException("the download does not match the release (SHA-256)")
+    }
+
+    /**
+     * The downloaded APK is this app, newer, and signed with the same key as the installed copy. Android checks the
+     * key too, but only after the user confirms; this stops a wrong file before the install dialog appears.
+     */
+    private suspend fun verify(context: Context, apk: File) = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        val info = pm.getPackageArchiveInfo(apk.path, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+            ?: throw java.io.IOException("the download is not an app")
+        if (info.packageName != context.packageName) throw java.io.IOException("the download is another app (${info.packageName})")
+        val installed = pm.getPackageInfo(context.packageName, 0)
+        if (info.longVersionCode <= installed.longVersionCode) throw java.io.IOException("the download is not newer than this version")
+        val signers = info.signingInfo?.apkContentsSigners.orEmpty()
+        if (signers.isEmpty() || signers.any { !pm.hasSigningCertificate(context.packageName, it.toByteArray(), android.content.pm.PackageManager.CERT_INPUT_RAW_X509) })
+            throw java.io.IOException("the download is not signed with this app's key")
     }
 
     /** Streams the APK into an installer session; [StatusReceiver] gets the outcome. */
