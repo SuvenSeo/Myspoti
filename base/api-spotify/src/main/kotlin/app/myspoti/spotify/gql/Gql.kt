@@ -36,10 +36,20 @@ class GqlOps(private val hashes: Map<String, String>) {
 
     companion object {
         fun bundled(): GqlOps {
-            val text = GqlOps::class.java.getResourceAsStream("/spotify/gql-ops.json")!!.bufferedReader().use { it.readText() }
-            val ops = Bridge.json.parseToJsonElement(text).jsonObject["operations"]!!.jsonObject
+            val ops = bundledOperations()
+            GqlKinds.learn(kindsOf(ops))
             return GqlOps(ops.mapValues { it.value.jsonObject["hash"]!!.jsonPrimitive.content })
         }
+
+        internal fun bundledOperations(): JsonObject {
+            val text = GqlOps::class.java.getResourceAsStream("/spotify/gql-ops.json")!!.bufferedReader().use { it.readText() }
+            return Bridge.json.parseToJsonElement(text).jsonObject["operations"]!!.jsonObject
+        }
+
+        /** name -> "query", "mutation" or "subscription", for the operations of a table that say. */
+        internal fun kindsOf(ops: JsonObject): Map<String, String> = ops.mapNotNull { (name, op) ->
+            ((op as? JsonObject)?.get("kind") as? JsonPrimitive)?.content?.let { name to it }
+        }.toMap()
     }
 }
 
@@ -377,11 +387,36 @@ class SpotifyHttp(
 }
 
 /**
- * Operations that change something: not replayed when their outcome is unknown, and any error fails them.
- * A few of the Web Player's own are capitalised (`SetItemsStateInWhatsNewFeed`).
+ * Whether each operation reads or writes, as the Web Player's own definitions say ("query",
+ * "mutation", "subscription"): the bundled table's, then what the updater reads from a newer build.
  */
-fun isMutation(name: String): Boolean =
-    Regex("^(add|remove|move|update|delete|set|Set|create|follow|unfollow|pin|unpin|edit|save|ban|unban|clear)[A-Z]").containsMatchIn(name)
+object GqlKinds {
+    @Volatile private var learned: Map<String, String> = emptyMap()
+    private val bundled: Map<String, String> by lazy {
+        runCatching { GqlOps.kindsOf(GqlOps.bundledOperations()) }.getOrDefault(emptyMap())
+    }
+
+    fun kind(name: String): String? = learned[name] ?: bundled[name]
+
+    fun learn(kinds: Map<String, String>) {
+        if (kinds.isNotEmpty()) learned = learned + kinds
+    }
+}
+
+/** Names that read as writes, for an operation the table calls a query by mistake. */
+private val WRITE_NAME =
+    Regex("^(add|remove|move|update|delete|set|Set|create|follow|unfollow|pin|unpin|edit|save|ban|unban|clear)[A-Z]")
+
+/**
+ * Operations that change something: not replayed when their outcome is unknown, any error fails
+ * them, and an extension needs the user's confirmation to run one. Decided by the operation's own
+ * kind; an operation the table does not know counts as a write (fails closed).
+ */
+fun isMutation(name: String): Boolean = when (GqlKinds.kind(name)) {
+    null -> true
+    "query" -> WRITE_NAME.containsMatchIn(name)
+    else -> true
+}
 
 /**
  * Throws when [response] reports a failure: errors without data for a read, any error or

@@ -17,7 +17,21 @@ class GqlErrorsTest {
         assertTrue(isMutation("SetItemsStateInWhatsNewFeed"))
         assertFalse(isMutation("fetchPlaylist"))
         assertFalse(isMutation("searchTracks"))
-        assertFalse(isMutation("address"))
+    }
+
+    @Test fun `an operation nobody knows counts as a write`() {
+        assertTrue(isMutation("address"))
+    }
+
+    @Test fun `every write in the bundled table is a write`() {
+        val kinds = GqlOps.kindsOf(GqlOps.bundledOperations())
+        val writes = kinds.filterValues { it == "mutation" }.keys
+        assertTrue(writes.size >= 30)
+        writes.forEach { assertTrue(isMutation(it), it) }
+        // The ones the name pattern used to miss.
+        listOf("applyCurations", "changeAttributes", "curateItems", "requestPromoCode")
+            .filter { it in kinds }.forEach { assertTrue(isMutation(it), it) }
+        kinds.filterValues { it == "query" }.keys.forEach { assertFalse(isMutation(it), it) }
     }
 
     @Test fun `a refused write with partial data fails`() {
