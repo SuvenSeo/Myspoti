@@ -7,13 +7,10 @@ package com.music.spotui.ui.immersive.screens
 
 import com.music.spotui.ui.immersive.shell.immersiveHazeSource
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import com.music.spotui.ui.components.arrivingRow
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,14 +19,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -63,8 +58,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.sp
@@ -86,17 +79,11 @@ import com.music.spotui.di.Graph
 import com.music.spotui.di.SongPlayer
 import com.music.spotui.ui.components.pressHint
 import com.music.spotui.ui.immersive.Immersive
-import com.music.spotui.ui.immersive.components.ImmersiveCover
-import com.music.spotui.ui.immersive.components.ImmersiveLargeAlbumCard
 import com.music.spotui.ui.immersive.components.ImmersiveMessageState
-import com.music.spotui.ui.immersive.components.ImmersiveShelf
 import com.music.spotui.ui.immersive.components.ImmersiveShelfCard
-import com.music.spotui.ui.immersive.components.ImmersiveShelfRow
 import com.music.spotui.ui.immersive.components.ImmersiveSkeletonSweep
-import com.music.spotui.ui.immersive.components.SectionHeader
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.components.immersiveFeedSkeleton
-import com.music.spotui.ui.immersive.components.immersiveHeroCardWidth
 import com.music.spotui.ui.immersive.motion.rememberImmersiveHomeAlbumCover
 import com.music.spotui.ui.immersive.shell.ImmersiveFloatingHeader
 import com.music.spotui.ui.immersive.shell.LocalImmersiveFrostPage
@@ -174,8 +161,7 @@ fun ImmersiveHomeScreen(navController: NavController) {
         }
     }
 
-    val homeTitle = stringResource(R.string.navigationbar_musicappitems_home_title)
-    val title = feed?.greeting?.takeIf { it.isNotBlank() } ?: homeTitle
+    val title = stringResource(R.string.app_name)
     var showProfile by remember { mutableStateOf(false) }
     if (showProfile) {
         ImmersiveProfileSheet(
@@ -203,19 +189,21 @@ fun ImmersiveHomeScreen(navController: NavController) {
     val shortcuts = remember(gridSection, likedName) { gridSection?.items?.withLikedFirst(likedName) }
     // Names are display copy, not fetch identity. A refreshed shortcut may have the same name
     // and a different target, or the same target with a new title.
-    val renderedShortcuts = if (frontRow) shortcuts?.take(6) else shortcuts
+    val renderedShortcuts = shortcuts?.take(6)
+    val highlights = remember(carousels) { homeHighlights(carousels) }
     val shortcutTargets = remember(renderedShortcuts) { homePrefetchTargets(renderedShortcuts.orEmpty()) }
     val prefetchAllowed = !frontRow || !DataSaver.active
     LaunchedEffect(shortcutTargets, prefetchAllowed) {
         if (prefetchAllowed && shortcutTargets.isNotEmpty()) ContextViewModel.prefetchSoon(shortcutTargets)
     }
 
-    val usableRows = remember(frontSession != null, frontRecents.isNotEmpty(), renderedShortcuts, carousels) {
+    val usableRows = remember(frontSession != null, frontRecents.isNotEmpty(), renderedShortcuts, highlights) {
         buildSet {
-            if (frontSession != null) add(FRONT_ROW_HERO_KEY)
+            if (frontSession != null || highlights.front.isNotEmpty()) add(FRONT_ROW_HERO_KEY)
             if (frontRecents.isNotEmpty()) add(FRONT_ROW_RECENTS_KEY)
             if (!renderedShortcuts.isNullOrEmpty()) add("home:shortcuts")
-            carousels.forEachIndexed { i, section ->
+            if (highlights.albums.isNotEmpty()) add("home:albums")
+            highlights.remaining.forEachIndexed { i, section ->
                 if (section.items.isNotEmpty()) add("home:section:$i:${section.title}")
             }
         }
@@ -231,14 +219,13 @@ fun ImmersiveHomeScreen(navController: NavController) {
         "audiobooks-chip" to stringResource(R.string.audiobooks_title),
     )
     val density = LocalDensity.current
-    var facetsHeight by remember(homeGlass, density) { mutableStateOf(homeFacetsHeight(homeGlass)) }
+    var facetsHeight by remember(density) { mutableStateOf(54.dp) }
     // What the cards' glass refracts (see HomeCardGlass): one recording for the whole page, drawn
     // in the place and the light of the page's own wash below, and never moving, so scrolling the
     // feed does not redraw a card's blur.
     val atmosphere = rememberImmersiveBackdrop()
-    val wash = Immersive.Accent.let { accent -> remember(accent) { homeWash(accent) } }
-    // A new accent (the song changed) is a new wash: the cards' glass re-records it at once,
-    // instead of keeping the old tint until the feed moves past its cache's few pixels.
+    val wash = SpotlessHomeGreen.let { accent -> remember(accent) { homeWash(accent) } }
+    // A theme change re-records the wash rather than keeping old ink behind shelf glass.
     LaunchedEffect(wash) { atmosphere.moves++ }
 
     Box(Modifier.fillMaxSize().background(Immersive.Page)) {
@@ -269,30 +256,11 @@ fun ImmersiveHomeScreen(navController: NavController) {
                         .drawBehind { if (stageFrost == null) drawHomeWash(wash) }
                         .immersiveChromeScroll()
                         .then(if (usableRows.isNotEmpty()) {
-                            val tag = if (usableRows.any { it == "home:shortcuts" || it.startsWith("home:section:") })
+                            val tag = if (usableRows.any { it == "home:shortcuts" || it == "home:albums" || it.startsWith("home:section:") })
                                 "sonnet_home_scroll" else "sonnet_home_usable"
                             Modifier.semantics { testTagsAsResourceId = true }.testTag(tag)
                         } else Modifier),
                 ) {
-                    frontSession?.let { session ->
-                        item(key = FRONT_ROW_HERO_KEY, contentType = FRONT_ROW_HERO_KEY) {
-                            val open = { if (currentFrontRowSession()?.uri == session.uri) PlayerSheet.show() }
-                            val toggle = {
-                                when (frontRowAction(session.uri, currentFrontRowSession())) {
-                                    FrontRowAction.Resume -> SongPlayer.play(by = "Front Row")
-                                    FrontRowAction.OpenPlayer -> PlayerSheet.show()
-                                    FrontRowAction.None -> Unit
-                                }
-                            }
-                            if (homeGlass) FrontRowGlassContinueCard(session, stageFrost, { artReady.value = true }, open, toggle)
-                            else FrontRowContinueCard(session, open, toggle)
-                        }
-                    }
-                    if (frontRecents.isNotEmpty()) {
-                        item(key = FRONT_ROW_RECENTS_KEY, contentType = FRONT_ROW_RECENTS_KEY) {
-                            FrontRowRecents(navController, frontRecents) { onHomeItemClick(navController, it) }
-                        }
-                    }
                     // Offline: what plays from the phone comes first, the feed (if any was kept) after it.
                     if (offline && hasDownloads) {
                         item(key = "home:downloads", contentType = "home:downloads") {
@@ -301,24 +269,49 @@ fun ImmersiveHomeScreen(navController: NavController) {
                             }
                         }
                     }
-                    when {
-                        feed != null && feed.sections.isNotEmpty() -> {
-                            renderedShortcuts?.let { tiles ->
-                                item(key = "home:shortcuts", contentType = "home:shortcuts") {
-                                    if (frontRow) ShortcutGrid(navController, tiles, playingContext, compact = true)
-                                    else Box(arrivingRow()) {
-                                        HomeCardGlass(atmosphere) { ShortcutGrid(navController, tiles, playingContext) }
-                                    }
+                    if (!renderedShortcuts.isNullOrEmpty()) {
+                        item(key = "home:shortcuts", contentType = "home:shortcuts") {
+                            HomeShortcutRail(navController, renderedShortcuts, playingContext)
+                        }
+                    }
+                    if (frontSession != null || highlights.front.isNotEmpty()) {
+                        item(key = FRONT_ROW_HERO_KEY, contentType = FRONT_ROW_HERO_KEY) {
+                            val session = frontSession
+                            val open = { if (session != null && currentFrontRowSession()?.uri == session.uri) PlayerSheet.show() }
+                            val toggle = {
+                                if (session != null) when (frontRowAction(session.uri, currentFrontRowSession())) {
+                                    FrontRowAction.Resume -> SongPlayer.play(by = "Front Row")
+                                    FrontRowAction.OpenPlayer -> PlayerSheet.show()
+                                    FrontRowAction.None -> Unit
                                 }
                             }
-                            carousels.forEachIndexed { index, section ->
+                            HomeFrontRow(
+                                navController, highlights.front, session, open, toggle,
+                                onSessionArtworkReady = { artReady.value = true },
+                                playingContext = playingContext,
+                            )
+                        }
+                    }
+                    if (highlights.albums.isNotEmpty()) {
+                        item(key = "home:albums", contentType = "home:section") {
+                            ShelfSection(
+                                navController,
+                                HomeSection(stringResource(R.string.spotless_home_albums), highlights.albums),
+                                playingContext, compact = true,
+                            )
+                        }
+                    }
+                    if (frontRecents.isNotEmpty()) {
+                        item(key = FRONT_ROW_RECENTS_KEY, contentType = FRONT_ROW_RECENTS_KEY) {
+                            FrontRowRecents(navController, frontRecents) { onHomeItemClick(navController, it) }
+                        }
+                    }
+                    when {
+                        feed != null && feed.sections.isNotEmpty() -> {
+                            highlights.remaining.forEachIndexed { index, section ->
                                 item(key = "home:section:$index:${section.title}", contentType = "home:section") {
-                                    // The lead carousel gets the big cards, unless it is a row of artists.
-                                    val hero = frontSession == null && index == 0 && section.items.none { it is HomeItem.Artist }
                                     Box(arrivingRow()) {
-                                        HomeCardGlass(atmosphere) {
-                                            if (hero) HeroSection(navController, section, playingContext) else ShelfSection(navController, section, playingContext)
-                                        }
+                                        HomeCardGlass(atmosphere) { ShelfSection(navController, section, playingContext) }
                                     }
                                 }
                             }
@@ -345,7 +338,9 @@ fun ImmersiveHomeScreen(navController: NavController) {
             }
         }
         // The greeting, the bell and the profile disc on floating glass; the feed scrolls under it.
-        ImmersiveFloatingHeader(title, collapse = collapse) {
+        ImmersiveFloatingHeader(title, collapse = collapse, titleContent = {
+            HomeBrandTitle(title, Modifier.weight(1f))
+        }) {
             // Friend activity, out of the tab bar: beside the profile, as Spotify has it.
             com.music.spotui.ui.immersive.shell.ImmersiveBarAction(
                 androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_friends_big),
@@ -396,8 +391,9 @@ fun ImmersiveHomeScreen(navController: NavController) {
             select = homeViewModel::selectFacet,
             visible = collapse,
             homeGlass = homeGlass,
+            spotlight = true,
             modifier = Modifier.align(Alignment.TopCenter),
-            onBarHeightChanged = if (homeGlass) ({ px -> facetsHeight = with(density) { px.toDp() } }) else null,
+            onBarHeightChanged = { px -> facetsHeight = with(density) { px.toDp() } },
         )
     }
 }
@@ -429,6 +425,7 @@ internal fun HomeFacetsBar(
     homeGlass: Boolean,
     modifier: Modifier = Modifier,
     onBarHeightChanged: ((Int) -> Unit)? = null,
+    spotlight: Boolean = false,
 ) {
     Box(
         modifier
@@ -439,6 +436,11 @@ internal fun HomeFacetsBar(
             // A tap on the bar's glass must not reach a card under it.
             .holdsTouches(),
     ) {
+        if (spotlight) {
+            SpotlessHomeFacets(facet, labels, podcasts, select, homeGlass, visible,
+                Modifier.onSizeChanged { onBarHeightChanged?.invoke(it.height) })
+            return@Box
+        }
         // The glass is a plate of its own so it can fade as a whole; the chips stay above it.
         if (!homeGlass) Box(
             Modifier
@@ -534,11 +536,11 @@ internal fun homePrefetchTargets(items: List<HomeItem>): List<Pair<String, Strin
     items.mapNotNull { it.prefetchTarget() }.distinct()
 
 /** Albums and playlists start loading under the finger. */
-private fun prefetchHomeItem(item: HomeItem) {
+internal fun prefetchHomeItem(item: HomeItem) {
     item.prefetchTarget()?.let { (type, id) -> ContextViewModel.prefetch(type, id) }
 }
 
-private fun onHomeItemClick(navController: NavController, item: HomeItem) {
+internal fun onHomeItemClick(navController: NavController, item: HomeItem) {
     when (item) {
         is HomeItem.Album -> navController.navigate(albumRoute(item.name, item.artists.ifBlank { item.subtitle }, item.id))
         is HomeItem.Artist -> navController.navigate(artistRoute(item.name, item.id))
@@ -554,7 +556,7 @@ private fun onHomeItemClick(navController: NavController, item: HomeItem) {
 }
 
 /** The uri of the thing this card opens, to tell whether it is what is playing. */
-private fun HomeItem.contextUri(): String = when (this) {
+internal fun HomeItem.contextUri(): String = when (this) {
     is HomeItem.Album -> if (id.isNotBlank()) "spotify:album:$id" else ""
     is HomeItem.Playlist -> if (id.isNotBlank()) "spotify:playlist:$id" else ""
     is HomeItem.Artist -> if (id.isNotBlank()) "spotify:artist:$id" else ""
@@ -562,7 +564,7 @@ private fun HomeItem.contextUri(): String = when (this) {
 }
 
 /** The kind of card a home item draws, for a shelf's content types. */
-private fun HomeItem.cardKind(): String = when (this) {
+internal fun HomeItem.cardKind(): String = when (this) {
     is HomeItem.Album -> "album"
     is HomeItem.Playlist -> "playlist"
     is HomeItem.Artist -> "artist"
@@ -580,7 +582,7 @@ internal fun rememberHomeCardPlaying(uri: String, playingContext: State<String>)
  * Keys for the cards of a shelf: the uri they open, or their kind and name for those with none
  * (an episode). A repeat within one shelf gets a suffix, as a lazy list refuses two equal keys.
  */
-private fun homeItemKeys(items: List<HomeItem>): List<String> {
+internal fun homeItemKeys(items: List<HomeItem>): List<String> {
     val seen = HashMap<String, Int>()
     return items.map { item ->
         val base = item.contextUri().ifEmpty { "${item::class.simpleName}:${item.name}:${item.imageUrl}" }
@@ -590,65 +592,25 @@ private fun homeItemKeys(items: List<HomeItem>): List<String> {
 }
 
 @Composable
-private fun HomeItem.cardSubtitle(): String = when (this) {
+internal fun HomeItem.cardSubtitle(): String = when (this) {
     is HomeItem.Album -> subtitle
     is HomeItem.Playlist -> subtitle
     is HomeItem.Artist -> stringResource(R.string.artist_subtitle)
     is HomeItem.Show -> subtitle
 }
 
-/** The lead carousel: big artwork cards with the caption over a scrim, the next one peeking in. */
-@Composable
-private fun HeroSection(navController: NavController, section: HomeSection, playingContext: State<String>) {
-    Column(Modifier.padding(bottom = 26.dp)) {
-        SectionHeader(section.title)
-        BoxWithConstraints {
-            // Measured: the card has a ceiling as well as a fraction, and the skeleton agrees.
-            val cardWidth = immersiveHeroCardWidth(maxWidth)
-            val keys = remember(section.items) { homeItemKeys(section.items) }
-            ImmersiveShelfRow {
-                // Big album and artist cards share this row: one content type per kind lets the row
-                // reuse their slots instead of building a whole card again at each change of kind.
-                items(section.items.size, key = { keys[it] }, contentType = { section.items[it].cardKind() }) { i ->
-                    val item = section.items[i]
-                    // One lambda per card, so the press hint's pointer input is not restarted by a recomposition.
-                    val hint = remember(item) { { prefetchHomeItem(item) } }
-                    val album = item as? HomeItem.Album
-                    val continuity = rememberImmersiveHomeAlbumCover(album?.id, item.imageUrl)
-                    ImmersiveLargeAlbumCard(
-                        title = item.name,
-                        subtitle = item.cardSubtitle(),
-                        imageUrl = item.imageUrl,
-                        onClick = {
-                            if (album != null && continuity != null) continuity.navigate(navController,
-                                albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id))
-                            else onHomeItemClick(navController, item)
-                        },
-                        artworkModifier = continuity?.artworkModifier() ?: Modifier,
-                        // The same plate as a shelf card, its artwork inset as theirs is.
-                        modifier = Modifier.width(cardWidth).pressHint(hint)
-                            .immersiveGlassSurface(Immersive.Card)
-                            .padding(HomeCardInset),
-                        playing = rememberHomeCardPlaying(item.contextUri(), playingContext).value,
-                    )
-                }
-            }
-        }
-    }
-}
-
 /** A titled row of square cards (round for artists). */
 @Composable
-private fun ShelfSection(navController: NavController, section: HomeSection, playingContext: State<String>) {
+internal fun ShelfSection(navController: NavController, section: HomeSection, playingContext: State<String>, compact: Boolean = false) {
     val keys = remember(section.items) { homeItemKeys(section.items) }
-    ImmersiveShelf(title = section.title) {
+    HomeShelf(title = section.title, gap = if (compact) 10.dp else 14.dp) {
         items(section.items.size, key = { keys[it] }, contentType = { section.items[it].cardKind() }) { i ->
             val item = section.items[i]
             val hint = remember(item) { { prefetchHomeItem(item) } }
             val album = item as? HomeItem.Album
             val continuity = rememberImmersiveHomeAlbumCover(album?.id, item.imageUrl)
-            val card = Modifier.width(com.music.spotui.ui.immersive.components.ImmersiveShelfCardWidth).pressHint(hint)
-            val plate = if (item is HomeItem.Album) card.immersiveAlbumShelfSurface(Immersive.Card)
+            val card = Modifier.width(if (compact) 112.dp else com.music.spotui.ui.immersive.components.ImmersiveShelfCardWidth).pressHint(hint)
+            val plate = if (compact) card else if (item is HomeItem.Album) card.immersiveAlbumShelfSurface(Immersive.Card)
                 else card.immersiveGlassSurface(Immersive.Card)
             ImmersiveShelfCard(
                 title = item.name,
@@ -661,7 +623,8 @@ private fun ShelfSection(navController: NavController, section: HomeSection, pla
                 },
                 artworkModifier = continuity?.artworkModifier() ?: Modifier,
                 // Album shelves can opt into a lighter plate; keep the inset and gesture target.
-                modifier = plate.padding(HomeCardInset),
+                modifier = if (compact) plate else plate.padding(HomeCardInset),
+                textFont = HomeTextFont,
                 round = item is HomeItem.Artist,
                 playing = rememberHomeCardPlaying(item.contextUri(), playingContext).value,
                 badge = if (item is HomeItem.Show && !item.isEpisode) ({
@@ -671,70 +634,6 @@ private fun ShelfSection(navController: NavController, section: HomeSection, pla
         }
     }
 }
-
-/** The two-column shortcuts the web home starts with: a small cover and a name on a raised tile. */
-@Composable
-private fun ShortcutGrid(navController: NavController, items: List<HomeItem>, playingContext: State<String>, compact: Boolean = false) {
-    val gap = if (compact) 7.dp else 10.dp
-    Column(
-        modifier = Modifier.padding(horizontal = Immersive.Gutter).padding(bottom = if (compact) 16.dp else 22.dp),
-        verticalArrangement = Arrangement.spacedBy(gap),
-    ) {
-        // Large windows: more tiles per row (two on phones).
-        val cols = com.music.spotui.ui.components.windowSize().columns(2, 280.dp)
-        items.chunked(cols).forEach { rowItems ->
-            Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
-                rowItems.forEach { item ->
-                    ShortcutTile(item, navController, playingContext, Modifier.weight(1f), compact)
-                }
-                repeat(cols - rowItems.size) { Box(Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
-/** A tile restart scope of its own: a change must not invalidate the whole shortcut grid. */
-@Composable
-private fun ShortcutTile(item: HomeItem, navController: NavController, playingContext: State<String>, modifier: Modifier, compact: Boolean) {
-    val playing = rememberHomeCardPlaying(item.contextUri(), playingContext).value
-    val hint = remember(item, compact) { { if (!compact || !DataSaver.active) prefetchHomeItem(item) } }
-    val album = item as? HomeItem.Album
-    val continuity = rememberImmersiveHomeAlbumCover(album?.id, item.imageUrl)
-    // Keep the old sizing, gesture and glass order when the edition is off.
-    val target = modifier.heightIn(min = if (compact) 48.dp else 56.dp).pressHint(hint)
-    val plate = if (compact) target.clip(Immersive.CoverMedium).background(Immersive.Raised.copy(alpha = 0.78f))
-        else target.immersiveGlassSurface(Immersive.CoverMedium)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = plate.immersiveClickable(onClick = {
-                if (album != null && continuity != null) continuity.navigate(navController,
-                    albumRoute(album.name, album.artists.ifBlank { album.subtitle }, album.id))
-                else onHomeItemClick(navController, item)
-            }),
-    ) {
-        ImmersiveCover(
-            url = item.imageUrl,
-            // Inset, so the plate's rim runs all the way round it instead of
-            // vanishing under the cover at the tile's own edge.
-            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).size(if (compact) 38.dp else 48.dp)
-                .then(continuity?.artworkModifier() ?: Modifier),
-            shape = Immersive.CoverSmall,
-            border = false,
-        )
-        Text(
-            text = item.name,
-            style = Immersive.Subhead.copy(
-                color = if (playing) Immersive.AccentInk else Immersive.Text,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 17.sp,
-            ),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp).weight(1f),
-        )
-    }
-}
-
 
 private val reportedHomeActivities = java.util.Collections.newSetFromMap(
     java.util.WeakHashMap<android.app.Activity, Boolean>(),
@@ -788,12 +687,13 @@ private fun OfflineDownloadsShelf(navController: NavController) {
         store.coverFile(it)?.let { f -> android.net.Uri.fromFile(f).toString() } ?: it.coverUrl
     }
     val card = Modifier.width(com.music.spotui.ui.immersive.components.ImmersiveShelfCardWidth)
-    ImmersiveShelf(title = stringResource(R.string.immersive_offline_shelf)) {
+    HomeShelf(title = stringResource(R.string.immersive_offline_shelf)) {
         item(key = "downloads") {
             ImmersiveShelfCard(
                 title = stringResource(R.string.immersive_offline_all_downloads),
                 subtitle = pluralStringResource(R.plurals.immersive_offline_songs, tracks.size, tracks.size),
                 imageUrl = cover(newest),
+                textFont = HomeTextFont,
                 onClick = { navController.navigate(Routes.Downloads.route) },
                 modifier = card.immersiveGlassSurface(Immersive.Card).padding(HomeCardInset),
             )
@@ -804,6 +704,7 @@ private fun OfflineDownloadsShelf(navController: NavController) {
                 title = c.name,
                 subtitle = pluralStringResource(R.plurals.immersive_offline_songs, mine.size, mine.size),
                 imageUrl = cover(mine.first()),
+                textFont = HomeTextFont,
                 onClick = {
                     val id = c.uri.substringAfterLast(":")
                     navController.navigate(when (c.type) {

@@ -21,8 +21,8 @@ class SonnetBenchmark {
 
     private val target: String
         get() = (InstrumentationRegistry.getArguments().getString("sonnetPackage")
-            ?: "app.myspoti.dev").also {
-            require(it == "app.myspoti.dev" || it == "app.myspoti.stable")
+            ?: "app.spotless.music.beta.dev").also {
+            require(it == "app.spotless.music.beta.dev" || it == "app.spotless.music")
         }
 
     @Test fun coldLaunch() = benchmark.measureRepeated(

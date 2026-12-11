@@ -125,7 +125,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="myspoti" android:host="lastfm" />
+                <data android:scheme="${applicationId}" android:host="lastfm" />
             </intent-filter>
             <!-- No autoVerify: these are Spotify's domains, verification can never
                  pass for this app. spotify.link / spoti.fi short links (how the official

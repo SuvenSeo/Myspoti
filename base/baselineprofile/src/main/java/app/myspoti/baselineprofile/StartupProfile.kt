@@ -38,6 +38,6 @@ class StartupProfile {
 
     private companion object {
         /** The benchmark build keeps the stable app's id. */
-        const val TARGET = "app.myspoti.stable"
+        const val TARGET = "app.spotless.music"
     }
 }

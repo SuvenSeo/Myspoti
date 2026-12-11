@@ -2,6 +2,10 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 14.0.0
+
+- **Fresh install:** Spotless 14 uses the Android app ID `app.spotless.music` and signed `Spotless-14.0.0-*.apk` downloads. It installs alongside 13.x, not over it. Sign in again; app-only settings, downloads and installed extensions from the old app stay there.
+
 ## 13.6.0
 
 - **Tablets and foldables:** In Immersive, a window 600 dp or wider puts the tabs in a rail on the left edge. From 840 dp, while a song is loaded, the queue and the mini player sit in a pane beside the page. The back swipe now pulls the player down with your finger before it closes, on Android versions that show predictive back.

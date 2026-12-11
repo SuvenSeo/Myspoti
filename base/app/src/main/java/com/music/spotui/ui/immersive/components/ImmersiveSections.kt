@@ -189,6 +189,7 @@ fun ImmersiveShelfCard(
     artworkModifier: Modifier = Modifier,
     /** Drawn over the cover (a "new episode" dot). */
     badge: (@Composable BoxScope.() -> Unit)? = null,
+    textFont: androidx.compose.ui.text.font.FontFamily? = null,
 ) {
     Column(
         modifier = modifier.immersiveClickable(onClick = onClick, onLongClick = onLongClick),
@@ -208,6 +209,7 @@ fun ImmersiveShelfCard(
             text = title,
             style = Immersive.Body.copy(
                 fontWeight = FontWeight.Medium,
+                fontFamily = textFont ?: Immersive.Body.fontFamily,
                 color = if (playing) Immersive.AccentInk else Immersive.Text,
             ),
             textAlign = if (round) TextAlign.Center else TextAlign.Start,
@@ -218,7 +220,7 @@ fun ImmersiveShelfCard(
         if (!subtitle.isNullOrBlank()) {
             Text(
                 text = subtitle,
-                style = Immersive.Subhead,
+                style = Immersive.Subhead.copy(fontFamily = textFont ?: Immersive.Subhead.fontFamily),
                 textAlign = if (round) TextAlign.Center else TextAlign.Start,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

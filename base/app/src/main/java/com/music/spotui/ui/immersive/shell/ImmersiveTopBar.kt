@@ -499,6 +499,7 @@ fun ImmersiveFloatingHeader(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = LocalImmersiveHaze.current,
     collapse: () -> Float = { 1f },
+    titleContent: (@Composable RowScope.() -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val controlSize = rememberBarControlSize()
@@ -512,7 +513,7 @@ fun ImmersiveFloatingHeader(
                 .padding(start = Immersive.Gutter, end = Immersive.Gutter - 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
+            if (titleContent != null) titleContent() else Text(
                 text = title,
                 style = Immersive.Title,
                 maxLines = 1,

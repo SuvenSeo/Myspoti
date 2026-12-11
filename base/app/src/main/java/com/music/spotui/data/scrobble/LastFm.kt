@@ -15,7 +15,7 @@ object LastFm {
     const val ENDPOINT = "https://ws.audioscrobbler.com/2.0/"
     const val AUTH_URL = "https://www.last.fm/api/auth/"
     /** Where the browser comes back to after the approval ([Scrobbler.onAuthCallback] takes the token). */
-    const val CALLBACK = "myspoti://lastfm"
+    val CALLBACK = "${app.myspoti.engine.BuildConfig.APPLICATION_ID}://lastfm"
 
     /** A batch is capped by the API; the queue flushes in slices of this size. */
     const val BATCH = 50
