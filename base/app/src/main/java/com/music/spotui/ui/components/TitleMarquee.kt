@@ -2,6 +2,8 @@ package com.music.spotui.ui.components
 
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
@@ -9,6 +11,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.music.spotui.ui.look.rememberReduceMotion
@@ -30,12 +33,19 @@ import com.music.spotui.ui.look.rememberReduceMotion
  * for the whole song pass [Int.MAX_VALUE], a mini player or a bar scrolls once or twice per title.
  */
 @Composable
-fun Modifier.titleMarquee(enabled: Boolean = true, iterations: Int = 2): Modifier =
-    if (!enabled || rememberReduceMotion()) this
-    else this
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+fun Modifier.titleMarquee(enabled: Boolean = true, iterations: Int = 2): Modifier {
+    if (!enabled || rememberReduceMotion()) return this
+    // The title's own width, measured inside the marquee where it has all the room it wants. The
+    // fade is drawn only while that is wider than the marquee's box: a title that fits keeps every
+    // letter. Read in the draw and layer blocks only, so a change redraws and never re-measures.
+    val contentWidth = remember { mutableIntStateOf(0) }
+    return this
+        .graphicsLayer {
+            compositingStrategy = if (contentWidth.intValue > size.width) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+        }
         .drawWithContent {
             drawContent()
+            if (contentWidth.intValue <= size.width) return@drawWithContent
             val fade = 14.dp.toPx().coerceAtMost(size.width / 4f)
             val rtl = layoutDirection == LayoutDirection.Rtl
             val edge = if (rtl) 0f else size.width - fade
@@ -51,3 +61,9 @@ fun Modifier.titleMarquee(enabled: Boolean = true, iterations: Int = 2): Modifie
             )
         }
         .basicMarquee(iterations = iterations, repeatDelayMillis = 2_500, initialDelayMillis = 1_800, velocity = 28.dp)
+        .layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            contentWidth.intValue = placeable.width
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }
+}

@@ -61,6 +61,13 @@ android {
             val recordScreenshots = project.findProperty("recordScreenshots") != null ||
                 file("src/test/screenshots").listFiles { f -> f.extension == "png" }.isNullOrEmpty()
             all {
+                // A failing test prints its whole message (a contrast audit lists each text under
+                // 4.5:1), since the reports on the CI runner can't always be fetched.
+                it.testLogging {
+                    events(org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED)
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                    showStackTraces = false
+                }
                 if (recordScreenshots) it.systemProperty("roborazzi.test.record", "true")
                 else it.systemProperty("roborazzi.test.verify", "true")
             }
