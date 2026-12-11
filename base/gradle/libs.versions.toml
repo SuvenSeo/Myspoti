@@ -11,8 +11,6 @@ material3 = "1.5.0-beta02"
 activityCompose = "1.10.0"
 lifecycleRuntime = "2.9.0"
 media = "1.8.0"
-bouncycastle = "1.70"
-ktor = "3.6.1"
 brotli = "0.1.2"
 newpipe = "0.26.3"
 okhttp = "5.5.1"
@@ -30,8 +28,6 @@ androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "w
 androidx-media = { group = "androidx.media", name = "media", version.ref = "media" }
 # The frames that ran late, into the log: what a performance claim is measured against.
 androidx-metrics = { group = "androidx.metrics", name = "metrics-performance", version = "1.0.0" }
-bouncyprov = { group = "org.bouncycastle", name = "bcprov-jdk15on", version.ref = "bouncycastle" }
-bouncypkix = { group = "org.bouncycastle", name = "bcpkix-jdk15on", version.ref = "bouncycastle" }
 
 # Jetpack Compose
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
@@ -47,13 +43,6 @@ lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-ru
 # Glance (App Widgets)
 glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
-
-# Ktor
-ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
-ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
-ktor-client-content-negotiation = { group = "io.ktor", name = "ktor-client-content-negotiation", version.ref = "ktor" }
-ktor-client-encoding = { group = "io.ktor", name = "ktor-client-encoding", version.ref = "ktor" }
-ktor-serialization-json = { group = "io.ktor", name = "ktor-serialization-kotlinx-json", version.ref = "ktor" }
 
 # YouTube / NewPipe
 newpipeextractor = { module = "com.github.TeamNewPipe:NewPipeExtractor", version.ref = "newpipe" }

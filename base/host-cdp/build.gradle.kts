@@ -26,5 +26,9 @@ tasks.test {
     systemProperty("myspoti.jam", providers.gradleProperty("jam").getOrElse(""))
     systemProperty("myspoti.jamHost", providers.gradleProperty("jamHost").getOrElse(""))
     testLogging { events("passed", "failed", "skipped"); showStandardStreams = true }
-    outputs.upToDateWhen { false }
+    // Up to date unless the live inputs change: the properties above are inputs, so a run with a
+    // new -Pcdp / -Pjam reruns, and a plain build with nothing new no longer reruns the suite.
+    inputs.property("cdp", providers.gradleProperty("cdp").getOrElse(""))
+    inputs.property("jam", providers.gradleProperty("jam").getOrElse(""))
+    inputs.property("jamHost", providers.gradleProperty("jamHost").getOrElse(""))
 }
