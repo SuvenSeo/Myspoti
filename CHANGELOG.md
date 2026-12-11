@@ -11,6 +11,11 @@ Each release on GitHub shows its section below. The app shows it too when it off
 - **Light mode:** Sheets and dialogs opened in the Immersive look use its own text colors, so they stay readable in light mode.
 - **Smoother and lighter:** Images use less memory when Android asks for it, the screen runs at its full refresh rate at the current resolution, and Canvas videos stop decoding in the background. Press effects cost less on every tap. Unused libraries were removed, so the app is smaller.
 - **About:** Shows that Spotless is based on Myspoti, its GPL-3.0 licence and a link to the source.
+- **Simpler settings:** Settings opens on the essentials. Turn on Show every setting at the bottom to see the rest, and search still finds every setting. Experiments like liquid glass moved to a Labs page under App.
+- **When the web player breaks:** If Spotify changes its web player and playback can't start, a notice says so and offers Retry, instead of a silent spinner.
+- **Downloads:** When Android ends the app's background download time, downloads pause with a notice instead of crashing, and carry on when you open the app.
+- **Extensions:** Player commands from extensions wait their turn behind your own taps, so they no longer cross each other.
+- **Faster pages:** Spotify responses are read off the main thread, so pages scroll and open more smoothly while loading.
 
 ## 13.0.1
 
