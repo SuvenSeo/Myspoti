@@ -159,7 +159,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         }
     }
 
-    val nowPlaying = androidx.compose.ui.res.stringResource(com.music.spotui.R.string.immersive_shell_now_playing)
+    val nowPlaying = androidx.compose.ui.res.stringResource(app.myspoti.engine.R.string.immersive_shell_now_playing)
     Box(
         Modifier
             .fillMaxSize()

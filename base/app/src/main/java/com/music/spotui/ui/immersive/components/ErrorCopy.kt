@@ -2,7 +2,7 @@ package com.music.spotui.ui.immersive.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.music.spotui.R
+import app.myspoti.engine.R
 
 /**
  * One place that turns a failure's raw text into words a person can read in their own language.
