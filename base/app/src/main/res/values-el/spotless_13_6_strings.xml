@@ -24,4 +24,5 @@
         <item quantity="one">%d τραγούδι</item>
         <item quantity="other">%d τραγούδια</item>
     </plurals>
+    <string name="immersive_backup_not_imported">Δεν εισήχθη: αυτό το κείμενο δεν είναι εξαγωγή ρυθμίσεων του Spotless.</string>
 </resources>

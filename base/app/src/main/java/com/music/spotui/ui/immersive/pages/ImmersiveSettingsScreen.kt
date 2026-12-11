@@ -1066,7 +1066,10 @@ private fun DataPage(back: () -> Unit) {
             androidx.compose.material3.TextButton(onClick = {
                 outcome = runCatching { com.music.spotui.data.settings.SettingsBackup.apply(ctx, pasted) }
                     .map { ctx.getString(R.string.settings_backup_imported, it.count) }
-                    .getOrElse { ctx.getString(R.string.settings_backup_failed, it.message ?: "") }
+                    .getOrElse {
+                        app.myspoti.host.android.Logbook.log("settings import: ${it.message}")
+                        ctx.getString(R.string.immersive_backup_not_imported)
+                    }
                 importing = false
             }) { Text(stringResource(R.string.settings_backup_apply), color = com.music.spotui.ui.theme.AppAccent) }
         },

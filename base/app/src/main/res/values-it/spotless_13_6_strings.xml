@@ -25,4 +25,5 @@
         <item quantity="one">%d brano</item>
         <item quantity="other">%d brani</item>
     </plurals>
+    <string name="immersive_backup_not_imported">Non importato: questo testo non è un\'esportazione delle impostazioni di Spotless.</string>
 </resources>

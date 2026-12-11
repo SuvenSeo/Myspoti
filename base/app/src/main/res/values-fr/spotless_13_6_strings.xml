@@ -25,4 +25,5 @@
         <item quantity="one">%d titre</item>
         <item quantity="other">%d titres</item>
     </plurals>
+    <string name="immersive_backup_not_imported">Non importé : ce texte n\'est pas un export de réglages Spotless.</string>
 </resources>

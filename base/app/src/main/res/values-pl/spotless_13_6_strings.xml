@@ -28,4 +28,5 @@
         <item quantity="many">%d utworów</item>
         <item quantity="other">%d utworu</item>
     </plurals>
+    <string name="immersive_backup_not_imported">Nie zaimportowano: ten tekst nie jest eksportem ustawień Spotless.</string>
 </resources>

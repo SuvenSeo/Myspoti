@@ -22,4 +22,5 @@
     <plurals name="immersive_offline_songs">
         <item quantity="other">%d 首歌曲</item>
     </plurals>
+    <string name="immersive_backup_not_imported">未导入：此文本不是 Spotless 的设置导出。</string>
 </resources>
