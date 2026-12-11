@@ -84,7 +84,7 @@ class ImmersiveFrontRowTest {
             }
         }
         compose.onNodeWithText("Olive Horizon").assertExists()
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/edition-front-row.png")
+        compose.onRoot().captureRoboImage("src/test/screenshots/edition-front-row.png")
         compose.onNodeWithTag("sonnet_front_row_continue").assertHasClickAction()
         compose.onNodeWithContentDescription("Resume playback", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("sonnet_front_row_toggle", useUnmergedTree = true).performClick()

@@ -65,28 +65,41 @@ class GqlOpsUpdater(private val http: OkHttpClient, private val cache: File) {
             .joinToString("") { "%02x".format(it) }
         val cached = runCatching { Bridge.json.parseToJsonElement(cache.readText()).jsonObject }.getOrNull()
         val cachedBuild = cached?.get("buildVersion")?.jsonPrimitive?.content
-        if ((build != null && build == cachedBuild) || (build == null && bundleKey == cached?.get("bundleKey")?.jsonPrimitive?.content)) {
+        // A table saved before operations kept their kind (read or write) is read again once.
+        val cachedKinds = (cached?.get("operations") as? JsonObject)?.values?.any { (it as? JsonObject)?.containsKey("kind") == true } == true
+        if (cachedKinds && ((build != null && build == cachedBuild) || (build == null && bundleKey == cached?.get("bundleKey")?.jsonPrimitive?.content))) {
             markChecked(now)
             return@withContext null
         }
         // A new build on mobile data: not marked checked, so the next look (on Wi-Fi) reads it.
         if (!bundlesAllowed) return@withContext null
         val found = HashMap<String, String>()
+        val kinds = HashMap<String, String>()
         val gate = Semaphore(6)
         coroutineScope {
             urls.map { url -> async { gate.withPermit { runCatching { get(url) }.getOrNull() } } }.awaitAll()
-        }.filterNotNull().forEach { body -> OP.findAll(body).forEach { m -> found[m.groupValues[1]] = m.groupValues[3] } }
+        }.filterNotNull().forEach { body ->
+            OP.findAll(body).forEach { m -> found[m.groupValues[1]] = m.groupValues[3]; kinds[m.groupValues[1]] = m.groupValues[2] }
+        }
         // A partial download must not drop operations: keep the known ones it did not see.
         if (found.size < current.names.size / 2) return@withContext null
         val merged = current.names.associateWith { current.hash(it) } + found
         val json = buildJsonObject {
             build?.let { put("buildVersion", it) }
             put("bundleKey", bundleKey)
-            putJsonObject("operations") { merged.forEach { (name, hash) -> putJsonObject(name) { put("hash", hash) } } }
+            putJsonObject("operations") {
+                merged.forEach { (name, hash) ->
+                    putJsonObject(name) {
+                        put("hash", hash)
+                        (kinds[name] ?: GqlKinds.kind(name))?.let { put("kind", it) }
+                    }
+                }
+            }
         }
         cache.parentFile?.mkdirs()
         cache.writeText(json.toString())
         markChecked(now)
+        GqlKinds.learn(kinds)
         GqlOps(merged)
     }
 
@@ -94,6 +107,7 @@ class GqlOpsUpdater(private val http: OkHttpClient, private val cache: File) {
 
     private fun parse(text: String): GqlOps {
         val ops = Bridge.json.parseToJsonElement(text).jsonObject["operations"] as? JsonObject ?: throw GqlException("ops", "no operations in the table")
+        GqlKinds.learn(GqlOps.kindsOf(ops))
         return GqlOps(ops.mapValues { (name, op) ->
             (op.jsonObject["hash"] as? JsonPrimitive)?.content ?: throw GqlException(name, "no hash in the table")
         })

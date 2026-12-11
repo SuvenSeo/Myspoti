@@ -69,6 +69,18 @@ class BridgeMessagesTest {
         assertEquals(JsonPrimitive(1), bridge.call("bridge.version", timeoutMs = 2_000))
     }
 
+    @Test fun `the page's self-test tells what of the web player is missing`() = runBlocking {
+        val host = FakeHost { "" }
+        val bridge = Bridge(host, scope)
+        host.messages.subscriptionCount.first { it > 0 }
+        host.messages.emit("""{"type":"ready","version":2}""")
+        host.messages.emit("""{"type":"capabilities","version":2,"missing":["history"]}""")
+        assertEquals(BridgeHealth(listOf("history"), broken = false), bridge.health.first { it.missing.isNotEmpty() })
+        host.messages.emit("""{"type":"error","error":"player services not found","missing":["PlayerAPI","PlaybackAPI"]}""")
+        assertEquals(BridgeHealth(listOf("PlayerAPI", "PlaybackAPI"), broken = true), bridge.health.first { it.broken })
+        assertEquals(false, bridge.ready.value)
+    }
+
     /** A host that tells what the page made of each script: [value], or a failure to run it. */
     private class TellingHost(val value: () -> String?) : BridgeHost {
         override val messages = MutableSharedFlow<String>(replay = 16, extraBufferCapacity = 64)

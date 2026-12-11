@@ -2,8 +2,8 @@
 
 Spotless is the Android continuation of this GPL-3.0 fork of [Myspoti 2.4.0](https://github.com/kota-zo/myspoti). It retains this fork’s existing stable application ID so users can upgrade in place. Spotless is an independent app, not affiliated with Spotify. The Kotlin packages (`com.music.spotui`, `app.myspoti.engine`) keep their names: they are the fork's provenance and renaming them is a 400-file refactor that buys nobody anything.
 
-[![Latest release](https://img.shields.io/github/v/release/SuvenSeo/Myspoti?label=release)](https://github.com/kota-zo/myspoti/releases/latest)
-[![License: GPL-3.0](https://img.shields.io/github/license/kota-zo/myspoti)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/SuvenSeo/Myspoti?label=release)](https://github.com/SuvenSeo/Myspoti/releases/latest)
+[![License: GPL-3.0](https://img.shields.io/github/license/SuvenSeo/Myspoti)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/jXKnGVFnGS)
 
 **Spotify without ads, on a free account.** Your own Spotify account, playlists and Wrapped, in a native Windows and Android app that blocks the ads, with offline downloads through extensions you install.
@@ -49,16 +49,16 @@ Under the hood, the official Spotify Web Player plays the music, hidden inside t
 New versions are offered inside the app: one tap downloads and installs them.
 
 Each release carries four APKs:
-- `Myspoti-<version>-ARMv8.apk`: almost every phone from the last ten years (64-bit). When in doubt, take this one.
-- `Myspoti-<version>-ARMv7.apk`: older or entry-level 32-bit phones (an app such as CPU-Z or Device Info shows which one yours is; if ARMv8 refuses to install, take this one).
-- `Myspoti-<version>-universal.apk`: both in one, larger.
-- `Myspoti-<version>-TV.apk`: Android TV and Google TV (the same app; on a TV it opens its TV screens).
+- `V5-Sonnet-<version>-ARMv8.apk`: almost every phone from the last ten years (64-bit). When in doubt, take this one.
+- `V5-Sonnet-<version>-ARMv7.apk`: older or entry-level 32-bit phones (an app such as CPU-Z or Device Info shows which one yours is; if ARMv8 refuses to install, take this one).
+- `V5-Sonnet-<version>-universal.apk`: both in one, larger.
+- `V5-Sonnet-<version>-TV.apk`: Android TV and Google TV (the same app; on a TV it opens its TV screens).
 
-Betas are `Myspoti-Beta-<version>-...`. The in-app update picks the right one by itself.
+Betas are `Sonnet-Beta-<version>-...`. Each release also lists the SHA-256 of every APK in `SHA256SUMS.txt`. The in-app update picks the right one by itself.
 
-Obtainium (add `https://github.com/kota-zo/myspoti`; the stable app and the beta app are two apps):
-- **Stable** (`app.myspoti.stable`): leave "Include prereleases" off and set the APK filter to `^Myspoti-[0-9].*-ARMv8\.apk$` (or `-ARMv7`, `-TV`).
-- **Beta** (`app.myspoti`): turn "Include prereleases" on and set the APK filter to `^Myspoti-Beta-.*-ARMv8\.apk$` (or `-ARMv7`, `-TV`).
+Obtainium (add `https://github.com/SuvenSeo/Myspoti`; the stable app and the beta app are two apps):
+- **Stable** (`app.myspoti.stable`): leave "Include prereleases" off and set the APK filter to `^V5-Sonnet-[0-9].*-ARMv8\.apk$` (or `-ARMv7`, `-TV`).
+- **Beta** (`app.myspoti`): turn "Include prereleases" on and set the APK filter to `^Sonnet-Beta-.*-ARMv8\.apk$` (or `-ARMv7`, `-TV`).
 - Betas are named `<next version>-beta.<n>` (`2.2.1-beta.1`, then `2.2.1-beta.2`...), marked prerelease on GitHub, and always newer than the last stable.
 
 ## What you get
@@ -138,7 +138,7 @@ Two looks, switched in Settings, Display.
 
 **Is it safe for my account?** Myspoti talks to Spotify the way its web player does, and you sign in on Spotify's own page. Blocking ads is still against Spotify's Terms of Use (see the disclaimer below).
 
-**"Spotify refused to play this"?** Some new or free accounts get refused by Spotify. Settings → **Export a diagnostic report** and send it on [Discord](https://discord.gg/jXKnGVFnGS) or in an [issue](https://github.com/kota-zo/myspoti/issues): it holds the app's recent log (what Spotify answered) and your phone's model, never your password or your login tokens.
+**"Spotify refused to play this"?** Some new or free accounts get refused by Spotify. Settings → **Export a diagnostic report** and send it on [Discord](https://discord.gg/jXKnGVFnGS) or in an [issue](https://github.com/SuvenSeo/Myspoti/issues): it holds the app's recent log (what Spotify answered) and your phone's model, never your password or your login tokens.
 
 **Do downloads count in my Wrapped?** They always count in Myspoti's own recap. With **Sync downloaded songs with Spotify** (Settings → Playback, on by default), a downloaded song played online also plays muted on Spotify so your other devices see and control it; whether Spotify counts that play is up to Spotify and not guaranteed. Offline, or with the setting off, the file plays only from the phone and nothing is reported. Streamed songs and music videos count as usual.
 
@@ -159,7 +159,7 @@ Not affiliated with or endorsed by Spotify. Spotify is a trademark of Spotify AB
 
 Myspoti is free, has no ads and is made in my spare time. If you enjoy it, you can support it on [Ko-fi](https://ko-fi.com/myspoti) or [GitHub Sponsors](https://github.com/sponsors/kota-zo), also from **About** in the app. Nothing is locked behind a donation.
 
-News, help and ideas: the [Discord server](https://discord.gg/jXKnGVFnGS). Bugs and requests: [GitHub issues](https://github.com/kota-zo/myspoti/issues).
+News, help and ideas: the [Discord server](https://discord.gg/jXKnGVFnGS). Bugs and requests: [GitHub issues](https://github.com/SuvenSeo/Myspoti/issues).
 
 ## For developers
 

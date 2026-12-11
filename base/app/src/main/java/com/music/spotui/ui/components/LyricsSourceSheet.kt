@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +74,7 @@ fun LyricsSourceSheet(onDismiss: () -> Unit, vm: LyricsViewModel = viewModel()) 
     LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Text(
-                stringResource(R.string.lyrics_other_source), color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                stringResource(R.string.lyrics_other_source), color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(20.dp, 8.dp),
             )
             sources.forEach { s ->
@@ -93,11 +95,11 @@ fun LyricsSourceSheet(onDismiss: () -> Unit, vm: LyricsViewModel = viewModel()) 
                         .padding(20.dp, 12.dp),
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(s.name, color = AppText, fontSize = 16.sp)
-                        if (detail.isNotEmpty()) Text(detail, color = AppMuted, fontSize = 12.sp)
+                        Text(s.name, color = LookText, fontSize = 16.sp)
+                        if (detail.isNotEmpty()) Text(detail, color = LookMuted, fontSize = 12.sp)
                     }
-                    if (trying == s.id) CircularProgressIndicator(color = AppText, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                    else if (here) Icon(Icons.Default.Check, contentDescription = null, tint = AppText)
+                    if (trying == s.id) CircularProgressIndicator(color = LookText, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    else if (here) Icon(Icons.Default.Check, contentDescription = null, tint = LookText)
                 }
             }
         }

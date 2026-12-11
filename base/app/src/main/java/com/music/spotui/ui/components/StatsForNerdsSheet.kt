@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -59,18 +61,18 @@ fun StatsForNerdsSheet(onDismiss: () -> Unit) {
     }
     LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            Text(stringResource(R.string.nerd_title), color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            Text(stringResource(R.string.nerd_title), color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             sections.forEach { s ->
-                Text(s.title, color = AppText, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                Text(s.title, color = LookText, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 2.dp))
                 s.rows.forEach { (label, value) ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp)) {
-                        Text(label, color = AppMuted, fontSize = 13.sp, modifier = Modifier.weight(0.4f).padding(end = 12.dp))
-                        Text(value, color = AppText, fontSize = 14.sp, modifier = Modifier.weight(0.6f))
+                        Text(label, color = LookMuted, fontSize = 13.sp, modifier = Modifier.weight(0.4f).padding(end = 12.dp))
+                        Text(value, color = LookText, fontSize = 14.sp, modifier = Modifier.weight(0.6f))
                     }
                 }
-                s.note?.let { Text(it, color = AppMuted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
+                s.note?.let { Text(it, color = LookMuted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
             }
         }
     }

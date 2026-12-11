@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_labs_title">Labs</string>
+    <string name="settings_labs_row_detail">Visuais e funções em teste</string>
+    <string name="settings_labs_detail">Podem mudar ou desaparecer numa versão futura.</string>
+    <string name="settings_show_all_title">Mostrar todas as definições</string>
+    <string name="settings_show_all_detail">Desligado, as Definições mostram as que a maioria muda. A pesquisa encontra qualquer definição.</string>
+    <string name="language_partial_header">Tradução parcial</string>
+    <string name="language_partial_percent">%1$d%% traduzido</string>
+    <string name="language_partial_footer">As partes do Spotless ainda não traduzidas aparecem em inglês.</string>
+    <string name="about_provenance">O Spotless baseia-se no Myspoti (github.com/kota-zo/myspoti). É software livre sob a licença GNU GPL-3.0 e é fornecido sem qualquer garantia.</string>
+    <string name="about_source">Código-fonte</string>
+    <string name="library_empty_find_music">Encontrar música</string>
+    <string name="downloads_open_extensions">Abrir extensões</string>
+    <string name="downloads_browse_library">Explorar a biblioteca</string>
+    <string name="error_offline">Não foi possível ligar.\nVerifica a ligação e tenta novamente.</string>
+    <string name="error_not_found">Esta página já não está disponível.</string>
+    <string name="player_broken_title">A reprodução não está a funcionar agora</string>
+    <string name="player_broken_detail">O Spotify mudou o seu leitor web e o Spotless não consegue reproduzir até ser atualizado. A navegação continua a funcionar.</string>
+    <string name="player_broken_dismiss">Agora não</string>
+    <string name="download_notice_paused_title">Transferências em pausa</string>
+    <string name="download_notice_paused_text">O Android parou por agora as transferências em segundo plano. Abre o Spotless para continuar.</string>
+</resources>

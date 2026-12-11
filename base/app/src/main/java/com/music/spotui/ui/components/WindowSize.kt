@@ -92,17 +92,4 @@ fun ProvideWindowSize(content: @Composable () -> Unit) {
  * A mouse's right button (Samsung DeX, a tablet with a mouse) does what a long press does:
  * opens the same menu. Consumes the press so the row's own click does not fire too.
  */
-fun Modifier.secondaryClick(action: (() -> Unit)?): Modifier = if (action == null) this else composed {
-    val latest by rememberUpdatedState(action)
-    pointerInput(Unit) {
-        awaitPointerEventScope {
-            while (true) {
-                val e = awaitPointerEvent(PointerEventPass.Initial)
-                if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) {
-                    e.changes.forEach { it.consume() }
-                    latest()
-                }
-            }
-        }
-    }
-}
+fun Modifier.secondaryClick(action: (() -> Unit)?): Modifier = if (action == null) this else secondaryClickNode(action)

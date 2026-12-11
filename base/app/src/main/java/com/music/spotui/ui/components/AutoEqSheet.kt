@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -88,30 +90,30 @@ internal fun AutoEqSheet(onDismiss: () -> Unit) {
 
     LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828), sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-            Text(stringResource(R.string.eq_autoeq_title), color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(20.dp, 8.dp))
-            Text(stringResource(R.string.eq_autoeq_detail, EqProfiles.outputName(EqProfiles.outputKey(ctx))), color = AppMuted, fontSize = 13.sp,
+            Text(stringResource(R.string.eq_autoeq_title), color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(20.dp, 8.dp))
+            Text(stringResource(R.string.eq_autoeq_detail, EqProfiles.outputName(EqProfiles.outputKey(ctx))), color = LookMuted, fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 20.dp))
 
             if (profiles.isNotEmpty()) {
-                Text(stringResource(R.string.eq_autoeq_saved), color = AppMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(20.dp, 16.dp, 20.dp, 4.dp))
+                Text(stringResource(R.string.eq_autoeq_saved), color = LookMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(20.dp, 16.dp, 20.dp, 4.dp))
                 profiles.forEach { saved ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Column(
                             Modifier.weight(1f).clickable { EqProfiles.apply(ctx, saved); onDismiss() }.padding(horizontal = 20.dp, vertical = 10.dp),
                         ) {
-                            Text(saved.model, color = AppText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(curveText(saved.gains), color = AppMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(saved.model, color = LookText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(curveText(saved.gains), color = LookMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton(onClick = { EqProfiles.forget(ctx, saved.model) }) {
-                            Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.eq_autoeq_forget), tint = AppMuted, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.eq_autoeq_forget), tint = LookMuted, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
             } else {
-                Text(stringResource(R.string.eq_autoeq_none), color = AppMuted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                Text(stringResource(R.string.eq_autoeq_none), color = LookMuted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             }
 
-            Text(stringResource(R.string.eq_autoeq_import), color = AppMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(20.dp, 16.dp, 20.dp, 4.dp))
+            Text(stringResource(R.string.eq_autoeq_import), color = LookMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(20.dp, 16.dp, 20.dp, 4.dp))
             OutlinedTextField(
                 value = model, onValueChange = { model = it }, singleLine = true,
                 label = { Text(stringResource(R.string.eq_autoeq_model)) },
@@ -130,14 +132,14 @@ internal fun AutoEqSheet(onDismiss: () -> Unit) {
             }
 
             if (mapping != null) {
-                Text(stringResource(R.string.eq_autoeq_mapped), color = AppMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(20.dp, 8.dp, 20.dp, 4.dp))
+                Text(stringResource(R.string.eq_autoeq_mapped), color = LookMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(20.dp, 8.dp, 20.dp, 4.dp))
                 BandBars(mapping.gains)
                 Text(
                     stringResource(R.string.eq_autoeq_headroom, dbText(mapping.preamp)),
-                    color = AppText, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    color = LookText, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
                 mapping.notes.forEach { note ->
-                    Text("• $note", color = AppMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
+                    Text("• $note", color = LookMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
                 }
                 Spacer(Modifier.width(8.dp))
                 TextButton(
@@ -156,10 +158,10 @@ internal fun AutoEqSheet(onDismiss: () -> Unit) {
 internal fun AutoEqRow(onClick: () -> Unit) {
     val current = EqProfiles.currentModel
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp)) {
-        Text(stringResource(R.string.eq_autoeq_row), color = AppText, fontSize = 16.sp)
+        Text(stringResource(R.string.eq_autoeq_row), color = LookText, fontSize = 16.sp)
         Text(
             if (current != null) stringResource(R.string.eq_autoeq_row_current, current) else stringResource(R.string.eq_autoeq_row_detail),
-            color = AppMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp),
+            color = LookMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp),
         )
     }
 }
@@ -176,10 +178,10 @@ private fun BandBars(gains: FloatArray) {
                 Spacer(Modifier.height(4.dp))
                 Box(Modifier.fillMaxWidth().height((14 * (gain.coerceAtLeast(0f) / EqBands.MAX_DB)).dp + 1.dp)
                     .clip(RoundedCornerShape(1.dp)).background(AppAccent))
-                Box(Modifier.fillMaxWidth().height(1.dp).background(AppMuted.copy(alpha = 0.4f)))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(LookMuted.copy(alpha = 0.4f)))
                 Box(Modifier.fillMaxWidth().height((14 * (-gain).coerceAtLeast(0f) / EqBands.MAX_DB).dp + 1.dp)
-                    .clip(RoundedCornerShape(1.dp)).background(AppMuted))
-                Text(dbText(gain), color = AppMuted, fontSize = 9.sp, maxLines = 1)
+                    .clip(RoundedCornerShape(1.dp)).background(LookMuted))
+                Text(dbText(gain), color = LookMuted, fontSize = 9.sp, maxLines = 1)
             }
         }
     }

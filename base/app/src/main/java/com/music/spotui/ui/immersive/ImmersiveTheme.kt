@@ -45,8 +45,9 @@ object Immersive {
     val TextSecondary: Color get() = if (light) Color(0xFF0B0B0C).copy(alpha = 0.60f) else Color.White.copy(alpha = 0.60f)
     // Real captions (counts, footnotes) are drawn in this: on the page it is 5.3:1 and on
     // Raised 5.2:1, above the 4.5:1 body text needs, and still quieter than TextSecondary (7.4:1).
-    // At 0.38 it measured 3.4:1 on black. In light 0.55 of near-black on white is 4.8:1.
-    val TextTertiary: Color get() = if (light) Color(0xFF0B0B0C).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.50f)
+    // At 0.38 it measured 3.4:1 on black. In light 0.55 of near-black measured 4.30:1 on the page
+    // (a Settings footer), so light takes 0.58: 4.7:1 on the page, 4.9:1 on white.
+    val TextTertiary: Color get() = if (light) Color(0xFF0B0B0C).copy(alpha = 0.58f) else Color.White.copy(alpha = 0.50f)
     /** The look's own pink until an Immersive accent colour is chosen in Settings, then that colour (links, the selected tab, toggles). */
     val Accent: Color get() = com.music.spotui.extensions.ExtensionLook.color(app.myspoti.extensions.UiStyle.ACCENT)
         ?: com.music.spotui.data.api.SupportReminder.run { if (immersiveAccentChosen) immersiveAccent.color else Color(0xFFFF4F7B) }
@@ -55,7 +56,15 @@ object Immersive {
      * pink and 1.92:1 on the green a user can pick, under the 4.5:1 body text needs; black on those
      * same accents is 6.16–10.94:1, which is why the explicit badge and the play pill already use it.
      */
-    val OnAccent: Color = Color.Black
+    //
+    // An extension's look can set a dark accent, where black would be unreadable: then whichever of
+    // black or white reads better on it.
+    val OnAccent: Color get() {
+        val l = Accent.luminance()
+        val onBlack = (l + 0.05f) / 0.05f
+        val onWhite = 1.05f / (l + 0.05f)
+        return if (onBlack >= 4.5f || onBlack >= onWhite) Color.Black else Color.White
+    }
     /**
      * A label on an accent fill that dark has always drawn in white (the selected segment, a chosen
      * filter, an install button): white in dark, [OnAccent] in light, where white on the pink is

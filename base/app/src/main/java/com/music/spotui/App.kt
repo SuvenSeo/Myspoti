@@ -1,5 +1,6 @@
 package com.music.spotui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 
@@ -146,7 +147,11 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
     val large = com.music.spotui.ui.components.windowSize().large
     val introInput = if (drawIntro) Modifier.dismissLaunchOnTouch { introFinished.value() } else Modifier
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(introInput)) {
-      androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
+      // While the Immersive player is up and at rest, TalkBack reads only the player: the pages and
+      // the tabs under it are hidden from accessibility until the close starts.
+      val hideBehindPlayer = immersive && com.music.spotui.ui.navigation.PlayerSheet.covering.value
+      val behindPlayer = if (hideBehindPlayer) Modifier.clearAndSetSemantics {} else Modifier
+      androidx.compose.foundation.layout.Row(Modifier.fillMaxSize().then(behindPlayer)) {
         // Before the Scaffold, in a group of its own: the nav host keeps its place when the
         // window grows or shrinks past the threshold (back stack and pages kept).
         if (large && !immersive) com.music.spotui.ui.navigation.MainNavigationRail(navController)
@@ -164,7 +169,7 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
             )
         }
       }
-        if (immersive) ImmersiveShell(navController)
+        if (immersive) ImmersiveShell(navController, behindPlayer)
         // Over the pages and the bottom bar: pulling it down shows them, already in place.
         else com.music.spotui.ui.navigation.PlayerOverlay(navController)
         // "Not interested" and its Undo, over the pages and the players.
@@ -186,14 +191,16 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
  * everything.
  */
 @Composable
-private fun ImmersiveShell(navController: androidx.navigation.NavHostController) {
+private fun ImmersiveShell(navController: androidx.navigation.NavHostController, behindPlayer: Modifier) {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         com.music.spotui.ui.immersive.shell.ImmersiveBottomChrome(
             navController,
             miniPlayer = { m -> com.music.spotui.ui.immersive.player.ImmersiveMiniPlayer(m) },
-            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).then(behindPlayer),
         )
         com.music.spotui.ui.immersive.player.ImmersivePlayerOverlay(navController)
+        // Spotify changed its web player under the app: said at once, over everything.
+        com.music.spotui.ui.immersive.components.PlayerHealthNotice(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
     }
 }
 

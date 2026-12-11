@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.AppMuted
@@ -34,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -79,13 +82,23 @@ internal fun AboutContent() {
                 modifier = Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(tone(0xFF121212)),
             )
             Column(Modifier.padding(start = 14.dp)) {
-                Text(stringResource(R.string.app_name), color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.app_name), color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text("${stringResource(R.string.settings_item_version_title)} ${BuildConfig.VERSION_NAME}",
-                    color = AppMuted, fontSize = 13.sp)
+                    color = LookMuted, fontSize = 13.sp)
             }
         }
-        Text(stringResource(R.string.about_free), color = AppMuted, fontSize = 13.sp,
+        Text(stringResource(R.string.about_free), color = LookMuted, fontSize = 13.sp,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp))
+        // GPL-3.0: the origin, the licence and where the source is, in the app itself.
+        Text(stringResource(R.string.about_provenance), color = LookMuted, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 20.dp))
+        val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+        Text(stringResource(R.string.about_source), color = LookText, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).clip(RoundedCornerShape(8.dp))
+                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                    runCatching { uriHandler.openUri("https://github.com/SuvenSeo/Myspoti") }
+                }
+                .padding(horizontal = 8.dp, vertical = 12.dp))
         UpdateSection()
     }
 }
@@ -121,17 +134,17 @@ private fun UpdateSection() {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 // A release found speaks for itself in the card below; an error is always said.
                 val line = check.message?.takeIf { check.isError || release == null } ?: check.lastCheckedText
-                Text(line, color = if (check.isError) MaterialTheme.colorScheme.error else AppMuted, fontSize = 12.sp)
+                Text(line, color = if (check.isError) MaterialTheme.colorScheme.error else LookMuted, fontSize = 12.sp)
             }
             if (check.checking) {
-                CircularProgressIndicator(Modifier.padding(horizontal = 8.dp).size(20.dp), strokeWidth = 2.dp, color = AppMuted)
+                CircularProgressIndicator(Modifier.padding(horizontal = 8.dp).size(20.dp), strokeWidth = 2.dp, color = LookMuted)
             } else {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, AppText.copy(alpha = 0.35f), RoundedCornerShape(50))
+                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, LookText.copy(alpha = 0.35f), RoundedCornerShape(50))
                         .pressable(0.96f) { scope.launch { check.run() } }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
-                ) { Text(stringResource(R.string.updates_check), color = AppText, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                ) { Text(stringResource(R.string.updates_check), color = LookText, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
             }
         }
         if (release != null) UpdateCard(release, state) { scope.launch { updater.update(context, release) } }
@@ -156,13 +169,13 @@ private fun UpdateCard(release: com.music.spotui.data.api.UpdateChecker.Release,
     ) {
         Text(stringResource(R.string.updates_available, release.version), color = AppAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         if (release.notes.isNotBlank()) {
-            Text(stringResource(R.string.updates_changes), color = AppText, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            Text(stringResource(R.string.updates_changes), color = LookText, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 12.dp))
-            Text(release.notes, color = AppMuted, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 8,
+            Text(release.notes, color = LookMuted, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 8,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
         status?.let {
-            Text(it, color = if (state is AppUpdater.State.Failed) MaterialTheme.colorScheme.error else AppMuted,
+            Text(it, color = if (state is AppUpdater.State.Failed) MaterialTheme.colorScheme.error else LookMuted,
                 fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         }
         Box(
@@ -201,9 +214,9 @@ fun GitHubSponsorButton(modifier: Modifier = Modifier, onClick: (() -> Unit)? = 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(50))
-            .border(1.dp, AppText.copy(alpha = 0.6f), RoundedCornerShape(50))
+            .border(1.dp, LookText.copy(alpha = 0.6f), RoundedCornerShape(50))
             .pressable(0.96f) { onClick?.invoke() ?: SupportReminder.openSponsors(context) },
-    ) { Text(stringResource(R.string.support_github_action), color = AppText, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(stringResource(R.string.support_github_action), color = LookText, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
 }
 
 /** "Support Myspoti" from the profile menu: Ko-fi or GitHub Sponsors, the user picks. */
@@ -218,8 +231,8 @@ fun SupportSheet(onDismiss: () -> Unit) {
         containerColor = tone(0xFF282828),
     ) {
         androidx.compose.foundation.layout.Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
-            Text(stringResource(R.string.support_title), color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.support_body), color = AppMuted, fontSize = 14.sp,
+            Text(stringResource(R.string.support_title), color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.support_body), color = LookMuted, fontSize = 14.sp,
                 modifier = Modifier.padding(top = 10.dp, bottom = 18.dp))
             Box(
                 contentAlignment = Alignment.Center,

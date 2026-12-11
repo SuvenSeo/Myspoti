@@ -207,7 +207,7 @@ internal fun ImmersiveContextPage(
             is Response.Error -> {
                 Box(Modifier.fillMaxSize()) {
                     ImmersiveMessageState(
-                        message = r.error,
+                        message = com.music.spotui.ui.immersive.components.ErrorCopy.of(r.error),
                         actionLabel = stringResource(R.string.retry_button),
                         onAction = { vm.reload() },
                         modifier = Modifier.padding(top = immersiveTopContentPadding()),

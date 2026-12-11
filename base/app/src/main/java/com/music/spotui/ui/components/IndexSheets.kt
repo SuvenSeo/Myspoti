@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -72,12 +74,12 @@ fun TagSheet(uri: String, title: String, onDismiss: () -> Unit) {
     LookSheet(onDismissRequest = onDismiss, containerColor = tone(0xFF282828)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(
-                stringResource(R.string.index_tags_for, title), color = AppText, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                stringResource(R.string.index_tags_for, title), color = LookText, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(20.dp, 4.dp, 20.dp, 8.dp),
             )
             val tags = item?.tags.orEmpty()
             if (tags.isEmpty()) {
-                Text(stringResource(R.string.index_tags_none), color = AppMuted, fontSize = 13.sp,
+                Text(stringResource(R.string.index_tags_none), color = LookMuted, fontSize = 13.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             } else FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -90,19 +92,19 @@ fun TagSheet(uri: String, title: String, onDismiss: () -> Unit) {
                         modifier = Modifier.clip(RoundedCornerShape(50)).background(tone(0xFF2A2A2A))
                             .clickable { LibraryIndex.removeTag(uri, tag) }.padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
-                        Text(tag, color = AppText, fontSize = 13.sp)
+                        Text(tag, color = LookText, fontSize = 13.sp)
                         Spacer(Modifier.width(8.dp))
-                        Text("×", color = AppMuted, fontSize = 14.sp)
+                        Text("×", color = LookMuted, fontSize = 14.sp)
                     }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                 OutlinedTextField(
                     value = text, onValueChange = { text = it }, singleLine = true,
-                    placeholder = { Text(stringResource(R.string.index_tag_hint), color = AppMuted) },
+                    placeholder = { Text(stringResource(R.string.index_tag_hint), color = LookMuted) },
                     shape = RoundedCornerShape(24.dp), modifier = Modifier.weight(1f),
                     colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = AppText, unfocusedTextColor = AppText,
+                        focusedTextColor = LookText, unfocusedTextColor = LookText,
                         focusedBorderColor = com.music.spotui.ui.theme.AppAccent, unfocusedBorderColor = tone(0xFF3E3E3E),
                         cursorColor = com.music.spotui.ui.theme.AppAccent,
                     ),
@@ -113,7 +115,7 @@ fun TagSheet(uri: String, title: String, onDismiss: () -> Unit) {
             }
             if (item?.aiSuspect == true) {
                 Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.index_guess_detail), color = AppMuted, fontSize = 12.sp,
+                Text(stringResource(R.string.index_guess_detail), color = LookMuted, fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 20.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -123,12 +125,12 @@ fun TagSheet(uri: String, title: String, onDismiss: () -> Unit) {
                 ) {
                     Icon(
                         if (item.aiCleared) Icons.Outlined.CheckCircle else Icons.Outlined.Block, contentDescription = null,
-                        tint = if (item.aiCleared) com.music.spotui.ui.theme.AppAccent else AppMuted, modifier = Modifier.size(22.dp),
+                        tint = if (item.aiCleared) com.music.spotui.ui.theme.AppAccent else LookMuted, modifier = Modifier.size(22.dp),
                     )
                     Spacer(Modifier.width(14.dp))
                     Text(
                         stringResource(if (item.aiCleared) R.string.index_is_ai else R.string.index_not_ai),
-                        color = AppText, fontSize = 15.sp,
+                        color = LookText, fontSize = 15.sp,
                     )
                 }
             }
@@ -183,7 +185,7 @@ private fun FilterPill(on: Boolean, label: String, onClick: () -> Unit) {
 fun GuessBadge(modifier: Modifier = Modifier) {
     Text(
         stringResource(R.string.index_guess_badge),
-        color = AppMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+        color = LookMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold,
         modifier = modifier
             .clip(RoundedCornerShape(3.dp))
             .background(tone(0xFF2A2A2A))
@@ -225,11 +227,11 @@ fun ContentFilterRows() {
             android.widget.Toast.makeText(ctx, ctx.getString(R.string.history_clear_done), android.widget.Toast.LENGTH_SHORT).show()
         }.padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        Icon(Icons.Outlined.Sell, contentDescription = null, tint = AppMuted, modifier = Modifier.size(22.dp))
+        Icon(Icons.Outlined.Sell, contentDescription = null, tint = LookMuted, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
         Column {
-            Text(stringResource(R.string.history_clear_title), color = AppText, fontSize = 16.sp)
-            Text(stringResource(R.string.history_clear_detail), color = AppMuted, fontSize = 12.sp)
+            Text(stringResource(R.string.history_clear_title), color = LookText, fontSize = 16.sp)
+            Text(stringResource(R.string.history_clear_detail), color = LookMuted, fontSize = 12.sp)
         }
     }
 }

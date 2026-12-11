@@ -193,7 +193,11 @@ fun ImmersiveShowScreen(navController: NavController, showId: String, showName: 
                 }
                 if (pageState is Response.Loading && page == null) immersiveSongListSkeleton(count = 5, keyPrefix = "skeleton:show", alpha = 0.5f)
                 if (pageState is Response.Error && items.isEmpty()) item(key = "error") {
-                    ImmersiveMessageState((pageState as Response.Error).error)
+                    ImmersiveMessageState(
+                        message = com.music.spotui.ui.immersive.components.ErrorCopy.of((pageState as Response.Error).error),
+                        actionLabel = stringResource(R.string.retry_button),
+                        onAction = { vm.loadShow(showId) },
+                    )
                 }
                 if (tab == 1) item(key = "about") { About(show) }
                 if (tab == 0 && page != null && items.isEmpty() && pageState !is Response.Loading) item(key = "empty") {

@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.music.spotui.di.SongPlayer
 
 /**
@@ -12,6 +14,13 @@ object CanvasPlayer {
     private var url: String? = null
     private var framed: String? = null
     private val firstFrame = mutableListOf<() -> Unit>()
+
+    /**
+     * Bumped by [release]: a composable that remembered the old player keys on it, so it asks
+     * [get] for a fresh one when the app is back on screen instead of binding a released player.
+     */
+    var generation by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
 
     /**
      * [url] is loaded and ready to draw: its first frame shows as soon as a view is attached,
@@ -71,5 +80,20 @@ object CanvasPlayer {
     fun onFirstFrame(listener: () -> Unit): () -> Unit {
         firstFrame += listener
         return { firstFrame -= listener }
+    }
+
+    /**
+     * The app left the screen: the decoder, its surface buffers and the cache reader go back to
+     * the system. Before this the player lived for the whole process, holding a video decoder
+     * through hours of background playback. The clip stays in the media cache, so the next
+     * [get] starts it again from storage. Main thread.
+     */
+    fun release() {
+        val player = exo ?: return
+        exo = null
+        url = null
+        framed = null
+        runCatching { player.release() }
+        generation++
     }
 }

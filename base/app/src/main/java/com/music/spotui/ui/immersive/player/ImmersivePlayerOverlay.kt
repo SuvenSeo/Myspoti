@@ -10,6 +10,12 @@
  */
 package com.music.spotui.ui.immersive.player
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -95,8 +101,10 @@ fun ImmersivePlayerOverlay(navController: NavController) {
             }
             offset.animateTo(0f, slideSpec(reduce))
             settled.value = true
+            PlayerSheet.covering.value = true
         } else if (shown) {
             settled.value = false
+            PlayerSheet.covering.value = false
             val velocity = closeVelocity.coerceAtLeast(0f)
             closeVelocity = 0f
             offset.animateTo(restPx(), slideSpec(reduce), initialVelocity = velocity)
@@ -107,6 +115,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
             held = Float.NaN
         }
     }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { PlayerSheet.covering.value = false } }
     if (!shown) return
     BackHandler(enabled = open) { PlayerSheet.close() }
     // Compose's clickable asks the view for the system "click" sound on every tap; the Classic player
@@ -150,6 +159,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
         }
     }
 
+    val nowPlaying = androidx.compose.ui.res.stringResource(app.myspoti.engine.R.string.immersive_shell_now_playing)
     Box(
         Modifier
             .fillMaxSize()
@@ -167,8 +177,22 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                 val rest = restPx().coerceAtLeast(1f)
                 alpha = if (!primed) 0f else (1f - (y / rest - 0.75f) / 0.25f).coerceIn(0f, 1f)
             }
-            // Nothing under the player may take a touch the player leaves alone.
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+            // Nothing under the player may take a touch the player leaves alone. A bare pointer
+            // handler, not clickable: clickable is a focusable node TalkBack reads the whole player
+            // through, with a "double-tap to activate" that does nothing.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+            .semantics {
+                paneTitle = nowPlaying
+                isTraversalGroup = true
+            },
     ) {
         // The glass sheets opened from the player (sound quality, devices…) sample the player, not
         // the page under it: the player records itself and stands in for the page recording.

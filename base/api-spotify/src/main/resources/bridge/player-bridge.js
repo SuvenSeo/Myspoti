@@ -42,8 +42,10 @@
     }
   } catch (e) { /* keep the real values */ }
 
-  const VERSION = 1;
+  const VERSION = 2;
   const READY_TIMEOUT_MS = 60000;
+  /** How long the page may take to register its services before a missing one counts. */
+  const SELF_TEST_GRACE_MS = 15000;
 
   const post = msg => {
     const json = JSON.stringify(msg);
@@ -98,6 +100,33 @@
       byName,
       resolve: name => get(name),
     };
+  };
+
+  // --- self-test -----------------------------------------------------------
+  // Which of the web player's private parts the bridge needs are there (H7). Spotify changes its
+  // player without notice; this names what went missing, so the app can say playback is broken
+  // upstream at once instead of after a minute of "not ready". Parts the page only builds once a
+  // song plays (the streamer, its list player) are not checked: they are absent at start.
+  const REQUIRED = ['react', 'registry', 'PlayerAPI', 'PlaybackAPI', 'LibraryAPI', 'TokenProvider', 'GraphQL', 'PlayerSDK', 'history'];
+  const probe = () => {
+    const has = fn => { try { return !!fn(); } catch (e) { return false; } };
+    const platform = has(findPlatform) ? findPlatform() : null;
+    const names = {};
+    if (platform) {
+      try { for (const key of platform.getRegistry()._map.keys()) if (key && key.description) names[key.description] = true; } catch (e) { /* no registry */ }
+    }
+    const found = {
+      react: !!platform,
+      registry: Object.keys(names).length > 0,
+      PlayerAPI: !!names.PlayerAPI,
+      PlaybackAPI: !!names.PlaybackAPI,
+      LibraryAPI: !!names.LibraryAPI,
+      TokenProvider: !!names.TokenProvider,
+      GraphQL: has(() => typeof platform.getGraphQLLoader === 'function'),
+      PlayerSDK: !!names.PlayerSDK,
+      history: has(() => typeof platform.getHistory === 'function'),
+    };
+    return REQUIRED.filter(k => !found[k]);
   };
 
   // --- state mapping --------------------------------------------------------
@@ -395,6 +424,8 @@
 
   const commands = {
     'bridge.version': () => VERSION,
+    // -> the parts of the web player the bridge needs and did not find ([] when all are there).
+    'bridge.selfTest': () => probe(),
     'ads.off': () => adsOff(),
     'ads.skip': () => adsSkip(),
 
@@ -830,11 +861,20 @@
       attach();
       park();
       post({ type: 'ready', version: VERSION });
+      post({ type: 'capabilities', version: VERSION, missing: probe() });
       pushState();
       return;
     }
-    if (Date.now() - started > READY_TIMEOUT_MS) {
-      post({ type: 'error', error: 'player services not found' });
+    // The page has drawn (React is there) but a part the bridge needs is not: say so after a
+    // short grace instead of the full minute, so the app can tell the user at once.
+    const elapsed = Date.now() - started;
+    const missing = elapsed > SELF_TEST_GRACE_MS ? probe() : [];
+    if (missing.length && missing[0] !== 'react' && missing[0] !== 'registry') {
+      post({ type: 'error', error: 'player services not found', missing });
+      return;
+    }
+    if (elapsed > READY_TIMEOUT_MS) {
+      post({ type: 'error', error: 'player services not found', missing: probe() });
       return;
     }
     setTimeout(boot, 250);

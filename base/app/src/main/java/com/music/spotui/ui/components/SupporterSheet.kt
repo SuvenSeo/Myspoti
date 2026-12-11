@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.AppMuted
@@ -80,14 +82,14 @@ private fun iconMark(a: Accent) = when (a) {
 /** "I've supported": on trust, a donation or a monthly support. */
 @Composable
 fun SupportChoice(onChosen: (Level) -> Unit) {
-    Text(stringResource(R.string.supporter_how), color = AppText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    Text(stringResource(R.string.supporter_how), color = LookText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 10.dp)) {
         for ((level, label) in listOf(Level.ONCE to R.string.supporter_once, Level.MONTHLY to R.string.supporter_monthly)) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(tone(0xFF3A3A3A))
                     .pressable(0.96f) { onChosen(level) }.padding(horizontal = 18.dp),
-            ) { Text(stringResource(label), color = AppText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+            ) { Text(stringResource(label), color = LookText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
 }
@@ -108,11 +110,11 @@ fun SupporterSheet(onDismiss: () -> Unit) {
     ) {
         Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.supporter_perks_title), color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.supporter_perks_title), color = LookText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 if (level != Level.NONE) { Spacer(Modifier.width(10.dp)); SupporterBadge() }
             }
             if (level == Level.NONE) {
-                Text(stringResource(R.string.supporter_perks_locked), color = AppMuted, fontSize = 14.sp,
+                Text(stringResource(R.string.supporter_perks_locked), color = LookMuted, fontSize = 14.sp,
                     modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
                 if (choosing) SupportChoice { SupportReminder.setLevel(context, it); choosing = false }
                 else {
@@ -122,28 +124,28 @@ fun SupporterSheet(onDismiss: () -> Unit) {
                             .pressable(0.96f) { SupportReminder.open(context) },
                     ) { Text(stringResource(R.string.support_action), color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                     GitHubSponsorButton(Modifier.padding(top = 10.dp))
-                    Text(stringResource(R.string.supporter_i_supported), color = AppText, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    Text(stringResource(R.string.supporter_i_supported), color = LookText, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
                             .pressable(0.96f) { choosing = true }.padding(horizontal = 24.dp, vertical = 12.dp))
                 }
                 return@Column
             }
-            Text(stringResource(R.string.supporter_thanks_title), color = AppMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+            Text(stringResource(R.string.supporter_thanks_title), color = LookMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
 
-            Text(stringResource(R.string.supporter_accent), color = AppText, fontSize = 16.sp, modifier = Modifier.padding(top = 20.dp, bottom = 10.dp))
+            Text(stringResource(R.string.supporter_accent), color = LookText, fontSize = 16.sp, modifier = Modifier.padding(top = 20.dp, bottom = 10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 for (a in Accent.defaultOptions) {
                     val selected = SupportReminder.accentOf(LookPref.look) == a
                     val name = stringResource(accentName(a))
                     Box(
                         Modifier.size(40.dp).semantics { contentDescription = name }.clip(CircleShape).background(a.color)
-                            .then(if (selected) Modifier.border(3.dp, AppText, CircleShape) else Modifier)
+                            .then(if (selected) Modifier.border(3.dp, LookText, CircleShape) else Modifier)
                             .pressable(0.92f) { SupportReminder.setAccent(context, LookPref.look, a) },
                     )
                 }
             }
 
-            Text(stringResource(R.string.supporter_icon), color = AppText, fontSize = 16.sp, modifier = Modifier.padding(top = 22.dp, bottom = 10.dp))
+            Text(stringResource(R.string.supporter_icon), color = LookText, fontSize = 16.sp, modifier = Modifier.padding(top = 22.dp, bottom = 10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (a in Accent.defaultOptions) {
                     val selected = SupportReminder.icon == a
@@ -151,12 +153,12 @@ fun SupporterSheet(onDismiss: () -> Unit) {
                     Image(
                         painterResource(iconMark(a)), contentDescription = name,
                         modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(tone(0xFF121212))
-                            .then(if (selected) Modifier.border(3.dp, AppText, RoundedCornerShape(14.dp)) else Modifier)
+                            .then(if (selected) Modifier.border(3.dp, LookText, RoundedCornerShape(14.dp)) else Modifier)
                             .pressable(0.92f) { SupportReminder.setIcon(context, a) },
                     )
                 }
             }
-            Text(stringResource(R.string.supporter_icon_note), color = AppMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text(stringResource(R.string.supporter_icon_note), color = LookMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -164,7 +166,7 @@ fun SupporterSheet(onDismiss: () -> Unit) {
                     SupportReminder.setLevel(context, if (on) Level.MONTHLY else Level.ONCE)
                 },
             ) {
-                Text(stringResource(R.string.supporter_monthly_switch), color = AppText, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.supporter_monthly_switch), color = LookText, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 Switch(checked = level == Level.MONTHLY, onCheckedChange = null)
             }
         }

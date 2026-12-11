@@ -1,0 +1,29 @@
+name: Something is broken
+description: A crash, a song that won't play, a screen that looks wrong.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Spotless version
+      description: Settings → About
+      placeholder: "13.5.0"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version
+      placeholder: "Galaxy S21 FE, Android 15"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: The steps to get there help most.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostic report
+      description: In Settings, use "Export a diagnostic report" and attach the file here. It holds neither your password nor your e-mail.

@@ -10,9 +10,9 @@ sealed class Routes(
     /** Official label (per system language) for the bottom navigation, 0 = none. */
     @androidx.annotation.StringRes val labelRes: Int = 0,
 ) {
-    object Home : Routes(icon = R.drawable.ic_home_filled, label = "Accueil", route = "home", labelRes = R.string.navigationbar_musicappitems_home_title)
-    object Search : Routes(icon = R.drawable.ic_search_big, label = "Rechercher", route = "search", labelRes = R.string.navigationbar_musicappitems_search_title)
-    object Library : Routes(icon = R.drawable.ic_library_big, label = "Bibliothèque", route = "library", labelRes = R.string.navigationbar_musicappitems_yourlibrary_title)
+    object Home : Routes(icon = R.drawable.ic_home_filled, label = "Home", route = "home", labelRes = R.string.navigationbar_musicappitems_home_title)
+    object Search : Routes(icon = R.drawable.ic_search_big, label = "Search", route = "search", labelRes = R.string.navigationbar_musicappitems_search_title)
+    object Library : Routes(icon = R.drawable.ic_library_big, label = "Library", route = "library", labelRes = R.string.navigationbar_musicappitems_yourlibrary_title)
     object Album : Routes(0, "Album", "album")
     object Player : Routes(0, "Player", "player")
     object Artist : Routes(0, "Artist", "artist")
@@ -63,7 +63,7 @@ sealed class Routes(
     object WhatsNew : Routes(0, "WhatsNew", "whatsnew")
     /** The inbox behind the bell on Home: releases, episodes and the app's own announcements. */
     object Messages : Routes(0, "Messages", "messages")
-    object Friends : Routes(icon = R.drawable.ic_friends_big, label = "Amis", route = "friends", labelRes = R.string.friends_tab)
+    object Friends : Routes(icon = R.drawable.ic_friends_big, label = "Friends", route = "friends", labelRes = R.string.friends_tab)
     object Settings : Routes(0, "Settings", "settings")
     object Extensions : Routes(0, "Extensions", "extensions")
     object Extension : Routes(0, "Extension", "extension")

@@ -102,6 +102,9 @@
     <string name="language_auto">Automatic</string>
     <string name="language_auto_detail">Your phone\'s language when Spotless has it (English, Chinese, French, German, Greek, Italian, Polish, Portuguese, Russian, Spanish), English otherwise</string>
     <string name="language_partial_note">Other languages: Spotify\'s own labels are translated, Spotless\'s texts stay in English.</string>
+    <string name="language_partial_header">Partly translated</string>
+    <string name="language_partial_percent">%1$d%% translated</string>
+    <string name="language_partial_footer">The parts of Spotless that aren\'t translated yet show in English.</string>
     <string name="restart_player_title">Restart the player</string>
     <string name="restart_player_detail">If the music stops responding: reloads Spotify\'s player</string>
     <string name="ad_playing">Advertisement</string>
@@ -153,6 +156,8 @@
     <string name="about_github">Source code</string>
     <string name="about_github_detail">Releases, issues and code on GitHub</string>
     <string name="about_free">Free, open source and without ads. Not affiliated with Spotify.</string>
+    <string name="about_provenance">Spotless is based on Myspoti (github.com/kota-zo/myspoti). It is free software under the GNU GPL-3.0 licence and comes with no warranty.</string>
+    <string name="about_source">Source code</string>
     <string name="library_reorder_hint">Hold a playlist, then drag it to move it</string>
     <string name="library_reorder_reset">Back to Spotify\'s order</string>
     <string name="song_radio_failed">Couldn\'t open this song\'s radio</string>
@@ -273,6 +278,9 @@
     <string name="player_source_spotify">Spotify · %1$s</string>
     <string name="player_source_spotify_plain">Spotify</string>
     <string name="downloads_need_source_title">Downloads need an extension</string>
+    <string name="library_empty_find_music">Find music</string>
+    <string name="downloads_open_extensions">Open Extensions</string>
+    <string name="downloads_browse_library">Browse your Library</string>
     <string name="downloads_need_source_detail">Songs are downloaded by extensions. None is installed yet: open the Extensions store and install one to download.</string>
     <string name="setup_ext_more_title">And more</string>
     <string name="setup_ext_more_detail">Home sections, pages and tools added by their authors.</string>
@@ -430,6 +438,8 @@
     <string name="search_failed">Search failed. Check your connection.</string>
     <string name="retry_button">Try again</string>
     <string name="page_load_failed">Couldn\'t load this page.\nCheck your connection and try again.</string>
+    <string name="error_offline">Couldn\'t connect.\nCheck your connection and try again.</string>
+    <string name="error_not_found">This page isn\'t available any more.</string>
     <string name="jam_paste_link">Join with a copied link</string>
     <string name="play_refused_all">Spotify refuses every command from this player on your account right now (play, seek, transfer). The player was reloaded once; if nothing plays, close the app fully and open it again, or switch between Wi-Fi and mobile data.</string>
     <string name="play_refused">Spotify refused to play this on your account. Free accounts in some countries can only play shuffled: try the shuffle button.</string>
@@ -622,7 +632,7 @@
     <string name="settings_hide_dj_title">Hide the DJ</string>
     <string name="settings_hide_dj_detail">Removes Spotify\'s DJ from Home</string>
     <string name="settings_player_modes_title">Shuffle and repeat in the player</string>
-    <string name="settings_player_modes_detail">Off, the player\'s capsule holds only the devices button, as in 2.1.0</string>
+    <string name="settings_player_modes_detail">When off, the player\'s capsule holds only the devices button.</string>
     <string name="settings_player_lyrics_card_title">Lyrics preview in the player</string>
     <string name="settings_player_lyrics_card_detail">The lyrics card under the player. Off, a flick up on the cover still opens the lyrics.</string>
     <string name="settings_player_source_title">Source and quality in the player</string>
@@ -965,4 +975,7 @@
     <string name="settings_backup_imported">%1$d settings imported</string>
     <string name="settings_backup_failed">Not imported: %1$s</string>
     <string name="settings_backup_share_subject">Spotless settings</string>
+    <string name="player_broken_title">Playback isn\'t working right now</string>
+    <string name="player_broken_detail">Spotify changed its web player, and Spotless can\'t start playback until it is updated. Browsing still works.</string>
+    <string name="player_broken_dismiss">Not now</string>
 </resources>

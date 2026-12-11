@@ -31,6 +31,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.RoborazziTaskType
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.ComposeNavigator
@@ -153,7 +155,11 @@ class LightContrastTest {
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
         if (await != null) awaitText(await)
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/light-$page.png")
+        // The playlist page reaches the screen only when its cached copy is read in time (the case
+        // stands down otherwise), so its reference may never have been recorded: record it then.
+        val path = "src/test/screenshots/light-$page.png"
+        if (java.io.File(path).exists()) rule.onRoot().captureRoboImage(path)
+        else rule.onRoot().captureRoboImage(path, roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record))
         val image = rule.onRoot().captureToImage().asAndroidBitmap()
         val nodes = rule.onAllNodes(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),

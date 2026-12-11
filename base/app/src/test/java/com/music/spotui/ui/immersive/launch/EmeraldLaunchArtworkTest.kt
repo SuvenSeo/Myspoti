@@ -113,12 +113,12 @@ class EmeraldLaunchArtworkTest {
             }
         }
         assertTrue("Full green signature did not render", ink > 240)
-        root.captureRoboImage("build/outputs/roborazzi/emerald-intro.png")
+        root.captureRoboImage("src/test/screenshots/emerald-intro.png")
 
         rule.runOnIdle {
             frame.value = motion.frame(1060)
         }
-        root.captureRoboImage("build/outputs/roborazzi/emerald-handoff.png")
+        root.captureRoboImage("src/test/screenshots/emerald-handoff.png")
 
         rule.runOnIdle { frame.value = motion.frame(1270) }
         val end = root.captureToImage().toPixelMap()

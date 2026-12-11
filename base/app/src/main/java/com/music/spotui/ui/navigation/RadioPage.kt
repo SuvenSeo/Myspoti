@@ -80,7 +80,9 @@ fun RadioPage(navController: NavController) {
         try {
             val top = RadioBrowserApi.topStations(limit = 30)
             val names = RadioBrowserApi.curatedPopular.map { it.name.lowercase() }.toSet()
-            value = (top.filterNot { it.name.lowercase() in names } + RadioBrowserApi.curatedPopular)
+            // The curated stations stay where they were drawn and the directory's answer comes in
+            // under them: replacing the list moved every row under a finger about to tap one.
+            value = (RadioBrowserApi.curatedPopular + top.filterNot { it.name.lowercase() in names })
                 .distinctBy { it.stationUuid }
         } catch (_: java.io.IOException) {
             directoryUnavailable = true

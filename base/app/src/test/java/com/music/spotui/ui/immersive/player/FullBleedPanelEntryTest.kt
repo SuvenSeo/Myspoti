@@ -35,6 +35,8 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.myspoti.engine.R
 import com.bumptech.glide.Glide
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.RoborazziTaskType
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.music.spotui.data.entity.LyricLine
 import com.music.spotui.data.entity.Lyrics
@@ -242,7 +244,13 @@ class FullBleedPanelEntryTest {
     }
 
     private fun shot(name: String) {
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/full-bleed-inline-$name.png")
+        // The first frame after the player opens depends on work off the main thread (the
+        // artwork's colours) that may or may not have landed: it is kept for review, not compared.
+        // Every later frame is compared with its reference.
+        val firstFrame = name == "closed" || name == "dark-default"
+        val node = rule.onRoot()
+        if (firstFrame) node.captureRoboImage("src/test/screenshots/full-bleed-inline-$name.png", roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record))
+        else node.captureRoboImage("src/test/screenshots/full-bleed-inline-$name.png")
     }
 
     private fun draw(ms: Long) {

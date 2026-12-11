@@ -83,14 +83,14 @@ class MainActivity : AppCompatActivity() {
     private var launchIntro by mutableStateOf(false)
 
     /**
-     * The system is short of memory: the image caches give back what they hold. Nothing in the app
-     * asked before, so Glide kept its bitmaps through every trim until the process was killed.
+     * The system is short of memory: the image caches give back what the level asks for. Glide's own
+     * [com.bumptech.glide.Glide.trimMemory] keeps the visible-size cache through UI_HIDDEN and only
+     * empties it under real pressure; clearing it on every trim made the covers pop in again after
+     * each return to the app.
      */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
-            runCatching { com.bumptech.glide.Glide.get(applicationContext).clearMemory() }
-        }
+        runCatching { com.bumptech.glide.Glide.get(applicationContext).trimMemory(level) }
     }
 
     private lateinit var root: FrameLayout
@@ -398,7 +398,7 @@ class MainActivity : AppCompatActivity() {
         val fast: android.view.Display.Mode = runCatching<android.view.Display.Mode?> {
             @Suppress("DEPRECATION")
             val shown = if (android.os.Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
-            shown?.supportedModes?.maxByOrNull { it.refreshRate }
+            fastestAtCurrentResolution(shown?.mode, shown?.supportedModes.orEmpty().toList())
         }.getOrNull() ?: return
         runCatching {
             val attributes = window.attributes
@@ -467,6 +467,8 @@ class MainActivity : AppCompatActivity() {
             com.music.spotui.cast.CastDiscovery.setAppVisible(false)
             com.music.spotui.connect.LanDiscovery.setAppVisible(false)
             com.music.spotui.video.MusicVideoController.onBackground()
+            // The Canvas clip is only ever drawn on screen: give its decoder back while away.
+            com.music.spotui.ui.components.CanvasPlayer.release()
         }
     }
 
@@ -668,6 +670,8 @@ class MainActivity : AppCompatActivity() {
      */
     override fun onResume() {
         super.onResume()
+        // Downloads that Android paused in the background start again now the app is in front.
+        com.music.spotui.data.offline.OfflineDownloader.resumeAfterPause()
         if (!showingLogin) return
         lifecycleScope.launch {
             if (MyspotiRuntime.awaitSignedIn(1_500)) {
@@ -815,4 +819,19 @@ private fun LoginProblemScreen(onRetry: () -> Unit) {
         }
         com.music.spotui.ui.components.LoginReportLink(Modifier.padding(top = 12.dp))
     }
+}
+
+/**
+ * The fastest refresh mode at the resolution the display already runs. Choosing by refresh rate
+ * alone could pick an FHD mode on a WQHD panel that offers 120 Hz only at the lower resolution, so
+ * the app silently dropped the screen's resolution. No mode at the current size: none is asked for.
+ */
+internal fun fastestAtCurrentResolution(
+    current: android.view.Display.Mode?,
+    supported: List<android.view.Display.Mode>,
+): android.view.Display.Mode? {
+    current ?: return null
+    return supported
+        .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+        .maxByOrNull { it.refreshRate }
 }

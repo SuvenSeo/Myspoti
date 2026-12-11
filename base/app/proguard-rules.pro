@@ -10,10 +10,13 @@
 # Bundled resources read by name (bridge script, GraphQL operation table).
 -keep class app.myspoti.spotify.bridge.BridgeScript { *; }
 -keep class app.myspoti.spotify.gql.GqlOps { *; }
--keep class org.bouncycastle.** { *; }
--dontwarn org.bouncycastle.**
 -dontwarn javax.annotation.concurrent.GuardedBy
--keepclassmembers enum * { *; }
+# Enums: R8 handles values()/valueOf() itself. Only enums looked up by name from stored strings
+# need their constants kept; keeping every member of every enum blocked unboxing app-wide.
+-keepclassmembers,allowoptimization enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
 -keepclassmembers class * implements java.io.Serializable { *; }
 -keepclassmembers class * implements android.os.Parcelable {
     public static final android.os.Parcelable$Creator CREATOR;
@@ -61,7 +64,6 @@
 -keep class com.music.spotui.data.entity.** { *; }
 -keepclassmembers @kotlinx.serialization.Serializable class ** { *; }
 -dontwarn org.slf4j.**
--dontwarn io.ktor.**
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.jsse.**
 -dontwarn org.openjsse.**

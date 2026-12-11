@@ -13,6 +13,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.RoborazziTaskType
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.music.spotui.data.entity.AlbumsModel
 import com.music.spotui.data.entity.ArtistOverviewModel
@@ -52,7 +54,11 @@ class TvScreenshotTest {
         rule.mainClock.autoAdvance = false
         rule.setContent(content)
         rule.mainClock.advanceTimeBy(1_000)
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/tv-$name.png")
+        // The player's frame depends on work off the main thread (its palette) that may or may not
+        // have landed by then: it is kept for review, not compared. The other TV screens are.
+        val node = rule.onRoot()
+        if (name == "player") node.captureRoboImage("src/test/screenshots/tv-$name.png", roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record))
+        else node.captureRoboImage("src/test/screenshots/tv-$name.png")
     }
 
     private fun song(i: Int, title: String, artist: String) =

@@ -20,6 +20,8 @@
     <string name="download_notice_title">Downloading %1$d of %2$d</string>
     <string name="download_notice_waiting">Waiting for the download source</string>
     <string name="download_notice_complete_title">Downloads complete</string>
+    <string name="download_notice_paused_title">Downloads paused</string>
+    <string name="download_notice_paused_text">Android stopped background downloads for now. Open Spotless to carry on.</string>
     <plurals name="download_notice_done">
         <item quantity="one">%1$d song downloaded</item>
         <item quantity="other">%1$d songs downloaded</item>

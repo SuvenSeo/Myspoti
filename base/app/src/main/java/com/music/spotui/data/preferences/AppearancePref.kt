@@ -69,20 +69,30 @@ enum class AppFont { MANROPE, INTER, CAL_SANS, GOOGLE_SANS_FLEX, SYSTEM }
  * ([AppFont.SYSTEM]) bundles nothing: it is the phone's.
  */
 object AppFontPref {
-    private const val KEY = "app_font"
+    /** Before 13.5.0 the pick was kept by its place in [AppFont]: read once, then kept by name. */
+    private const val LEGACY_KEY = "app_font"
+    private const val KEY = "app_font_name"
     private const val UNSET = -1
 
-    /** The font picked in the settings, or null while each look keeps its own. */
-    private var picked by mutableStateOf(
-        AppFont.entries.getOrNull(prefs(com.music.spotui.di.Graph.app).getInt(KEY, UNSET)),
-    )
+    /**
+     * The font picked in the settings, or null while each look keeps its own. Kept by name, so a
+     * font added to or moved in the picker can't change anyone's font.
+     */
+    private var picked by mutableStateOf(read(prefs(com.music.spotui.di.Graph.app)))
+
+    private fun read(p: android.content.SharedPreferences): AppFont? {
+        p.getString(KEY, null)?.let { name -> return AppFont.entries.firstOrNull { it.name == name } }
+        val legacy = AppFont.entries.getOrNull(p.getInt(LEGACY_KEY, UNSET)) ?: return null
+        p.edit().putString(KEY, legacy.name).remove(LEGACY_KEY).apply()
+        return legacy
+    }
 
     /** The font [look] draws in now: the pick, or the look's own when nothing is picked. */
     fun current(look: Look): AppFont = picked ?: if (look == Look.IMMERSIVE) AppFont.INTER else AppFont.MANROPE
 
     fun set(c: Context, value: AppFont) {
         picked = value
-        prefs(c).edit().putInt(KEY, value.ordinal).apply()
+        prefs(c).edit().putString(KEY, value.name).remove(LEGACY_KEY).apply()
     }
 }
 

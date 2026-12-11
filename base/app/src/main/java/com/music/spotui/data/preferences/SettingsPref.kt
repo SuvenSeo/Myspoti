@@ -341,6 +341,21 @@ object BubblyMotionPref {
  * Radio in the Immersive tab bar (Settings > Display): off by default, so the bar stays Home,
  * Library and Search as it always was. On, Radio joins the pill between them.
  */
+/**
+ * Settings' Essentials view (Immersive): on by default, the pages leave out the rows few people
+ * change; "Show every setting" at the foot of Settings turns it off. Search finds every row.
+ */
+object SettingsEssentialsPref {
+    private const val KEY = "settings_essentials"
+    var on by androidx.compose.runtime.mutableStateOf(prefs(com.music.spotui.di.Graph.app).getBoolean(KEY, true))
+        private set
+
+    fun set(c: Context, value: Boolean) {
+        on = value
+        prefs(c).edit().putBoolean(KEY, value).apply()
+    }
+}
+
 object RadioTabPref {
     private const val KEY = "immersive_radio_tab"
     var on by androidx.compose.runtime.mutableStateOf(prefs(com.music.spotui.di.Graph.app).getBoolean(KEY, false))

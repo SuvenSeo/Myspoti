@@ -119,6 +119,39 @@ class UpdateCheckerTest {
         assertEquals("", UpdateChecker.apkAsset(other, beta = true, abis = arm64))
         assertEquals("", UpdateChecker.apkAsset(org.json.JSONObject("{}"), beta = true, abis = arm64))
     }
+    @Test fun readsTheCurrentAndAFutureSpotlessNaming() {
+        val current = org.json.JSONObject("""{"tag_name":"v13.5.0","assets":[
+            {"name":"V5-Sonnet-13.5.0-ARMv8.apk","browser_download_url":"https://x/v8.apk"},
+            {"name":"V5-Sonnet-13.5.0-universal.apk","browser_download_url":"https://x/u.apk"},
+            {"name":"SHA256SUMS.txt","browser_download_url":"https://x/sums"}]}""")
+        assertEquals("https://x/v8.apk", UpdateChecker.apkAsset(current, beta = false, abis = arm64))
+        assertEquals("https://x/u.apk", UpdateChecker.apkAsset(current, beta = false, abis = listOf("armeabi-v7a")))
+        assertEquals("", UpdateChecker.apkAsset(current, beta = true, abis = arm64))
+        val renamed = org.json.JSONObject("""{"tag_name":"v14.0.0","assets":[
+            {"name":"Spotless-14.0.0-ARMv8.apk","browser_download_url":"https://x/s8.apk"},
+            {"name":"Spotless-Beta-14.0.0-ARMv8.apk","browser_download_url":"https://x/b8.apk"}]}""")
+        assertEquals("https://x/s8.apk", UpdateChecker.apkAsset(renamed, beta = false, abis = arm64))
+        assertEquals("https://x/b8.apk", UpdateChecker.apkAsset(renamed, beta = true, abis = arm64))
+        // The same APKs named after another spelling of the version still match, in the right channel only.
+        val spelled = org.json.JSONObject("""{"tag_name":"v13.6.0-beta.1","assets":[
+            {"name":"Sonnet-Beta-13.6.0-beta.1-r2-ARMv8.apk","browser_download_url":"https://x/sb8.apk"},
+            {"name":"V5-Sonnet-13.6.0-r2-ARMv8.apk","browser_download_url":"https://x/st8.apk"},
+            {"name":"Sonnet-dev-13.6.0-ARMv8.apk","browser_download_url":"https://x/dev.apk"}]}""")
+        assertEquals("https://x/sb8.apk", UpdateChecker.apkAsset(spelled, beta = true, abis = arm64))
+        assertEquals("https://x/st8.apk", UpdateChecker.apkAsset(spelled, beta = false, abis = arm64))
+    }
+    @Test fun readsTheApkDigestGitHubReports() {
+        val sum = "a".repeat(64)
+        val r = org.json.JSONObject("""{"tag_name":"v13.5.0","assets":[
+            {"name":"V5-Sonnet-13.5.0-ARMv8.apk","browser_download_url":"https://x/v8.apk","digest":"sha256:${sum.uppercase()}"},
+            {"name":"V5-Sonnet-13.5.0-ARMv7.apk","browser_download_url":"https://x/v7.apk"}]}""")
+        assertEquals(sum, UpdateChecker.assetSha256(r, "https://x/v8.apk"))
+        // An asset without a digest (an older release), another algorithm, or no APK: nothing to check against.
+        assertEquals("", UpdateChecker.assetSha256(r, "https://x/v7.apk"))
+        assertEquals("", UpdateChecker.assetSha256(r, ""))
+        val md5 = org.json.JSONObject("""{"assets":[{"browser_download_url":"https://x/a.apk","digest":"md5:abc"}]}""")
+        assertEquals("", UpdateChecker.assetSha256(md5, "https://x/a.apk"))
+    }
     @Test fun findsTheApkOfThisPhonesAbi() {
         val split = org.json.JSONObject("""{"tag_name":"v2.3.0-beta.1","assets":[
             {"name":"myspoti-beta-2.3.0-beta.1-armeabi-v7a.apk","browser_download_url":"https://x/beta-v7a.apk"},

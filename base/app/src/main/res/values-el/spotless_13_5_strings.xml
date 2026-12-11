@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_labs_title">Labs</string>
+    <string name="settings_labs_row_detail">Εμφανίσεις και λειτουργίες υπό δοκιμή</string>
+    <string name="settings_labs_detail">Μπορεί να αλλάξουν ή να καταργηθούν σε επόμενη έκδοση.</string>
+    <string name="settings_show_all_title">Εμφάνιση όλων των ρυθμίσεων</string>
+    <string name="settings_show_all_detail">Όταν είναι ανενεργό, οι Ρυθμίσεις δείχνουν όσες αλλάζουν οι περισσότεροι. Η αναζήτηση βρίσκει κάθε ρύθμιση.</string>
+    <string name="language_partial_header">Μερικώς μεταφρασμένες</string>
+    <string name="language_partial_percent">%1$d%% μεταφρασμένο</string>
+    <string name="language_partial_footer">Ό,τι δεν έχει μεταφραστεί ακόμη στο Spotless εμφανίζεται στα Αγγλικά.</string>
+    <string name="about_provenance">Το Spotless βασίζεται στο Myspoti (github.com/kota-zo/myspoti). Είναι ελεύθερο λογισμικό με άδεια GNU GPL-3.0 και παρέχεται χωρίς καμία εγγύηση.</string>
+    <string name="about_source">Πηγαίος κώδικας</string>
+    <string name="library_empty_find_music">Βρες μουσική</string>
+    <string name="downloads_open_extensions">Άνοιγμα επεκτάσεων</string>
+    <string name="downloads_browse_library">Περιήγηση στη Βιβλιοθήκη σου</string>
+    <string name="error_offline">Δεν ήταν δυνατή η σύνδεση.\nΈλεγξε τη σύνδεσή σου και δοκίμασε ξανά.</string>
+    <string name="error_not_found">Αυτή η σελίδα δεν είναι πλέον διαθέσιμη.</string>
+    <string name="player_broken_title">Η αναπαραγωγή δεν λειτουργεί αυτή τη στιγμή</string>
+    <string name="player_broken_detail">Το Spotify άλλαξε το web player του και το Spotless δεν μπορεί να ξεκινήσει αναπαραγωγή μέχρι να ενημερωθεί. Η περιήγηση λειτουργεί κανονικά.</string>
+    <string name="player_broken_dismiss">Όχι τώρα</string>
+    <string name="download_notice_paused_title">Οι λήψεις σε παύση</string>
+    <string name="download_notice_paused_text">Το Android σταμάτησε προς το παρόν τις λήψεις στο παρασκήνιο. Άνοιξε το Spotless για να συνεχίσουν.</string>
+</resources>

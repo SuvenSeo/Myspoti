@@ -46,7 +46,7 @@ class SweptLyricRenderingTest {
         fun bright(at: Long, name: String): Int {
             rule.runOnIdle { time.longValue = at }
             val root = rule.onRoot()
-            root.captureRoboImage("build/outputs/roborazzi/immersive-word-timing-$name.png")
+            root.captureRoboImage("src/test/screenshots/immersive-word-timing-$name.png")
             val pm = root.captureToImage().toPixelMap()
             return (0 until pm.width).sumOf { x -> (0 until pm.height).count { y -> pm[x, y].red > 0.9f } }
         }

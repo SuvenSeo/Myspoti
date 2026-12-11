@@ -1,5 +1,6 @@
 package com.music.spotui.data.offline
 
+import kotlinx.coroutines.flow.first
 import android.util.Log
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.snapshots.SnapshotStateMap
@@ -101,6 +102,38 @@ object OfflineDownloader {
             started = true
             repeat(WORKERS) { scope.launch { for (r in queue) work(r) } }
         }
+    }
+
+    /**
+     * Downloads wait here while Android has ended the app's time for background work (the 6 hours
+     * a day that Android 15 allows a data-sync foreground service). They carry on when the app is
+     * opened again: the next start of the foreground service is allowed then.
+     */
+    private val paused = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** Requests whose download was stopped by the pause: sent back into the queue when it ends. */
+    private val interrupted = java.util.concurrent.ConcurrentLinkedQueue<Request>()
+
+    /**
+     * Android ended the downloads' foreground time: the running downloads stop (their songs stay
+     * queued, saved in pending.json) and nothing new starts until [resumeAfterPause].
+     */
+    internal fun pauseForSystemLimit() {
+        if (paused.value) return
+        paused.value = true
+        running.values.forEach { it.cancel() }
+        DownloadNotice.paused()
+    }
+
+    /** The app is in front again: downloads stopped by [pauseForSystemLimit] start again. */
+    fun resumeAfterPause() {
+        if (!paused.value) return
+        paused.value = false
+        val again = generateSequence { interrupted.poll() }.toList()
+        if (again.isEmpty() && idle()) return
+        // Already counted in the notification's run: it picks up where it was.
+        DownloadNotice.resumed()
+        again.forEach { queue.trySend(it) }
     }
 
     /** Re-queues what was waiting when the app last stopped. */
@@ -325,6 +358,11 @@ object OfflineDownloader {
     private suspend fun work(r: Request) {
         // Cancelled while it waited in the queue.
         if (synchronized(pending) { !pending.containsKey(r.trackId) }) return
+        // Android's time for background work ran out: wait for the app to be opened again.
+        if (paused.value) {
+            paused.first { !it }
+            if (synchronized(pending) { !pending.containsKey(r.trackId) }) return
+        }
         // Data saver on mobile data: downloads wait for Wi-Fi, woken by the network change itself
         // (each queued song used to poll every 5 s).
         if (com.music.spotui.data.DataSaver.active) {
@@ -365,6 +403,11 @@ object OfflineDownloader {
         running[r.trackId] = job
         job.join()
         running.remove(r.trackId, job)
+        // Stopped by the pause, not by the user: still queued, so it goes again after the pause.
+        if (paused.value && synchronized(pending) { pending.containsKey(r.trackId) }) {
+            interrupted += r
+            return
+        }
         drained()
     }
 

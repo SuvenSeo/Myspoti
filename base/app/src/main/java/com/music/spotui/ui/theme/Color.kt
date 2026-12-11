@@ -28,3 +28,22 @@ fun tone(argb: Long): Color = Color(argb)
 
 /** The cover's colour as a page header: darkened toward black, so the title stays readable. */
 fun headerTint(tint: Color, amount: Float): Color = lerp(tint, Color.Black, amount)
+
+/**
+ * [AppText] for the shared sheets and dialogs both looks open. Immersive draws them on glass that turns near-white in
+ * light, where white text could not be read; there this is Immersive's own ink. Classic, and Immersive in dark, get
+ * exactly [AppText].
+ */
+val LookText: Color
+    @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable
+    get() = if (immersiveLight()) com.music.spotui.ui.immersive.Immersive.Text else AppText
+
+/** [AppMuted] for the same sheets: Immersive's secondary ink in light. */
+val LookMuted: Color
+    @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable
+    get() = if (immersiveLight()) com.music.spotui.ui.immersive.Immersive.TextSecondary else AppMuted
+
+@androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable
+private fun immersiveLight(): Boolean =
+    com.music.spotui.ui.look.LocalLook.current == com.music.spotui.data.preferences.Look.IMMERSIVE &&
+        com.music.spotui.ui.immersive.Immersive.light

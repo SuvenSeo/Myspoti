@@ -21,11 +21,56 @@ val automixLab = findProperty("automixLab") != null
 val RELEASE_ABIS = listOf("arm64-v8a", "armeabi-v7a")
 val ABI_NAMES = mapOf("arm64-v8a" to "ARMv8", "armeabi-v7a" to "ARMv7")
 
+// How much of the app each language translates (percent of the English strings and plurals),
+// worked out from res/ at build time so it can never be out of date. A regional folder
+// (fr-rCA) also reads its parent's strings, as Android does; zh-rTW and zh-rHK do not fall
+// back to values-zh (Simplified), so they only count their own. The Immersive language
+// picker shows the figure for every language below 90 %.
+fun translationCoverage(res: File): String {
+    val entry = Regex("""<(string|plurals)\s+name="([^"]+)"([^>]*)>""")
+    fun keys(dir: File): Set<String> = dir.listFiles { f -> f.extension == "xml" }.orEmpty().flatMap { f ->
+        entry.findAll(f.readText()).filter { "translatable=\"false\"" !in it.groupValues[3] }.map { it.groupValues[2] }.toList()
+    }.toSet()
+    val english = keys(File(res, "values"))
+    if (english.isEmpty()) return ""
+    val folders = res.listFiles { f -> f.isDirectory && f.name.startsWith("values-") }.orEmpty()
+        .associate { it.name.removePrefix("values-") to keys(it) }.filterValues { it.isNotEmpty() }
+    return folders.keys.sorted().joinToString(";") { q ->
+        val parent = q.substringBefore("-r").takeIf { it != q && !q.startsWith("zh-") }
+        val own = folders.getValue(q) + (parent?.let { if (it == "en") english else folders[it] }.orEmpty())
+        val tag = q.replace("-r", "-").let { if (it == "iw") "he" else if (it == "in") "id" else it }
+        "$tag=${own.count { it in english } * 100 / english.size}"
+    }
+}
+
 android {
+    // Android Lint over the app, against the findings already known (lint-baseline.xml): a new
+    // finding fails the build. CI runs it (android.yml, job lint).
+    lint {
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        checkReleaseBuilds = false
+    }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.systemProperty("roborazzi.test.record", "true") }
+            // The screenshot tests compare each capture with its reference under src/test/screenshots,
+            // and a difference fails the test. With no references there yet (or -PrecordScreenshots,
+            // after a change meant to alter a screen) they record instead: Roborazzi's verify fails
+            // a capture whose reference is missing. CI's baselines job records and commits them.
+            val recordScreenshots = project.findProperty("recordScreenshots") != null ||
+                file("src/test/screenshots").listFiles { f -> f.extension == "png" }.isNullOrEmpty()
+            all {
+                // A failing test prints its whole message (a contrast audit lists each text under
+                // 4.5:1), since the reports on the CI runner can't always be fetched.
+                it.testLogging {
+                    events(org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED)
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                    showStackTraces = false
+                }
+                if (recordScreenshots) it.systemProperty("roborazzi.test.record", "true")
+                else it.systemProperty("roborazzi.test.verify", "true")
+            }
         }
     }
     namespace = "app.myspoti.engine"
@@ -52,6 +97,7 @@ android {
         // GitHub "owner/repo" whose releases the app checks for updates. CI sets it to the
         // repository it builds; -PupdateRepo / MYSPOTI_UPDATE_REPO still override it.
         buildConfigField("String", "UPDATE_REPO", "\"${(findProperty("updateRepo") as String?) ?: System.getenv("MYSPOTI_UPDATE_REPO") ?: "SuvenSeo/Myspoti"}\"")
+        buildConfigField("String", "TRANSLATION_COVERAGE", "\"${translationCoverage(file("src/main/res"))}\"")
         // -Pabis=arm64-v8a: one APK for one phone (the test builds). Without it, the ABI splits below.
         (findProperty("abis") as String?)?.let { ndk { abiFilters += it.split(",") } }
         // On-device tests (codecs): ./gradlew connectedDebugAndroidTest
@@ -113,6 +159,15 @@ android {
             // Betas are release builds too, but their log reports read Log.v/d/i.
             if (!beta) proguardFiles("proguard-strip-logs.pro")
         }
+        // -Pbaselineprofile: a release build signed with the debug key and not obfuscated, which
+        // the :baselineprofile generator drives on a phone or emulator. See AGENTS.md.
+        if (findProperty("baselineprofile") != null) create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            isDebuggable = false
+            proguardFiles("benchmark-rules.pro")
+        }
     }
     // One build, every APK a release carries (named by collectApks below): one per ABI, and the
     // universal one (both ABIs). x86 is left out: no phone or TV Myspoti targets runs it.
@@ -131,6 +186,14 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+// -PcomposeReports: Compose compiler stability and metrics reports in build/compose_reports.
+composeCompiler {
+    if (findProperty("composeReports") != null) {
+        reportsDestination = layout.buildDirectory.dir("compose_reports")
+        metricsDestination = layout.buildDirectory.dir("compose_reports")
     }
 }
 
@@ -182,16 +245,9 @@ dependencies {
     implementation("androidx.palette:palette-ktx:1.0.0")
     // Frosted (blurred) bars of the Immersive look. Apache-2.0.
     implementation("dev.chrisbanes.haze:haze:1.3.1")
-    // MediaTransferReceiver: lets the system output switcher transfer to our Connect routes
-    implementation("androidx.mediarouter:mediarouter:1.8.1")
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation(libs.serialization.json)
-    implementation(libs.ktor.client.core)
-    implementation(libs.ktor.client.okhttp)
-    implementation(libs.ktor.client.content.negotiation)
-    implementation(libs.ktor.client.encoding)
-    implementation(libs.ktor.serialization.json)
     // Looping Spotify Canvas video on the now-playing screen
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation("androidx.media3:media3-exoplayer-dash:1.8.0")
@@ -226,7 +282,7 @@ dependencies {
  * build/release-apks/: V5-Sonnet-5.0.0-ARMv8.apk (64-bit phones, almost all of them),
  * V5-Sonnet-5.0.0-ARMv7.apk (32-bit), V5-Sonnet-5.0.0-universal.apk (both) and V5-Sonnet-5.0.0-TV.apk
  * (Android TV: the universal APK, since many TVs run 32-bit apps on a 64-bit chip). Betas are
- * Myspoti-Beta-..., the optimised dev builds Myspoti-dev-...
+ * Sonnet-Beta-..., the optimised dev builds Sonnet-dev-...
  */
 tasks.register("collectApks") {
     mustRunAfter("assembleRelease")

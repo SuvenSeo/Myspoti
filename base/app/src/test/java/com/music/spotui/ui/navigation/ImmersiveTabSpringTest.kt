@@ -123,7 +123,7 @@ class ImmersiveTabSpringTest {
         rule.mainClock.autoAdvance = false
         val root = rule.onRoot()
         fun frame(n: Int) {
-            root.captureRoboImage("build/outputs/roborazzi/spring-tabs-%02d.png".format(java.util.Locale.ROOT, n))
+            root.captureRoboImage("src/test/screenshots/spring-tabs-%02d.png".format(java.util.Locale.ROOT, n))
         }
         frame(0)
         rule.onNode(hasText(app.getString(R.string.aa_library)) or hasContentDescription(app.getString(R.string.navigationbar_musicappitems_yourlibrary_title))).performClick()

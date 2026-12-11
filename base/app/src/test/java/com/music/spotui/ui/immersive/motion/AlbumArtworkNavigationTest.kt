@@ -78,14 +78,14 @@ class AlbumArtworkNavigationTest {
                 }
             }
         }
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/edition-cover-home.png")
+        rule.onRoot().captureRoboImage("src/test/screenshots/edition-cover-home.png")
         rule.mainClock.autoAdvance = false
         rule.onNodeWithTag("cover-home").performClick()
         rule.mainClock.advanceTimeBy(108)
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/edition-cover-in-motion.png")
+        rule.onRoot().captureRoboImage("src/test/screenshots/edition-cover-in-motion.png")
         rule.mainClock.advanceTimeBy(750)
         rule.onNodeWithText("Album cover carried").assertIsDisplayed()
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/edition-cover-album.png")
+        rule.onRoot().captureRoboImage("src/test/screenshots/edition-cover-album.png")
         rule.onNodeWithText("Back").performClick()
         rule.mainClock.advanceTimeBy(750)
         rule.onNodeWithTag("cover-home").assertIsDisplayed()

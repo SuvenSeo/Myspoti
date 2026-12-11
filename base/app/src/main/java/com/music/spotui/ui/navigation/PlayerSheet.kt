@@ -37,6 +37,12 @@ import kotlinx.coroutines.flow.first
 object PlayerSheet {
     val open = mutableStateOf(false)
 
+    /**
+     * The player is open and at rest over the pages: TalkBack reads only the player, not the
+     * pages and tabs under it (they are hidden from accessibility until the close starts).
+     */
+    val covering = mutableStateOf(false)
+
     fun show() { open.value = true }
     fun close() { open.value = false }
 

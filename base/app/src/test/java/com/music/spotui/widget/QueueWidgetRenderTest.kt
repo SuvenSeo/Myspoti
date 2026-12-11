@@ -81,7 +81,7 @@ class QueueWidgetRenderTest {
 
     @Test fun theCardDrawsAtItsFourByTwoSize() {
         val view = laidOut(card().also { fill(it) })
-        view.captureRoboImage("build/outputs/roborazzi/widget-queue.png")
+        view.captureRoboImage("src/test/screenshots/widget-queue.png")
     }
 
     @Test fun thePeekFitsInsideTheCard() {

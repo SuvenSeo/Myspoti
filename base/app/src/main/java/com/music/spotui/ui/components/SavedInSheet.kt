@@ -1,5 +1,7 @@
 package com.music.spotui.ui.components
 
+import com.music.spotui.ui.theme.LookText
+import com.music.spotui.ui.theme.LookMuted
 import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.AppMuted
@@ -125,10 +127,10 @@ fun SavedInSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f, fill = false)) {
                     if (folder != null) Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = AppText,
+                        Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = LookText,
                         modifier = Modifier.padding(end = 12.dp).size(24.dp).clickable { folders.removeAt(folders.lastIndex) },
                     )
-                    Text(folder?.second ?: stringResource(R.string.add_to_playlist_saved_in_section_header), color = AppText,
+                    Text(folder?.second ?: stringResource(R.string.add_to_playlist_saved_in_section_header), color = LookText,
                         fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(
@@ -154,8 +156,8 @@ fun SavedInSheet(
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = tone(0xFF2A2A2A),
                         unfocusedContainerColor = tone(0xFF2A2A2A),
-                        focusedTextColor = AppText,
-                        unfocusedTextColor = AppText,
+                        focusedTextColor = LookText,
+                        unfocusedTextColor = LookText,
                         cursorColor = SpotifyGreen,
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent,
@@ -204,7 +206,7 @@ fun SavedInSheet(
                                 Brush.linearGradient(listOf(Color(0xFF4A39EA), Color(0xFF868AE1)))
                             ),
                     ) {
-                        Icon(Icons.Default.Favorite, contentDescription = null, tint = AppText, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Favorite, contentDescription = null, tint = LookText, modifier = Modifier.size(20.dp))
                     }
                 },
             ) {
@@ -301,13 +303,13 @@ private fun FolderRow(name: String, subtitle: String, onOpen: () -> Unit) {
             contentAlignment = Alignment.Center,
             modifier = Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)).background(tone(0xFF333333)),
         ) {
-            Icon(Icons.Outlined.Folder, contentDescription = null, tint = AppMuted, modifier = Modifier.size(24.dp))
+            Icon(Icons.Outlined.Folder, contentDescription = null, tint = LookMuted, modifier = Modifier.size(24.dp))
         }
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text(name, color = AppText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, color = AppMuted, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(name, color = LookText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = LookMuted, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = AppMuted)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = LookMuted)
     }
 }
 
@@ -335,7 +337,7 @@ private fun SavedInRow(
                 .weight(1f)
                 .padding(start = 14.dp, end = 8.dp),
         ) {
-            Text(name, color = AppText, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, color = LookText, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotBlank()) {
                 Text(subtitle, color = Color.Gray, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
@@ -343,7 +345,7 @@ private fun SavedInRow(
         if (saved) {
             Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.curation_button_saved_text), tint = SpotifyGreen, modifier = Modifier.size(26.dp))
         } else {
-            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_to_playlist_new_playlist_button_text), tint = AppMuted, modifier = Modifier.size(26.dp))
+            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_to_playlist_new_playlist_button_text), tint = LookMuted, modifier = Modifier.size(26.dp))
         }
     }
 }

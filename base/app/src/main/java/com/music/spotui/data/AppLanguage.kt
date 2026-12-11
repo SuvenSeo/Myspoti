@@ -14,9 +14,31 @@ object AppLanguage {
     val AVAILABLE: List<String> = listOf(SYSTEM) + listOf(
         "af", "am", "ar", "az", "bg", "bn", "bs", "ca", "cs", "da", "de", "el", "en", "en-GB", "es", "es-AR", "es-MX",
         "et", "eu", "fa", "fi", "fr", "fr-CA", "gl", "gu", "hi", "hr", "hu", "id", "is", "it", "he", "ja", "kn", "ko",
-        "lt", "lv", "mk", "ml", "mr", "ms", "nb", "ne", "nl", "or", "pa", "pl", "pt", "pt-BR", "pt-PT", "ro", "ru", "sk", "sl",
+        "lt", "lv", "mk", "ml", "mr", "ms", "nb", "ne", "nl", "or", "pa-IN", "pl", "pt", "pt-BR", "pt-PT", "ro", "ru", "sk", "sl",
         "sr", "sv", "sw", "ta", "te", "th", "tl", "tr", "uk", "ur", "vi", "zh", "zh-HK", "zh-TW", "zu",
     ).sortedBy { nativeName(it).lowercase() }
+
+    /** A language at or above this share of the app's texts counts as translated. */
+    const val TRANSLATED = 90
+
+    private val coverage: Map<String, Int> by lazy {
+        app.myspoti.engine.BuildConfig.TRANSLATION_COVERAGE.split(';').mapNotNull { entry ->
+            val (tag, percent) = entry.split('=').takeIf { it.size == 2 } ?: return@mapNotNull null
+            percent.toIntOrNull()?.let { tag to it }
+        }.toMap()
+    }
+
+    /**
+     * How much of the app [tag] translates, in percent (computed from res/ at build time).
+     * English is the app's own language; a regional tag with no strings of its own reads its parent's.
+     */
+    fun coverage(tag: String): Int {
+        if (tag == SYSTEM) return 100
+        coverage[tag]?.let { return it }
+        val language = tag.substringBefore('-')
+        if (language == "en") return 100
+        return if (language == "zh") 0 else coverage[language] ?: 0
+    }
 
     fun current(context: Context): String =
         AppCompatDelegate.getApplicationLocales().takeIf { !it.isEmpty }?.get(0)?.toLanguageTag() ?: SYSTEM

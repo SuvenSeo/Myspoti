@@ -598,7 +598,13 @@ internal fun LibraryList(
                 return@LazyColumn
             }
             if (entries.isEmpty() && artists.isEmpty() && !loadFailed && emptyText == null) {
-                item(key = "library:empty") { ImmersiveMessageState(stringResource(R.string.library_empty)) }
+                item(key = "library:empty") {
+                    ImmersiveMessageState(
+                        stringResource(R.string.library_empty),
+                        actionLabel = stringResource(R.string.library_empty_find_music),
+                        onAction = { navController.navigate(com.music.spotui.ui.navigation.Routes.Search.route) { launchSingleTop = true } },
+                    )
+                }
             }
             itemsIndexed(rows, key = { _, e -> LibraryOrder.key(e) }, contentType = { _, _ -> "entry" }) { index, entry ->
                 val key = LibraryOrder.key(entry)
@@ -817,7 +823,11 @@ private fun LibraryGrid(
         }
         if (entries.isEmpty() && artists.isEmpty() && !loadFailed && emptyText == null) {
             item(key = "library:empty", span = { GridItemSpan(maxLineSpan) }) {
-                ImmersiveMessageState(stringResource(R.string.library_empty))
+                ImmersiveMessageState(
+                    stringResource(R.string.library_empty),
+                    actionLabel = stringResource(R.string.library_empty_find_music),
+                    onAction = { navController.navigate(com.music.spotui.ui.navigation.Routes.Search.route) { launchSingleTop = true } },
+                )
             }
         }
         itemsIndexed(rows, key = { _, e -> LibraryOrder.key(e) }, contentType = { _, _ -> "tile" }) { index, entry ->

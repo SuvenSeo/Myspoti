@@ -25,8 +25,20 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class BridgeException(message: String) : Exception(message)
 
+/**
+ * What the page's self-test found (player-bridge.js `probe`): the private parts of Spotify's web
+ * player the bridge needs and did not find. [broken] when the bridge could not start for that.
+ */
+data class BridgeHealth(val missing: List<String> = emptyList(), val broken: Boolean = false)
+
 /** Request/response over a [BridgeHost], plus the page's pushed events. */
-class Bridge(private val host: BridgeHost, scope: CoroutineScope) {
+class Bridge(
+    private val host: BridgeHost,
+    scope: CoroutineScope,
+    /** Where page messages are parsed. The app passes Dispatchers.Default; tests keep the
+     * scope's own thread so each message is handled in step with the test. */
+    parseContext: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
+) {
     private val ids = AtomicInteger(0)
 
     /** Diagnostics: receives one line per call, result and page message. */
@@ -36,15 +48,23 @@ class Bridge(private val host: BridgeHost, scope: CoroutineScope) {
     private val _ready = MutableStateFlow(false)
     val ready: StateFlow<Boolean> = _ready
 
+    private val _health = MutableStateFlow(BridgeHealth())
+    /** The page's self-test: what of the web player is missing, and whether playback is broken. */
+    val health: StateFlow<BridgeHealth> = _health
+
     /** `state` and `queue` messages, raw payload of each. DROP_OLDEST: under a stall the
      * newest state is the only one that matters; SUSPEND would drop exactly that one. */
     private val _events = MutableSharedFlow<Pair<String, JsonElement>>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val events: SharedFlow<Pair<String, JsonElement>> = _events
 
     init {
-        scope.launch {
+        // Off the main thread: every page answer (a Home feed, a playlist page: hundreds of KB of
+        // JSON) is parsed here, and parsing it on the UI thread dropped frames while pages loaded.
+        // One collector, so messages are still handled in order; waiting calls are completed from
+        // here (CompletableDeferred is thread-safe) and events reach their collectors' own threads.
+        scope.launch(parseContext) {
             // A message the bridge did not write (another script, a future page) must never
-            // end this collector: it runs on the main thread, where a throw kills the app.
+            // end this collector.
             host.messages.collect { raw ->
                 runCatching { handle(raw) }.onFailure { logger?.invoke("page message dropped: ${it.message}") }
             }
@@ -129,9 +149,16 @@ class Bridge(private val host: BridgeHost, scope: CoroutineScope) {
             "refused" -> _events.tryEmit("refused" to msg)
             // The page's EME probe (see player-bridge.js): whether Widevine works in this WebView.
             "drm" -> _events.tryEmit("drm" to msg)
-            "error" -> _ready.value = false
+            "error" -> {
+                _ready.value = false
+                if (field("error")?.contentOrNull == "player services not found") _health.value = BridgeHealth(missingOf(msg), broken = true)
+            }
+            "capabilities" -> _health.value = BridgeHealth(missingOf(msg), broken = false)
         }
     }
+
+    private fun missingOf(msg: JsonObject): List<String> =
+        (msg["missing"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
 
     /** Injects the bridge into the current page. Hosts call this after each page load. */
     suspend fun inject() {

@@ -1,0 +1,7 @@
+# Every change is reviewed by the maintainer.
+* @SuvenSeo
+
+# Release, signing and CI changes always need the maintainer.
+/.github/ @SuvenSeo
+/base/app/build.gradle.kts @SuvenSeo
+/base/app/proguard-rules.pro @SuvenSeo
