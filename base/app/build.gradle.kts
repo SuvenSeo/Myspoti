@@ -44,10 +44,25 @@ fun translationCoverage(res: File): String {
 }
 
 android {
+    // Android Lint over the app, against the findings already known (lint-baseline.xml): a new
+    // finding fails the build. CI runs it (android.yml, job lint).
+    lint {
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        checkReleaseBuilds = false
+    }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.systemProperty("roborazzi.test.record", "true") }
+            // The screenshot tests compare each capture with its reference under src/test/screenshots,
+            // and a difference fails the test (the new image and the difference are written next to
+            // it). A capture with no reference yet records one. -PrecordScreenshots rewrites them all,
+            // after a change meant to alter a screen.
+            val recordScreenshots = project.findProperty("recordScreenshots") != null
+            all {
+                it.systemProperty("roborazzi.test.record", "true")
+                if (!recordScreenshots) it.systemProperty("roborazzi.test.verify", "true")
+            }
         }
     }
     namespace = "app.myspoti.engine"

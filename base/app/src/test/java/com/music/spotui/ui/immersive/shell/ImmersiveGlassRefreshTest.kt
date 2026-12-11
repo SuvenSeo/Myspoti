@@ -84,14 +84,14 @@ class ImmersiveGlassRefreshTest {
         }
         val capsule = rule.onNodeWithTag("miniFixture")
         val offBounds = capsule.fetchSemanticsNode().boundsInRoot
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/glass-refresh-chrome-off.png")
+        rule.onRoot().captureRoboImage("src/test/screenshots/glass-refresh-chrome-off.png")
         rule.runOnIdle { ImmersiveGlassRefreshPref.set(app, true) }
         assertTrue(app.getSharedPreferences("settings_prefs", 0).getBoolean("immersive_glass_refresh", false))
         assertEquals(offBounds, capsule.fetchSemanticsNode().boundsInRoot)
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/glass-refresh-chrome-on.png")
+        rule.onRoot().captureRoboImage("src/test/screenshots/glass-refresh-chrome-on.png")
         rule.onNodeWithContentDescription(app.getString(R.string.navigationbar_musicappitems_search_title)).performClick()
         rule.onNodeWithText("Search fixture").assertIsDisplayed()
         rule.onNodeWithTag("miniFixture").assertIsDisplayed()
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/glass-refresh-chrome-search.png")
+        rule.onRoot().captureRoboImage("src/test/screenshots/glass-refresh-chrome-search.png")
     }
 }

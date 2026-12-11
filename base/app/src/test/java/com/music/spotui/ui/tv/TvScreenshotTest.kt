@@ -52,7 +52,7 @@ class TvScreenshotTest {
         rule.mainClock.autoAdvance = false
         rule.setContent(content)
         rule.mainClock.advanceTimeBy(1_000)
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/tv-$name.png")
+        rule.onRoot().captureRoboImage("src/test/screenshots/tv-$name.png")
     }
 
     private fun song(i: Int, title: String, artist: String) =

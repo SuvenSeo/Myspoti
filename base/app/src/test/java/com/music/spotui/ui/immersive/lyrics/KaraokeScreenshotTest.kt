@@ -62,7 +62,7 @@ class KaraokeScreenshotTest {
             }
         }
         rule.mainClock.advanceTimeBy(100)
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/karaoke-$name.png")
+        rule.onRoot().captureRoboImage("src/test/screenshots/karaoke-$name.png")
     }
 
     @Test

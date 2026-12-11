@@ -242,7 +242,7 @@ class FullBleedPanelEntryTest {
     }
 
     private fun shot(name: String) {
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/full-bleed-inline-$name.png")
+        rule.onRoot().captureRoboImage("src/test/screenshots/full-bleed-inline-$name.png")
     }
 
     private fun draw(ms: Long) {

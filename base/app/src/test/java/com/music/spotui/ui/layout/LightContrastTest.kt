@@ -153,7 +153,7 @@ class LightContrastTest {
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
         if (await != null) awaitText(await)
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/light-$page.png")
+        rule.onRoot().captureRoboImage("src/test/screenshots/light-$page.png")
         val image = rule.onRoot().captureToImage().asAndroidBitmap()
         val nodes = rule.onAllNodes(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),

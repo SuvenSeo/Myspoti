@@ -75,11 +75,42 @@ jobs:
           path: base/app/build/outputs/apk/debug/*.apk
           retention-days: 14
 
-      # The screenshot tests' renders, to look at the Immersive screens a change touched.
+      # The screenshot tests' references and, where one differed, the new render and the difference.
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
           name: screenshots
-          path: base/app/build/outputs/roborazzi/
+          path: |
+            base/app/src/test/screenshots/
+            base/app/build/outputs/roborazzi/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # Android Lint, against the findings already known (base/app/lint-baseline.xml): a new one fails.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+      # No baseline yet: write it (and keep it as an artifact to commit) instead of failing on
+      # every finding the app already has.
+      - name: Lint
+        run: |
+          if [ -f app/lint-baseline.xml ]; then ./gradlew :app:lintDebug
+          else ./gradlew :app:updateLintBaseline; fi
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: lint
+          path: |
+            base/app/lint-baseline.xml
+            base/app/build/reports/lint-results-debug.html
           retention-days: 14
           if-no-files-found: ignore

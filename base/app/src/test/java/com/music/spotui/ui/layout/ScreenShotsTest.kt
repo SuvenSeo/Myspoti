@@ -144,7 +144,7 @@ class ScreenShotsTest {
         rule.setContent(content)
         rule.mainClock.advanceTimeBy(1_000)
         settleCovers()
-        val shot = java.io.File("build/outputs/roborazzi/immersive-$name.png")
+        val shot = java.io.File("src/test/screenshots/immersive-$name.png")
         rule.onRoot().captureRoboImage(shot)
         // Read back as a stream, not `decodeFile`: that one closes through libcore's IoBridge,
         // which Robolectric cannot reach without `--add-opens java.base/java.io`.
@@ -284,7 +284,7 @@ class ScreenShotsTest {
                         layout.getLineBaseline(last) <= layout.size.height.toFloat())
             }
         rule.onRoot().captureRoboImage(
-            java.io.File("build/outputs/roborazzi/immersive-home-glass-fit-$width.png"),
+            java.io.File("src/test/screenshots/immersive-home-glass-fit-$width.png"),
         )
     }
 

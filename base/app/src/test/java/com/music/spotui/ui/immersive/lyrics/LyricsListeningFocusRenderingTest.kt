@@ -73,12 +73,12 @@ class LyricsListeningFocusRenderingTest {
         line.assertIsDisplayed()
         val bounds = line.fetchSemanticsNode().boundsInRoot
         val root = rule.onRoot()
-        root.captureRoboImage("build/outputs/roborazzi/lyrics-focus-off.png")
+        root.captureRoboImage("src/test/screenshots/lyrics-focus-off.png")
         val off = root.captureToImage().toPixelMap()
         rule.runOnIdle { ImmersiveEditionPref.set(app, true) }
         line.assertIsDisplayed()
         assertEquals(bounds, line.fetchSemanticsNode().boundsInRoot)
-        root.captureRoboImage("build/outputs/roborazzi/lyrics-focus-on.png")
+        root.captureRoboImage("src/test/screenshots/lyrics-focus-on.png")
         val focused = root.captureToImage().toPixelMap()
         val changedSamples = (0 until focused.height step 9).sumOf { y ->
             (0 until focused.width step 9).count { x -> focused[x, y] != off[x, y] }

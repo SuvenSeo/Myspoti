@@ -43,7 +43,7 @@ class LibraryToolsLayoutCheckTest {
         rule.setContent { LayoutChecks.host(content) }
         rule.mainClock.advanceTimeBy(1_000)
         LayoutChecks.check(rule, name)
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        rule.onRoot().captureRoboImage("src/test/screenshots/$name.png")
     }
 
     @Test fun askLibrary() {
