@@ -24,16 +24,23 @@ class WelcomeMobileTest {
 
     @Test
     fun primaryUsesExistingLoginEntryAndAboutIsLocalAndDismissible() {
+        // The screenshot suite advances this clock manually too; avoid treating the
+        // dialog, press feedback, or its host's compositor frames as input idleness.
+        compose.mainClock.autoAdvance = false
         var openedLogin = 0
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
                 WelcomeScreen { openedLogin++ }
             }
         }
+        compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithText("What is Spotless?").performClick()
+        compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithText("Done").assertExists().performClick()
+        compose.mainClock.advanceTimeBy(1_000)
         compose.runOnIdle { assertEquals(0, openedLogin) }
         compose.onNodeWithText("Continue with Spotify").performClick()
+        compose.mainClock.advanceTimeBy(1_000)
         compose.runOnIdle { assertEquals(1, openedLogin) }
     }
 
