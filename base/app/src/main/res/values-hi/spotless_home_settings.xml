@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_screen_section">होम स्क्रीन</string>
+    <string name="settings_previous_home_layout_title">पुराना होम लेआउट इस्तेमाल करें</string>
+    <string name="settings_previous_home_layout_detail">14.0 से पहले वाला लेआउट वापस लाता है.</string>
+</resources>

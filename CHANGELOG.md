@@ -2,6 +2,11 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 14.0.4
+
+- **Previous Home layout:** Opt in under Settings → Display → Home screen. It restores the original greeting, full-width Continue Listening hero, and shortcut grid. The current Home remains the default, and the navbar and mini-player are unchanged.
+- **In-app update:** Keeps the same app ID and signing key as Spotless 14.0.3.
+
 ## 14.0.3
 
 - **In-app updater:** See when Spotless is connecting, how much has downloaded, and when the file is being verified. Interrupted downloads can resume when the server supports it. The APK's checksum and signing certificate are still checked before installation.

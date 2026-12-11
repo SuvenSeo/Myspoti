@@ -1093,6 +1093,18 @@ private fun DataPage(back: () -> Unit) {
 }
 
 
+@Composable
+internal fun PreviousHomeLayoutRow() {
+    val ctx = LocalContext.current
+    val setting = com.music.spotui.data.preferences.PreviousHomeLayoutPref
+    ImmersiveSwitchRow(
+        stringResource(R.string.settings_previous_home_layout_title),
+        checked = setting.on,
+        onChecked = { setting.set(ctx, it) },
+        detail = stringResource(R.string.settings_previous_home_layout_detail),
+    )
+}
+
 // ---------------------------------------------------------------- Display
 
 @Composable
@@ -1126,6 +1138,11 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     value = stringResource(com.music.spotui.data.preferences.AppFontPref.current(look).nameRes),
                     chevron = true, onClick = { open(SettingsPage.Font) },
                 )
+            }
+        }
+        if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
+            immersiveGroup("home-screen", headerRes = R.string.settings_home_screen_section) {
+                row { PreviousHomeLayoutRow() }
             }
         }
         immersiveGroup("display") {
