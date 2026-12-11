@@ -44,74 +44,42 @@ fun Modifier.pressable(
     enabled: Boolean = true,
     onPressHint: (() -> Unit)? = null,
     onClick: () -> Unit,
-): Modifier = composed {
-    val source = remember { MutableInteractionSource() }
-    // The hint and the shrink are set up inside this one block rather than as composed modifiers
-    // of their own: pressable sits on rows, and each extra composition it brings is one more per
-    // row of a list.
-    val hinted = if (onPressHint == null) Modifier else Modifier.hintGesture(onPressHint)
-    hinted.then(pressFeedback(source, pressedScale)).clickable(source, indication = null, enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
-}
+): Modifier = (if (onPressHint == null) this else hintNode(onPressHint))
+    // Plain chain of nodes, not `composed {}`: pressable sits on rows, and each composition it
+    // brought was one more per row of a list. The shrink is made on the first press.
+    .clickable(
+        interactionSource = null,
+        indication = PressScaleIndication(pressedScale, ::releaseSpring),
+        enabled = enabled,
+        role = androidx.compose.ui.semantics.Role.Button,
+        onClick = onClick,
+    )
 
 /**
  * Calls [onHint] when a finger rests on the element (80 ms without moving past the
  * touch slop) or taps it: the page behind it starts loading ~100 ms before the
  * click. A touch that turns into a scroll asks for nothing.
  */
-fun Modifier.pressHint(onHint: () -> Unit): Modifier = composed { hintGesture(onHint) }
+fun Modifier.pressHint(onHint: () -> Unit): Modifier = hintNode(onHint)
 
-/** [pressHint]'s gesture, for a caller that already has a composition to set it up in. */
-@Composable
-internal fun Modifier.hintGesture(onHint: () -> Unit): Modifier {
-    // The gesture is not restarted when a caller passes a new lambda: a recomposition under a finger keeps the touch.
-    val currentOnHint by rememberUpdatedState(onHint)
-    return Modifier.pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val slop = viewConfiguration.touchSlop
-            var moved = false
-            withTimeoutOrNull(80) {
-                while (true) {
-                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-                    if ((change.position - down.position).getDistance() > slop) { moved = true; break }
-                    if (!change.pressed) break
-                }
-            }
-            if (!moved) currentOnHint()
-        }
-    }
-}
+/** [pressHint]'s gesture. Kept for callers that build it inside their own modifier. */
+internal fun Modifier.hintGesture(onHint: () -> Unit): Modifier = hintNode(onHint)
 
 /** The shrink of [pressable], for a control whose clickable sits further down the chain. */
-fun Modifier.pressScale(source: MutableInteractionSource, pressedScale: Float = 0.9f): Modifier = composed {
-    pressFeedback(source, pressedScale)
-}
+fun Modifier.pressScale(source: MutableInteractionSource, pressedScale: Float = 0.9f): Modifier =
+    pressScaleNode(source, pressedScale, ::releaseSpring)
 
 /**
- * The shrink itself. The spring writes the scale inside the layer, so a frame of it redraws the
- * layer instead of recomposing the row it belongs to, and the pressed state it watches is the
- * caller's own source, so a pressable control pays for one subscription.
+ * The shrink itself, as a node: the scale is applied while drawing, so a frame of the spring
+ * redraws the element instead of recomposing the row it belongs to, and the press is snapped in
+ * the frame the finger lands (the release keeps its spring).
  */
-@Composable
-internal fun Modifier.pressFeedback(source: MutableInteractionSource, pressedScale: Float): Modifier {
-    val scale = remember { Animatable(1f) }
-    val target by rememberUpdatedState(pressedScale)
-    // The press is snapped in the frame the finger lands, from the interaction itself: reading
-    // "is pressed" as state and starting the animation from an effect put a recomposition and a
-    // frame between the touch and the shrink, which is most of what "unresponsive" was. The
-    // release keeps a spring — that is the part a finger lets go of.
-    LaunchedEffect(source) {
-        source.interactions.collect { interaction ->
-            when (interaction) {
-                is androidx.compose.foundation.interaction.PressInteraction.Press -> scale.snapTo(target)
-                is androidx.compose.foundation.interaction.PressInteraction.Release,
-                is androidx.compose.foundation.interaction.PressInteraction.Cancel,
-                -> scale.animateTo(1f, spring(dampingRatio = 0.80f, stiffness = 503f)) // response 0.28, Apple's dismiss damping
-            }
-        }
-    }
-    return Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-}
+internal fun Modifier.pressFeedback(source: MutableInteractionSource, pressedScale: Float): Modifier =
+    pressScaleNode(source, pressedScale, ::releaseSpring)
+
+/** Response 0.28 with Apple's dismiss damping. */
+private fun releaseSpring(): androidx.compose.animation.core.AnimationSpec<Float> =
+    spring(dampingRatio = 0.80f, stiffness = 503f)
 
 /**
  * The few durations the Classic look's small transitions share (the same values as the
