@@ -102,6 +102,9 @@
     <string name="language_auto">Automatic</string>
     <string name="language_auto_detail">Your phone\'s language when Spotless has it (English, Chinese, French, German, Greek, Italian, Polish, Portuguese, Russian, Spanish), English otherwise</string>
     <string name="language_partial_note">Other languages: Spotify\'s own labels are translated, Spotless\'s texts stay in English.</string>
+    <string name="language_partial_header">Partly translated</string>
+    <string name="language_partial_percent">%1$d%% translated</string>
+    <string name="language_partial_footer">The parts of Spotless that aren\'t translated yet show in English.</string>
     <string name="restart_player_title">Restart the player</string>
     <string name="restart_player_detail">If the music stops responding: reloads Spotify\'s player</string>
     <string name="ad_playing">Advertisement</string>

@@ -1504,30 +1504,39 @@ private fun RotationPage(back: () -> Unit) {
     }
 }
 
-/** "App language": Automatic (French or English) or any language with Spotify's labels. */
+/**
+ * "App language": Automatic, then the languages Spotless is translated into, then a group of
+ * the partly translated ones, each with how much of the app it covers (the rest shows in English).
+ */
 @Composable
 private fun LanguagePage(back: () -> Unit) {
     val ctx = LocalContext.current
     val current = remember { com.music.spotui.data.AppLanguage.current(ctx) }
     val auto = stringResource(R.string.language_auto)
-    fun label(tag: String) = if (tag == com.music.spotui.data.AppLanguage.SYSTEM) auto else com.music.spotui.data.AppLanguage.nativeName(tag)
+    val lang = com.music.spotui.data.AppLanguage
+    fun label(tag: String) = if (tag == lang.SYSTEM) auto else lang.nativeName(tag)
+    val (full, partial) = remember { lang.AVAILABLE.partition { lang.coverage(it) >= lang.TRANSLATED } }
+    @Composable
+    fun choice(tag: String, detail: String?) = ImmersiveChoiceRow(
+        label(tag), selected = tag == current, detail = detail,
+        onClick = {
+            if (tag != current) {
+                lang.apply(ctx, tag)
+                // Screens take the new language when the activity is rebuilt.
+                generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }
+                    .filterIsInstance<android.app.Activity>().firstOrNull()?.recreate()
+            }
+        },
+    )
     ImmersivePage(title = stringResource(R.string.settings_item_app_language_title), onBack = back) {
-        immersiveGroup("choices", footerRes = R.string.language_partial_note) {
-            com.music.spotui.data.AppLanguage.AVAILABLE.forEach { tag ->
-                row {
-                    ImmersiveChoiceRow(
-                        label(tag), selected = tag == current,
-                        detail = if (tag == com.music.spotui.data.AppLanguage.SYSTEM) stringResource(R.string.language_auto_detail) else null,
-                        onClick = {
-                            if (tag != current) {
-                                com.music.spotui.data.AppLanguage.apply(ctx, tag)
-                                // Screens take the new language when the activity is rebuilt.
-                                generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }
-                                    .filterIsInstance<android.app.Activity>().firstOrNull()?.recreate()
-                            }
-                        },
-                    )
-                }
+        immersiveGroup("choices") {
+            full.forEach { tag ->
+                row { choice(tag, if (tag == lang.SYSTEM) stringResource(R.string.language_auto_detail) else null) }
+            }
+        }
+        if (partial.isNotEmpty()) immersiveGroup("partial", headerRes = R.string.language_partial_header, footerRes = R.string.language_partial_footer) {
+            partial.forEach { tag ->
+                row { choice(tag, stringResource(R.string.language_partial_percent, lang.coverage(tag))) }
             }
         }
     }

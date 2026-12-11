@@ -21,6 +21,28 @@ val automixLab = findProperty("automixLab") != null
 val RELEASE_ABIS = listOf("arm64-v8a", "armeabi-v7a")
 val ABI_NAMES = mapOf("arm64-v8a" to "ARMv8", "armeabi-v7a" to "ARMv7")
 
+// How much of the app each language translates (percent of the English strings and plurals),
+// worked out from res/ at build time so it can never be out of date. A regional folder
+// (fr-rCA) also reads its parent's strings, as Android does; zh-rTW and zh-rHK do not fall
+// back to values-zh (Simplified), so they only count their own. The Immersive language
+// picker shows the figure for every language below 90 %.
+fun translationCoverage(res: File): String {
+    val entry = Regex("""<(string|plurals)\s+name="([^"]+)"([^>]*)>""")
+    fun keys(dir: File): Set<String> = dir.listFiles { f -> f.extension == "xml" }.orEmpty().flatMap { f ->
+        entry.findAll(f.readText()).filter { "translatable=\"false\"" !in it.groupValues[3] }.map { it.groupValues[2] }.toList()
+    }.toSet()
+    val english = keys(File(res, "values"))
+    if (english.isEmpty()) return ""
+    val folders = res.listFiles { f -> f.isDirectory && f.name.startsWith("values-") }.orEmpty()
+        .associate { it.name.removePrefix("values-") to keys(it) }.filterValues { it.isNotEmpty() }
+    return folders.keys.sorted().joinToString(";") { q ->
+        val parent = q.substringBefore("-r").takeIf { it != q && !q.startsWith("zh-") }
+        val own = folders.getValue(q) + (parent?.let { if (it == "en") english else folders[it] }.orEmpty())
+        val tag = q.replace("-r", "-").let { if (it == "iw") "he" else if (it == "in") "id" else it }
+        "$tag=${own.count { it in english } * 100 / english.size}"
+    }
+}
+
 android {
     testOptions {
         unitTests {
@@ -52,6 +74,7 @@ android {
         // GitHub "owner/repo" whose releases the app checks for updates. CI sets it to the
         // repository it builds; -PupdateRepo / MYSPOTI_UPDATE_REPO still override it.
         buildConfigField("String", "UPDATE_REPO", "\"${(findProperty("updateRepo") as String?) ?: System.getenv("MYSPOTI_UPDATE_REPO") ?: "SuvenSeo/Myspoti"}\"")
+        buildConfigField("String", "TRANSLATION_COVERAGE", "\"${translationCoverage(file("src/main/res"))}\"")
         // -Pabis=arm64-v8a: one APK for one phone (the test builds). Without it, the ABI splits below.
         (findProperty("abis") as String?)?.let { ndk { abiFilters += it.split(",") } }
         // On-device tests (codecs): ./gradlew connectedDebugAndroidTest
