@@ -55,13 +55,14 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             // The screenshot tests compare each capture with its reference under src/test/screenshots,
-            // and a difference fails the test (the new image and the difference are written next to
-            // it). A capture with no reference yet records one. -PrecordScreenshots rewrites them all,
-            // after a change meant to alter a screen.
-            val recordScreenshots = project.findProperty("recordScreenshots") != null
+            // and a difference fails the test. With no references there yet (or -PrecordScreenshots,
+            // after a change meant to alter a screen) they record instead: Roborazzi's verify fails
+            // a capture whose reference is missing. CI's baselines job records and commits them.
+            val recordScreenshots = project.findProperty("recordScreenshots") != null ||
+                file("src/test/screenshots").listFiles { f -> f.extension == "png" }.isNullOrEmpty()
             all {
-                it.systemProperty("roborazzi.test.record", "true")
-                if (!recordScreenshots) it.systemProperty("roborazzi.test.verify", "true")
+                if (recordScreenshots) it.systemProperty("roborazzi.test.record", "true")
+                else it.systemProperty("roborazzi.test.verify", "true")
             }
         }
     }

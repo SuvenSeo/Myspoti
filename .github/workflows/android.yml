@@ -103,12 +103,11 @@ jobs:
         with:
           packages: "platforms;android-37.0 build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v6
-      # No baseline yet: write it (and keep it as an artifact to commit) instead of failing on
-      # every finding the app already has.
+      # No baseline yet: the baselines job writes and commits it; until then there is nothing to hold to.
       - name: Lint
         run: |
           if [ -f app/lint-baseline.xml ]; then ./gradlew :app:lintDebug
-          else ./gradlew :app:updateLintBaseline; fi
+          else echo "No lint baseline yet: the baselines job records it."; fi
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
@@ -119,14 +118,40 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  # Dependency verification (base/gradle/verification-metadata.xml) and the wrapper's checksum.
-  # While the metadata file is missing, this job writes it from every task the other jobs and
-  # release.yml run, and keeps it as an artifact to commit. Verification stays lenient
-  # (base/gradle.properties) until a run shows no failures; then it can be made strict.
-  supply-chain:
+  # The wrapper's checksum: the published SHA-256 of the distribution in gradle-wrapper.properties,
+  # next to the one of the zip the wrapper downloaded. With distributionSha256Sum set, the wrapper
+  # itself refuses a different zip.
+  wrapper-checksum:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Wrapper checksum
+        run: |
+          ./gradlew --version >/dev/null
+          url=$(sed -n 's/^distributionUrl=//p' gradle/wrapper/gradle-wrapper.properties | sed 's/\\:/:/')
+          zip=$(find ~/.gradle/wrapper/dists -name "$(basename "$url")" | head -1)
+          echo "WRAPPER_PUBLISHED=$(curl -fsSL "$url.sha256")"
+          if [ -n "$zip" ]; then echo "WRAPPER_LOCAL=$(sha256sum "$zip" | cut -d' ' -f1)"; fi
+
+  # References that are recorded, not written by hand: the screenshot goldens
+  # (base/app/src/test/screenshots), the lint baseline (base/app/lint-baseline.xml) and the
+  # dependency verification metadata (base/gradle/verification-metadata.xml). Whichever is missing
+  # on a pull request from this repository is recorded here and committed to its branch; the next
+  # push is checked against them. Verification stays lenient (base/gradle.properties) until a run
+  # shows no failures.
+  baselines:
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref }}
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -135,25 +160,19 @@ jobs:
         with:
           packages: "platforms;android-37.0 build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v6
-      - name: Verification metadata
+      - name: Record what is missing
         run: |
+          if [ -z "$(ls app/src/test/screenshots/*.png 2>/dev/null)" ]; then
+            ./gradlew :app:testDebugUnitTest -PrecordScreenshots --continue || true
+          fi
+          if [ ! -f app/lint-baseline.xml ]; then ./gradlew :app:updateLintBaseline || true; fi
           if [ ! -f gradle/verification-metadata.xml ]; then
             ./gradlew --write-verification-metadata sha256 unitTests engineFreeCheck assembleDebug assembleRelease :app:lintDebug --continue || true
           fi
-      - name: Wrapper checksum
+      - name: Commit them
         run: |
-          url=$(sed -n 's/^distributionUrl=//p' gradle/wrapper/gradle-wrapper.properties | sed 's/\\:/:/')
-          zip=$(find ~/.gradle/wrapper/dists -name "$(basename "$url")" | head -1)
-          published=$(curl -fsSL "$url.sha256")
-          echo "published=$published"
-          if [ -n "$zip" ]; then echo "local=$(sha256sum "$zip" | cut -d' ' -f1)"; fi
-          echo "$published" > wrapper-sha256.txt
-      - uses: actions/upload-artifact@v7
-        if: ${{ always() }}
-        with:
-          name: supply-chain
-          path: |
-            base/gradle/verification-metadata.xml
-            base/wrapper-sha256.txt
-          retention-days: 14
-          if-no-files-found: ignore
+          git add app/src/test/screenshots app/lint-baseline.xml gradle/verification-metadata.xml 2>/dev/null || true
+          if git diff --cached --quiet; then echo "Nothing to record."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Record screenshot goldens, lint baseline and dependency verification metadata"
+          git push
