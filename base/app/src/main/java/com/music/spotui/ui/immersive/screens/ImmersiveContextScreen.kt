@@ -1226,7 +1226,7 @@ private fun HeaderOwnerAndMeta(
     // One line of the owner: the accent on the page this app had, a softer white on the Apple page.
     val ownerStyle = if (apple) Immersive.Subhead.copy(fontSize = 15.sp, lineHeight = 20.sp, color = Immersive.Text.copy(alpha = 0.7f))
         else Immersive.Headline.copy(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal, color = Immersive.AccentInk)
-    val metaStyle = if (apple) Immersive.Caption.copy(fontSize = 12.sp, color = Immersive.TextTertiary)
+    val metaStyle = if (apple) Immersive.Caption.copy(fontSize = 12.sp, color = if (Immersive.light) Immersive.Text.copy(alpha = 0.70f) else Immersive.TextTertiary)
         else Immersive.Caption.copy(fontWeight = FontWeight.Medium)
     if (members.size > 1) {
         // Collaborative: everyone who adds to it, their faces overlapping; a tap lists them.

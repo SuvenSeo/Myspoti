@@ -95,9 +95,47 @@ fun WelcomeScreen(onLogin: () -> Unit) {
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
 
+    WelcomePhoneContent(
+        animate = !reduced && !aboutOpen && lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
+        reduced = reduced,
+        onLogin = onLogin,
+        onAbout = { aboutOpen = true },
+    )
+    if (aboutOpen) {
+        AlertDialog(
+            onDismissRequest = { aboutOpen = false },
+            containerColor = Color(0xFF2D1D1D),
+            title = {
+                Text(stringResource(R.string.welcome_intro_about), color = WelcomeInk,
+                    fontFamily = WelcomeTypeface.display, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.welcome_intro_about_body), color = WelcomeSecondaryInk,
+                        fontFamily = SpotlessBodyFont)
+                    Text(stringResource(R.string.welcome_intro_credits), color = WelcomeInk,
+                        fontFamily = SpotlessBodyFont, fontWeight = FontWeight.SemiBold)
+                    ArtworkCredits()
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { aboutOpen = false }) {
+                    Text(stringResource(R.string.done), color = WelcomeInk, fontFamily = SpotlessBodyFont)
+                }
+            },
+        )
+    }
+}
+
+/**
+ * The phone entry controls, with independent actions. The platform dialog lives in
+ * the host, so its real window is tested on signed Android rather than in a JVM shadow.
+ */
+@Composable
+internal fun WelcomePhoneContent(animate: Boolean, reduced: Boolean, onLogin: () -> Unit, onAbout: () -> Unit) {
     Box(Modifier.fillMaxSize().background(WelcomeBase)) {
         WelcomeArtwork(
-            animate = !reduced && !aboutOpen && lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
+            animate = animate,
             modifier = Modifier.fillMaxSize(),
         )
         Box(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 22.dp)) {
@@ -139,7 +177,7 @@ fun WelcomeScreen(onLogin: () -> Unit) {
                     WelcomeGlassButton(stringResource(R.string.welcome_intro_continue), primary = true,
                         reduced = reduced, onClick = onLogin)
                     WelcomeGlassButton(stringResource(R.string.welcome_intro_about), primary = false,
-                        reduced = reduced, onClick = { aboutOpen = true })
+                        reduced = reduced, onClick = onAbout)
                 }
                 Text(
                     stringResource(R.string.welcome_privacy),
@@ -152,30 +190,6 @@ fun WelcomeScreen(onLogin: () -> Unit) {
                 )
             }
         }
-    }
-    if (aboutOpen) {
-        AlertDialog(
-            onDismissRequest = { aboutOpen = false },
-            containerColor = Color(0xFF2D1D1D),
-            title = {
-                Text(stringResource(R.string.welcome_intro_about), color = WelcomeInk,
-                    fontFamily = WelcomeTypeface.display, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.welcome_intro_about_body), color = WelcomeSecondaryInk,
-                        fontFamily = SpotlessBodyFont)
-                    Text(stringResource(R.string.welcome_intro_credits), color = WelcomeInk,
-                        fontFamily = SpotlessBodyFont, fontWeight = FontWeight.SemiBold)
-                    ArtworkCredits()
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { aboutOpen = false }) {
-                    Text(stringResource(R.string.done), color = WelcomeInk, fontFamily = SpotlessBodyFont)
-                }
-            },
-        )
     }
 }
 

@@ -425,7 +425,7 @@ private val AppleRowCoverShape = RoundedCornerShape(5.dp)
 
 /** A row's title and artist, as the Apple Music app sets them: quieter than the page's titles. */
 private val AppleRowTitle = Immersive.Body.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-private val AppleRowSubtitle = Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Immersive.Text.copy(alpha = 0.55f))
+private val AppleRowSubtitle = Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Immersive.Text.copy(alpha = if (Immersive.light) 0.70f else 0.55f))
 
 /** The wash of a page with no cover of its own (Liked Songs), taken from its sleeve's gradient. */
 private val LikedWash = com.music.spotui.ui.immersive.ImmersiveIdentity.LikedWash
@@ -460,6 +460,9 @@ internal fun ApplePageWash(palette: MeshPalette, trackKey: Any?, tint: Color, mo
             colorFadeMillis = 900,
             modifier = Modifier.fillMaxSize(),
         )
+        // The mesh is painted at different times as its palette loads. Always place
+        // a pale veil over it in light mode so dark type never sits on a dark patch.
+        if (Immersive.light) Box(Modifier.fillMaxSize().background(Immersive.Page.copy(alpha = 0.84f)))
         // The list stands on the wash, so it deepens towards the foot of the page: the sleeve's own
         // colour, darkened, which keeps white rows legible over a pale cover without the ground
         // ever turning black.
