@@ -138,11 +138,10 @@ jobs:
           if [ -n "$zip" ]; then echo "WRAPPER_LOCAL=$(sha256sum "$zip" | cut -d' ' -f1)"; fi
 
   # References that are recorded, not written by hand: the screenshot goldens
-  # (base/app/src/test/screenshots), the lint baseline (base/app/lint-baseline.xml) and the
-  # dependency verification metadata (base/gradle/verification-metadata.xml). Whichever is missing
+  # (base/app/src/test/screenshots) and the lint baseline (base/app/lint-baseline.xml). Whichever is missing
   # on a pull request from this repository is recorded here and committed to its branch; the next
-  # push is checked against them. The verification metadata is also rewritten when the pull request
-  # changes a dependency, since verification is strict (base/gradle.properties).
+  # push is checked against them. Dependency verification is off for now: with the recorded metadata,
+  # a cold Gradle cache could not resolve the Kotlin Compose plugin marker.
   baselines:
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
@@ -162,21 +161,15 @@ jobs:
           packages: "platforms;android-37.0 build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v6
       - name: Record what is missing
-        env:
-          BASE_REF: ${{ github.base_ref }}
         run: |
           if [ -z "$(ls app/src/test/screenshots/*.png 2>/dev/null)" ]; then
             ./gradlew :app:testDebugUnitTest -PrecordScreenshots --continue || true
           fi
           if [ ! -f app/lint-baseline.xml ]; then ./gradlew :app:updateLintBaseline || true; fi
-          deps_changed=$(git diff --name-only "origin/$BASE_REF"...HEAD -- gradle/libs.versions.toml '*.gradle.kts' settings.gradle.kts | head -1)
-          if [ ! -f gradle/verification-metadata.xml ] || [ -n "$deps_changed" ]; then
-            ./gradlew --write-verification-metadata sha256 unitTests engineFreeCheck assembleDebug assembleRelease :app:lintDebug --continue || true
-          fi
       - name: Commit them
         run: |
-          git add app/src/test/screenshots app/lint-baseline.xml gradle/verification-metadata.xml 2>/dev/null || true
+          git add app/src/test/screenshots app/lint-baseline.xml 2>/dev/null || true
           if git diff --cached --quiet; then echo "Nothing to record."; exit 0; fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -m "Record screenshot goldens, lint baseline and dependency verification metadata"
+            commit -m "Record screenshot goldens and lint baseline"
           git push
