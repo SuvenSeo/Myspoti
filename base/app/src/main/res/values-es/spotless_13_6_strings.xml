@@ -32,4 +32,8 @@
     <string name="setup_ready_title">Todo listo</string>
     <string name="setup_ready_subtitle">Tres cosas que saber. La calidad de sonido y lo demás están en Ajustes cuando quieras.</string>
     <string name="setup_ready_start">Empezar a escuchar</string>
+    <string name="immersive_setting_spoken_intros">Presentaciones habladas</string>
+    <string name="immersive_setting_mix_early">Empezar mezclas en un cambio de sección</string>
+    <string name="immersive_setting_mix_eq">Cambio de graves y filtros</string>
+    <string name="immersive_continue_title">Continuar desde otro dispositivo</string>
 </resources>

@@ -35,4 +35,8 @@
     <string name="setup_ready_title">Всё готово</string>
     <string name="setup_ready_subtitle">Три вещи, которые стоит знать. Качество звука и остальное — в Настройках.</string>
     <string name="setup_ready_start">Начать слушать</string>
+    <string name="immersive_setting_spoken_intros">Голосовые представления</string>
+    <string name="immersive_setting_mix_early">Начинать сведение на смене части</string>
+    <string name="immersive_setting_mix_eq">Смена баса и фильтры</string>
+    <string name="immersive_continue_title">Продолжить с другого устройства</string>
 </resources>

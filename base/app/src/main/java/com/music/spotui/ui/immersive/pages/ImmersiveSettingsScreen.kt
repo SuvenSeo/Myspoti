@@ -415,7 +415,7 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
             row {
                 val dj = com.music.spotui.data.preferences.DjPref.strength
                 ImmersiveSwitchRow(
-                    stringResource(R.string.settings_dj),
+                    stringResource(R.string.immersive_setting_spoken_intros),
                     checked = dj != com.music.spotui.data.dj.DjStrength.OFF,
                     onChecked = {
                         com.music.spotui.data.preferences.DjPref.setStrength(
@@ -547,7 +547,7 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
             }
             row {
                 ImmersiveGroupRow(
-                    stringResource(R.string.handoff_title),
+                    stringResource(R.string.immersive_continue_title),
                     detail = stringResource(R.string.handoff_settings_detail),
                     chevron = true,
                     onClick = { navController.navigate(Routes.Handoff.route) },
@@ -754,7 +754,7 @@ private fun CrossfadePage(back: () -> Unit) {
             row {
                 ImmersiveSwitchRow(stringResource(R.string.settings_automix_segue), checked = automix.segue,
                     onChecked = automix::changeSegue, detail = stringResource(R.string.settings_automix_segue_detail))
-                ImmersiveSwitchRow(stringResource(R.string.settings_automix_session), checked = automix.sessionDj,
+                ImmersiveSwitchRow(stringResource(R.string.immersive_setting_mix_early), checked = automix.sessionDj,
                     onChecked = automix::changeSessionDj, detail = stringResource(R.string.settings_automix_session_detail))
             }
             row {
@@ -770,7 +770,7 @@ private fun CrossfadePage(back: () -> Unit) {
                     onChecked = automix::changeHarmonic, detail = stringResource(R.string.settings_automix_harmonic_detail))
             }
             row {
-                ImmersiveSwitchRow(stringResource(R.string.settings_automix_eq), checked = automix.djEq,
+                ImmersiveSwitchRow(stringResource(R.string.immersive_setting_mix_eq), checked = automix.djEq,
                     onChecked = automix::changeDjEq, detail = stringResource(R.string.settings_automix_eq_detail))
             }
             row {

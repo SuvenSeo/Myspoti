@@ -12,6 +12,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 - **Clearer words:** Each setting's description is one short sentence, and import or loading failures say what happened in plain words instead of showing technical error text.
 - **Offline:** When the phone has no connection, a small Offline pill shows under the top bar, Home starts with your downloads, and songs that need a connection are dimmed and say so.
 - **Setup:** A fresh Immersive setup is two steps: pick the look on its live preview, then Ready. Notifications and Bluetooth are asked for the first time a download or a Bluetooth device needs them.
+- **Spotless's own colours and names:** In Immersive, Liked Songs has its own pink-to-amber art, and settings say what they do: Spoken introductions, Start mixes at a section change, Bass swap and filters, and Continue from another device.
 
 ## 13.5.0
 

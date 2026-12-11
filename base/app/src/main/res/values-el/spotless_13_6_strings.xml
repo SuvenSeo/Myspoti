@@ -31,4 +31,8 @@
     <string name="setup_ready_title">Είστε έτοιμοι</string>
     <string name="setup_ready_subtitle">Τρία πράγματα να ξέρετε. Η ποιότητα ήχου και τα υπόλοιπα είναι στις Ρυθμίσεις.</string>
     <string name="setup_ready_start">Ξεκινήστε την ακρόαση</string>
+    <string name="immersive_setting_spoken_intros">Εκφωνούμενες εισαγωγές</string>
+    <string name="immersive_setting_mix_early">Έναρξη μίξης σε αλλαγή ενότητας</string>
+    <string name="immersive_setting_mix_eq">Εναλλαγή μπάσων και φίλτρα</string>
+    <string name="immersive_continue_title">Συνέχεια από άλλη συσκευή</string>
 </resources>
