@@ -41,8 +41,12 @@ object LastExit {
             }
             previous?.uncaughtException(thread, error)
         }
-        runCatching { reportCrashFile(app) }
-        runCatching { reportExitInfo(app) }
+        // Read on a background thread: after an ANR the trace is the whole dump of every thread
+        // (1 to 5 MB), and reading it here held up the very launch most likely to freeze again.
+        Thread({
+            runCatching { reportCrashFile(app) }
+            runCatching { reportExitInfo(app) }
+        }, "last-exit").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
     }
 
     private fun reportCrashFile(context: Context) {
@@ -74,9 +78,11 @@ object LastExit {
             Logbook.log("previous exit at $at: $reason${e.description?.let { " ($it)" } ?: ""}")
             // An ANR's trace: the main thread's stack is what was holding it.
             if (e.reason == ApplicationExitInfo.REASON_ANR) runCatching {
-                val trace = e.traceInputStream?.bufferedReader()?.use { it.readText() } ?: return@runCatching
-                val main = trace.substringAfter("\"main\"", "").lineSequence().take(30).toList()
-                main.forEach { Logbook.log("  $it") }
+                // Only the main thread's section, read line by line up to it and 30 lines of it.
+                e.traceInputStream?.bufferedReader()?.use { reader ->
+                    reader.lineSequence().dropWhile { !it.startsWith("\"main\"") }.take(31).drop(1)
+                        .forEach { Logbook.log("  $it") }
+                }
             }
             // A native crash's record is Android's tombstone (a protobuf): its readable strings, the
             // abort message, the signal and the stack's libraries and functions, say where it was

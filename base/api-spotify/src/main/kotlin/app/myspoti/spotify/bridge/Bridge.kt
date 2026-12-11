@@ -42,9 +42,13 @@ class Bridge(private val host: BridgeHost, scope: CoroutineScope) {
     val events: SharedFlow<Pair<String, JsonElement>> = _events
 
     init {
-        scope.launch {
+        // Off the main thread: every page answer (a Home feed, a playlist page: hundreds of KB of
+        // JSON) is parsed here, and parsing it on the UI thread dropped frames while pages loaded.
+        // One collector, so messages are still handled in order; waiting calls are completed from
+        // here (CompletableDeferred is thread-safe) and events reach their collectors' own threads.
+        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
             // A message the bridge did not write (another script, a future page) must never
-            // end this collector: it runs on the main thread, where a throw kills the app.
+            // end this collector.
             host.messages.collect { raw ->
                 runCatching { handle(raw) }.onFailure { logger?.invoke("page message dropped: ${it.message}") }
             }
