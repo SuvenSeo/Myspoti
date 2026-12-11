@@ -41,7 +41,7 @@ class SpotifyApi(
     /** Keeps the client token across launches (see [app.myspoti.spotify.gql.ClientTokenStore]). */
     tokenStore: app.myspoti.spotify.gql.ClientTokenStore? = null,
 ) : MyspotiApi {
-    val bridge = Bridge(host, scope)
+    val bridge = Bridge(host, scope, kotlinx.coroutines.Dispatchers.Default)
     val http = SpotifyHttp(http, bridge, language, userAgent, deviceId ?: java.util.UUID.randomUUID().toString(), tokenStore)
     @Volatile private var currentOps: GqlOps = ops
     /** The operation table in use; [updateOps] swaps it when Spotify ships a new build. */

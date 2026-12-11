@@ -26,7 +26,13 @@ import java.util.concurrent.atomic.AtomicInteger
 class BridgeException(message: String) : Exception(message)
 
 /** Request/response over a [BridgeHost], plus the page's pushed events. */
-class Bridge(private val host: BridgeHost, scope: CoroutineScope) {
+class Bridge(
+    private val host: BridgeHost,
+    scope: CoroutineScope,
+    /** Where page messages are parsed. The app passes Dispatchers.Default; tests keep the
+     * scope's own thread so each message is handled in step with the test. */
+    parseContext: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
+) {
     private val ids = AtomicInteger(0)
 
     /** Diagnostics: receives one line per call, result and page message. */
@@ -46,7 +52,7 @@ class Bridge(private val host: BridgeHost, scope: CoroutineScope) {
         // JSON) is parsed here, and parsing it on the UI thread dropped frames while pages loaded.
         // One collector, so messages are still handled in order; waiting calls are completed from
         // here (CompletableDeferred is thread-safe) and events reach their collectors' own threads.
-        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+        scope.launch(parseContext) {
             // A message the bridge did not write (another script, a future page) must never
             // end this collector.
             host.messages.collect { raw ->
