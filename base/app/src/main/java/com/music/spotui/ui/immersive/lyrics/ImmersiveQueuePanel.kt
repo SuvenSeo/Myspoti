@@ -85,6 +85,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -416,6 +417,7 @@ fun ImmersiveQueuePanel(
                             if (!song.playingState.value) SongPlayer.play()
                         },
                         onLongClick = { menuSong = nowPlayingSong(playerViewModel) },
+                        plate = if (editorial) Immersive.Text.copy(alpha = 0.06f) else null,
                         modifier = queueMotion().then(
                             if (editorial) Modifier.clip(RoundedCornerShape(14.dp)).background(Immersive.Text.copy(alpha = 0.06f))
                             else Modifier,
@@ -895,6 +897,8 @@ private fun QueueRow(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     handle: (@Composable () -> Unit)? = null,
+    /** The tint drawn behind the row, if any: the playing title is deepened to read on it. */
+    plate: Color? = null,
 ) {
     // What TalkBack says of the row that is playing, in place of the level meter's own name.
     val nowPlaying = stringResource(R.string.immersive_queue_now_playing)
@@ -932,7 +936,12 @@ private fun QueueRow(
             Text(
                 text = title,
                 style = Immersive.Body,
-                color = if (isCurrent) Immersive.AccentInk else Immersive.Text,
+                color = when {
+                    !isCurrent -> Immersive.Text
+                    // On the plate the page's ink measures under 4.5:1 in light: measure it on the plate itself.
+                    plate != null -> Immersive.inkOn(Immersive.Accent, plate.compositeOver(Immersive.Page))
+                    else -> Immersive.AccentInk
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
