@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_labs_title">实验室</string>
-    <string name="settings_labs_row_detail">正在试用的外观和功能</string>
-    <string name="settings_labs_detail">它们可能会在以后的版本中改变或移除。</string>
     <string name="settings_show_all_title">显示所有设置</string>
     <string name="settings_show_all_detail">关闭时，设置只显示大多数人会更改的项。搜索仍能找到每一项设置。</string>
     <string name="language_partial_header">部分翻译</string>

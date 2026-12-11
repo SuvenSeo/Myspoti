@@ -2514,6 +2514,20 @@ object SongPlayer {
         pushNotification(null, boundState?.likeState?.value ?: false)
     }
 
+    /**
+     * The queue's Reshuffle: the songs after this one dealt again in a new order, shuffle staying
+     * on. The local queue shuffles again at once; Spotless's own shuffle deals a new order from the
+     * next song; Spotify's shuffle is turned off and on, which makes the page deal again.
+     */
+    fun reshuffle() {
+        Haptics.toggle(true)
+        when {
+            LocalPlayer.active.value -> { LocalPlayer.setShuffle(false); LocalPlayer.setShuffle(true) }
+            AppShuffle.toggle(true) -> Unit
+            else -> { setPageShuffle(false); setPageShuffle(true) }
+        }
+    }
+
     /** Spotify's own shuffle, set on the page (Myspoti's, [AppShuffle], keeps it off). */
     internal fun setPageShuffle(on: Boolean) {
         shuffleWanted = on

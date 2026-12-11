@@ -26,8 +26,6 @@ import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import com.music.spotui.ui.theme.AppBackground
-import com.music.spotui.data.preferences.ImmersiveTabSpringPref
-import com.music.spotui.data.preferences.ImmersiveEditionPref
 import com.music.spotui.ui.immersive.motion.AlbumArtworkPage
 import com.music.spotui.ui.immersive.motion.ImmersiveAlbumCoverHost
 import com.music.spotui.ui.immersive.motion.LocalAlbumArtworkPage
@@ -65,7 +63,7 @@ fun MyNavHost(
     val immersive = isImmersive()
     val reduceMotion = com.music.spotui.ui.look.rememberReduceMotion()
     com.music.spotui.ui.components.ArtistChooserHost()
-    ImmersiveAlbumCoverHost(immersive && ImmersiveEditionPref.on && !reduceMotion) {
+    ImmersiveAlbumCoverHost(immersive && !reduceMotion) {
         MyNavHostContent(navHostController, modifier, immersive, reduceMotion)
     }
 }
@@ -83,7 +81,8 @@ private fun MyNavHostContent(
     // transitions keep the same lambdas, so a switch never rebuilds the graph (or the back stack).
     val immersiveState = androidx.compose.runtime.rememberUpdatedState(immersive)
     val reduceState = androidx.compose.runtime.rememberUpdatedState(reduceMotion)
-    val springTabsState = androidx.compose.runtime.rememberUpdatedState(ImmersiveTabSpringPref.on)
+    // Tabs slide with the spring (the Labs switch that held it back went in 13.6.0).
+    val springTabsState = androidx.compose.runtime.rememberUpdatedState(true)
 
     NavHost(
         navController = navHostController,
@@ -470,7 +469,7 @@ internal fun NavGraphBuilder.page(
     // given (the pages are opaque and full-screen), so the motion is the page's, driven here.
     val immersive = isImmersive()
     val reduced = immersive && com.music.spotui.ui.look.rememberReduceMotion()
-    val springTabPage = immersive && tabHost != null && ImmersiveTabSpringPref.on
+    val springTabPage = immersive && tabHost != null
     val tabIndex = TAB_ORDER.indexOf(route)
     val slide = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
     val legacySlide = !reduced && !springTabPage

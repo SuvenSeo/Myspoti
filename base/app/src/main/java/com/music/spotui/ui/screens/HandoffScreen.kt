@@ -101,7 +101,7 @@ fun HandoffScreen(navController: NavController) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.accessibility_navigate_back), tint = AppText)
             }
             Text(
-                stringResource(R.string.handoff_title), color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                stringResource(if (com.music.spotui.ui.navigation.isImmersive()) R.string.immersive_continue_title else R.string.handoff_title), color = AppText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
         }

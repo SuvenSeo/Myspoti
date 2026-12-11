@@ -41,7 +41,6 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.music.spotui.data.entity.LyricLine
 import com.music.spotui.data.entity.Lyrics
 import com.music.spotui.data.entity.SongsModel
-import com.music.spotui.data.preferences.ImmersiveGlassRefreshPref
 import com.music.spotui.data.preferences.PlayerStyle
 import com.music.spotui.data.preferences.PlayerStylePref
 import com.music.spotui.di.SongPlayer
@@ -82,7 +81,6 @@ class FullBleedPanelEntryTest {
     @After fun restoreQueue() {
         savedQueue?.let { queueState.value = it }
         PlayerStylePref.set(RuntimeEnvironment.getApplication(), PlayerStyle.ORIGINAL)
-        ImmersiveGlassRefreshPref.set(RuntimeEnvironment.getApplication(), false)
     }
 
     private fun show(
@@ -233,13 +231,8 @@ class FullBleedPanelEntryTest {
 
     @Test fun blackArtAndControlsShareOneDarkBackgroundInBothModes() {
         show(reduce = false, screenshots = true, initialShot = "dark-default", darkArtwork = true)
-        val control = control(R.string.immersive_player_play)
-        val before = control.bounds()
-        val app = RuntimeEnvironment.getApplication()
-        rule.runOnIdle { ImmersiveGlassRefreshPref.set(app, true) }
         draw(650)
         awaitDarkSleeve()
-        assertEquals(before.top, control.bounds().top, 1f)
         shot("dark-extended")
     }
 
@@ -354,24 +347,6 @@ class FullBleedPanelEntryTest {
         exercise(R.string.immersive_player_lyrics, R.string.immersive_player_lyrics_close, "fullBleedInlineLyrics", 600, "lyrics")
         exercise(R.string.immersive_player_queue, R.string.immersive_player_queue_close, "fullBleedInlineQueue", 600, "queue")
         shot("returned")
-    }
-
-    @Test fun optionalArtworkReachesFartherWithoutMovingTransport() {
-        show(reduce = false, screenshots = true, initialShot = "refresh-off")
-        val header = rule.onNodeWithTag("fullBleedTitleHeader")
-        val transport = control(R.string.immersive_player_play)
-        val originalTitle = header.bounds()
-        val originalTransport = transport.bounds()
-        val app = RuntimeEnvironment.getApplication()
-        rule.runOnIdle { ImmersiveGlassRefreshPref.set(app, true) }
-        draw(600)
-        assertTrue("the art/title boundary should extend down on this portrait screen", header.bounds().top > originalTitle.top)
-        assertEquals("transport stays anchored", originalTransport.top, transport.bounds().top, 1f)
-        shot("refresh-on")
-        exercise(R.string.immersive_player_queue, R.string.immersive_player_queue_close, "fullBleedInlineQueue", 600)
-        rule.runOnIdle { ImmersiveGlassRefreshPref.set(app, false) }
-        draw(600)
-        assertEquals("switching off restores the original height", originalTitle.top, header.bounds().top, 1f)
     }
 
     @Test fun footerLyricsAndQueueRemainInlineWithReducedMotion() {

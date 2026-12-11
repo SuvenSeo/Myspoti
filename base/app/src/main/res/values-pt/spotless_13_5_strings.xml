@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_labs_title">Labs</string>
-    <string name="settings_labs_row_detail">Visuais e funções em teste</string>
-    <string name="settings_labs_detail">Podem mudar ou desaparecer numa versão futura.</string>
     <string name="settings_show_all_title">Mostrar todas as definições</string>
     <string name="settings_show_all_detail">Desligado, as Definições mostram as que a maioria muda. A pesquisa encontra qualquer definição.</string>
     <string name="language_partial_header">Tradução parcial</string>

@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.semantics
@@ -80,7 +81,6 @@ import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
 import com.music.spotui.data.entity.withLikedFirst
 import com.music.spotui.data.entity.withoutDj
-import com.music.spotui.data.preferences.ImmersiveEditionPref
 import com.music.spotui.data.preferences.getRecentItems
 import com.music.spotui.di.Graph
 import com.music.spotui.di.SongPlayer
@@ -141,8 +141,9 @@ fun ImmersiveHomeScreen(navController: NavController) {
     LaunchedEffect(Unit) { ProfileCache.ensure(context) }
     // The inbox's unread count, for the bell in the header (see MessageStore.init).
     LaunchedEffect(Unit) { com.music.spotui.data.local.MessageStore.init(context) }
-    val frontRow = frontRowForFacet(ImmersiveEditionPref.on, facet)
-    val homeGlass = ImmersiveEditionPref.on && com.music.spotui.data.preferences.ImmersiveHomeGlassPref.on
+    val frontRow = frontRowForFacet(true, facet)
+    // Home's artwork runs under glass controls when Transparency is Glass (Settings > Display).
+    val homeGlass = com.music.spotui.data.preferences.TransparencyPref.current == com.music.spotui.data.preferences.Transparency.GLASS
     var recentsRefresh by remember { mutableStateOf(0) }
     // An old feed is read again when Home shows again (see HomeViewModel.refreshIfStale).
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -248,6 +249,8 @@ fun ImmersiveHomeScreen(navController: NavController) {
         Box(Modifier.fillMaxSize().layerBackdrop(atmosphere, drawToScreen = false).drawBehind { drawHomeWash(wash) })
         // Keep artwork and feed in the same shared recording, with the pinned controls outside it.
         // When Home Glass is off the list still records itself just as before.
+        val offline = com.music.spotui.data.Connection.offline
+        val hasDownloads by remember { derivedStateOf { com.music.spotui.data.offline.OfflineStore.tracks.isNotEmpty() } }
         Box(Modifier.fillMaxSize().then(if (homeGlass) Modifier.immersiveHazeSource() else Modifier)) {
             if (homeGlass) FrontRowAtmosphere(stageFrost, Modifier.fillMaxWidth().height(545.dp))
             // One sweep for every placeholder the feed draws while it loads (see ImmersiveSkeletonSweep).
@@ -290,6 +293,14 @@ fun ImmersiveHomeScreen(navController: NavController) {
                             FrontRowRecents(navController, frontRecents) { onHomeItemClick(navController, it) }
                         }
                     }
+                    // Offline: what plays from the phone comes first, the feed (if any was kept) after it.
+                    if (offline && hasDownloads) {
+                        item(key = "home:downloads", contentType = "home:downloads") {
+                            Box(arrivingRow()) {
+                                HomeCardGlass(atmosphere) { OfflineDownloadsShelf(navController) }
+                            }
+                        }
+                    }
                     when {
                         feed != null && feed.sections.isNotEmpty() -> {
                             renderedShortcuts?.let { tiles ->
@@ -315,6 +326,11 @@ fun ImmersiveHomeScreen(navController: NavController) {
                             item(key = "home:extensions", contentType = "home:extensions") {
                                 com.music.spotui.extensions.ExtensionBlocks(app.myspoti.extensions.Hook.HOME, app.myspoti.extensions.Surface.HOME, "{}")
                             }
+                        }
+                        offline -> item(key = "home:message", contentType = "home:message") {
+                            ImmersiveMessageState(
+                                message = stringResource(if (hasDownloads) R.string.immersive_offline_home else R.string.immersive_offline_home_empty),
+                            )
                         }
                         home is Response.Loading -> immersiveFeedSkeleton(firstIsHero = true)
                         else -> item(key = "home:message", contentType = "home:message") {
@@ -747,6 +763,57 @@ private fun ReportUsableImmersiveHome(
         if (activity == null || reportedHomeActivities.add(activity)) {
             app.myspoti.MyspotiApplication.markHomeUsable()
             activity?.reportFullyDrawn()
+        }
+    }
+}
+
+/**
+ * Offline, the first row of Home: every downloaded song in one tile (the Downloads page), then
+ * each album and playlist downloaded as a whole, newest first.
+ */
+@Composable
+private fun OfflineDownloadsShelf(navController: NavController) {
+    val store = com.music.spotui.data.offline.OfflineStore
+    val tracks = store.tracks
+    val lists by remember {
+        derivedStateOf {
+            com.music.spotui.data.offline.OfflineCollections.collections.values.mapNotNull { c ->
+                val mine = c.trackIds.mapNotNull { tracks[it] }
+                if (mine.isEmpty()) null else c to mine
+            }.sortedByDescending { (_, mine) -> mine.maxOf { it.addedAt } }
+        }
+    }
+    val newest by remember { derivedStateOf { tracks.values.maxByOrNull { it.addedAt } } }
+    fun cover(t: com.music.spotui.data.offline.OfflineTrack?): String? = t?.let {
+        store.coverFile(it)?.let { f -> android.net.Uri.fromFile(f).toString() } ?: it.coverUrl
+    }
+    val card = Modifier.width(com.music.spotui.ui.immersive.components.ImmersiveShelfCardWidth)
+    ImmersiveShelf(title = stringResource(R.string.immersive_offline_shelf)) {
+        item(key = "downloads") {
+            ImmersiveShelfCard(
+                title = stringResource(R.string.immersive_offline_all_downloads),
+                subtitle = pluralStringResource(R.plurals.immersive_offline_songs, tracks.size, tracks.size),
+                imageUrl = cover(newest),
+                onClick = { navController.navigate(Routes.Downloads.route) },
+                modifier = card.immersiveGlassSurface(Immersive.Card).padding(HomeCardInset),
+            )
+        }
+        items(lists.size, key = { lists[it].first.uri }) { i ->
+            val (c, mine) = lists[i]
+            ImmersiveShelfCard(
+                title = c.name,
+                subtitle = pluralStringResource(R.plurals.immersive_offline_songs, mine.size, mine.size),
+                imageUrl = cover(mine.first()),
+                onClick = {
+                    val id = c.uri.substringAfterLast(":")
+                    navController.navigate(when (c.type) {
+                        "album" -> albumRoute(c.name, mine.first().artist, id)
+                        "liked" -> Routes.Liked.route
+                        else -> playlistRoute(id, c.name)
+                    })
+                },
+                modifier = card.immersiveGlassSurface(Immersive.Card).padding(HomeCardInset),
+            )
         }
     }
 }

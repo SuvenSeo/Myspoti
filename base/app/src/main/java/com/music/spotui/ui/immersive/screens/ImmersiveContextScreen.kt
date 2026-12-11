@@ -200,7 +200,7 @@ internal fun ImmersiveContextPage(
     BoxWithConstraints(Modifier.fillMaxSize().background(Immersive.Page)) {
         // The Apple Music page draws its sleeve inset on a wash; the page this app had runs the
         // artwork to the screen's edges, so the size each is laid out to is its own.
-        val apple = com.music.spotui.data.preferences.ApplePagesPref.on
+        val apple = true
         val artSize = if (apple) appleSleeve(maxWidth, maxHeight) else albumSleeve(maxWidth, maxHeight)
         when (val r = resp) {
             is Response.Loading -> ContextLoading(navController, artSize, apple, sharedCover)
@@ -868,8 +868,8 @@ private fun ImmersiveContextContent(
     }
 }
 
-/** The wash behind Liked Songs' header, as the Classic page's purple-to-blue sleeve. */
-private val LikedTint = Color(0xFF4A3FA8)
+/** The wash behind Liked Songs' header, from Spotless's own Liked Songs sleeve. */
+private val LikedTint = com.music.spotui.ui.immersive.ImmersiveIdentity.LikedTint
 
 /**
  * Everything above the track list of the page this app always had: the place the full-bleed
@@ -1295,14 +1295,14 @@ private fun HeaderOwnerAndMeta(
     }
 }
 
-/** The Liked Songs artwork: purple-to-blue gradient with a white heart. */
+/** The Liked Songs artwork: Spotless's pink-to-amber sleeve with a white heart. */
 @Composable
 private fun LikedSleeve(modifier: Modifier, shape: Shape = SleeveShape) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5), Color(0xFFC4EFD9)))),
+            .background(com.music.spotui.ui.immersive.ImmersiveIdentity.LikedSleeve),
     ) {
         Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.fillMaxSize(0.4f))
     }

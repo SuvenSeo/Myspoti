@@ -2,6 +2,19 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 13.6.0
+
+- **Tablets and foldables:** In Immersive, a window 600 dp or wider puts the tabs in a rail on the left edge. From 840 dp, while a song is loaded, the queue and the mini player sit in a pane beside the page. The back swipe now pulls the player down with your finger before it closes, on Android versions that show predictive back.
+- **One Transparency setting:** Display has one choice, Glass, Frosted or Solid, in place of the separate liquid glass, solid surfaces and glass strength settings.
+- **Labs finished:** The Immersive looks that were in Labs are now the standard look: the refreshed glass bars, the fuller player and lyrics, colour-washed album and artist pages, and the springy tab bar. The Labs page is gone, and Bouncy motion now sits in Display.
+- **Seek bar:** The player's seek bar doubles in height under your thumb and its times brighten while you drag. Nothing around it moves.
+- **Queue:** Select several songs at once to play next or remove, and reshuffle the queue while shuffle is on.
+- **Installing an extension:** In Immersive, the install prompt is a full sheet. It shows who made the extension and how trusted its source is first, lists critical actions as red cards with the author's reason, folds the source and file hash under Details, and keeps Install within reach at the bottom.
+- **Clearer words:** Each setting's description is one short sentence, and import or loading failures say what happened in plain words instead of showing technical error text.
+- **Offline:** When the phone has no connection, a small Offline pill shows under the top bar, Home starts with your downloads, and songs that need a connection are dimmed and say so.
+- **Setup:** A fresh Immersive setup is two steps: pick the look on its live preview, then Ready. Notifications and Bluetooth are asked for the first time a download or a Bluetooth device needs them.
+- **Spotless's own colours and names:** In Immersive, Liked Songs has its own pink-to-amber art, and settings say what they do: Spoken introductions, Start mixes at a section change, Bass swap and filters, and Continue from another device.
+
 ## 13.5.0
 
 - **Safer updates:** The updater checks each download's SHA-256 against what GitHub reports, and before installing it checks that the APK is Spotless, is newer, and is signed with the same key. Every release also lists a SHA256SUMS.txt.

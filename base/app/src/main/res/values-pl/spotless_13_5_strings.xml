@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_labs_title">Labs</string>
-    <string name="settings_labs_row_detail">Wygląd i funkcje w fazie testów</string>
-    <string name="settings_labs_detail">Mogą się zmienić lub zniknąć w kolejnej wersji.</string>
     <string name="settings_show_all_title">Pokaż wszystkie ustawienia</string>
     <string name="settings_show_all_detail">Gdy wyłączone, Ustawienia pokazują te najczęściej zmieniane. Wyszukiwanie znajdzie każde ustawienie.</string>
     <string name="language_partial_header">Częściowo przetłumaczone</string>

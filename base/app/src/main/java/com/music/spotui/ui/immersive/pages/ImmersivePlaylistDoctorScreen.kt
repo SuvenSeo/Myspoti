@@ -166,7 +166,7 @@ fun ImmersivePlaylistDoctorScreen(navController: NavController) {
                 }
                 failure != null -> item(key = "doctor:failed") {
                     ImmersiveMessageState(
-                        message = stringResource(R.string.doctor_failed_detail, failure.orEmpty()),
+                        message = com.music.spotui.ui.immersive.components.ErrorCopy.of(failure.orEmpty()),
                         actionLabel = stringResource(R.string.home_retry),
                         onAction = { generation++ },
                     )

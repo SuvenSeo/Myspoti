@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
-import com.music.spotui.data.preferences.ImmersiveGlassRefreshPref
 import com.music.spotui.data.preferences.SolidSurfacesPref
 import com.music.spotui.ui.immersive.Immersive
 
@@ -22,7 +21,7 @@ internal fun Modifier.immersiveBrowsingChromeSurface(
     shape: Shape,
     interactionSource: InteractionSource? = null,
 ): Modifier {
-    if (!ImmersiveGlassRefreshPref.on || SolidSurfacesPref.on) {
+    if (SolidSurfacesPref.on) {
         return immersiveGlassSurface(shape, interactionSource = interactionSource)
     }
 
@@ -45,7 +44,7 @@ internal fun Modifier.immersiveBrowsingChromeSurface(
 /** Artwork stays prominent; repeated cards do not each need their own sample of the moving page. */
 @Composable
 internal fun Modifier.immersiveAlbumShelfSurface(shape: Shape): Modifier {
-    if (!ImmersiveGlassRefreshPref.on || SolidSurfacesPref.on) return immersiveGlassSurface(shape)
+    if (SolidSurfacesPref.on) return immersiveGlassSurface(shape)
     val tint = lerp(Immersive.Page, Immersive.Raised, if (Immersive.light) 0.50f else 0.28f)
     return clip(shape).background(tint).border(0.5.dp, Immersive.GlassEdge, shape)
 }

@@ -64,7 +64,6 @@ import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.AlbumsModel
 import com.music.spotui.data.entity.ArtistOverviewModel
 import com.music.spotui.data.entity.SongsModel
-import com.music.spotui.data.preferences.ApplePagesPref
 import com.music.spotui.di.Graph
 import com.music.spotui.di.Palette
 import com.music.spotui.di.SongPlayer
@@ -299,7 +298,8 @@ private fun ArtistOverviewContent(
     val titleTop = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
 
     val artistImage = overview.headerImage.ifBlank { overview.avatarImage }
-    val apple = ApplePagesPref.on
+    // Colour-washed pages, the default since the Labs switch went in 13.6.0.
+    val apple = true
     // The Apple page's wash comes from the photo, so its ground is the photo's second colour: the
     // same extraction an album page tints its wash with, cached for the page to open in colour.
     var tintTarget by remember(artistImage) { mutableStateOf(Palette.cachedSecond(artistImage) ?: Color(0xFF3A3A3A)) }

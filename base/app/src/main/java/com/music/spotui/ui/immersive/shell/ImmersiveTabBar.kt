@@ -86,7 +86,7 @@ fun immersiveTabBarHeight(): androidx.compose.ui.unit.Dp =
 @Composable
 private fun tabBarContentHeight(): Dp = tabBarHeight(androidx.compose.ui.platform.LocalDensity.current.fontScale)
 
-private val TabLabel = TextStyle(
+internal val TabLabel = TextStyle(
     fontFamily = ImmersiveSans,
     fontSize = 11.sp,
     lineHeight = 14.sp,
@@ -310,7 +310,7 @@ private fun tabLabel(item: Routes): String =
  * and it is what keeps the labels on a 320 dp phone.
  */
 @Composable
-private fun barLabel(item: Routes): String =
+internal fun barLabel(item: Routes): String =
     if (item == Routes.Library) stringResource(R.string.aa_library) else tabLabel(item)
 
 @Composable

@@ -81,6 +81,8 @@ object Immersive {
     val AccentInk: Color get() = inkOf(Accent)
     /** [color] as ink on the page: the colour in dark; in light, taken deeper until it clears 5:1 on [Raised]. */
     fun inkOf(color: Color): Color = if (light) deepen(color, Raised, 5f) else color
+    /** [color] as ink on an opaque [background] that is darker than [Raised] (a tinted plate): as [inkOf], measured there. */
+    fun inkOn(color: Color, background: Color): Color = if (light) deepen(color, background, 5f) else color
     /** The flat glass body with nothing to sample; black-based under the AMOLED setting, near-white in light. */
     val GlassFill: Color get() = if (light) Color(0xFFF4F4F7).copy(alpha = 0.88f)
         else (if (app.myspoti.power.EnergySettings.oledBlack) Color.Black else Color(0xFF2C2C34)).copy(alpha = 0.88f)

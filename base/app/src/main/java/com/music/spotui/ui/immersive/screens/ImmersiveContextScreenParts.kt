@@ -281,11 +281,9 @@ internal fun AlbumBackdrop(
         ) {
             Box(
                 Modifier.matchParentSize().background(
-                    if (isLiked) Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5), Color(0xFFC4EFD9)))
-                    // The Apple Music page: the sleeve's colour held down the page, never black.
-                    else if (com.music.spotui.data.preferences.ApplePagesPref.on)
-                        Brush.verticalGradient(listOf(lerp(tint, Immersive.Scrim, 0.05f), applePagePage(tint), applePagePage(tint)))
-                    else Brush.verticalGradient(listOf(lerp(tint, Immersive.Scrim, 0.1f), lerp(tint, Immersive.Scrim, 0.62f), Immersive.Page)),
+                    if (isLiked) com.music.spotui.ui.immersive.ImmersiveIdentity.LikedSleeve
+                    // The colour-washed page: the sleeve's colour held down the page, never black.
+                    else Brush.verticalGradient(listOf(lerp(tint, Immersive.Scrim, 0.05f), applePagePage(tint), applePagePage(tint))),
                 ),
             )
             when {
@@ -303,7 +301,7 @@ internal fun AlbumBackdrop(
             }
             // Dark over the status bar for the bar's controls, clear across the art, then the page
             // colour at full strength at the foot: no line where the artwork stops.
-            val ground = if (com.music.spotui.data.preferences.ApplePagesPref.on) applePagePage(tint) else Immersive.Page
+            val ground = applePagePage(tint)
             Box(
                 Modifier.matchParentSize().background(
                     Brush.verticalGradient(
@@ -430,7 +428,7 @@ private val AppleRowTitle = Immersive.Body.copy(fontSize = 15.sp, lineHeight = 2
 private val AppleRowSubtitle = Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Immersive.Text.copy(alpha = 0.55f))
 
 /** The wash of a page with no cover of its own (Liked Songs), taken from its sleeve's gradient. */
-private val LikedWash = listOf(Color(0xFF450AF5), Color(0xFF8E8EE5), Color(0xFF4A3FA8), Color(0xFF26195C))
+private val LikedWash = com.music.spotui.ui.immersive.ImmersiveIdentity.LikedWash
 
 /**
  * The ground of an Apple Music page: the sleeve's own colours blurred into a wash that runs the

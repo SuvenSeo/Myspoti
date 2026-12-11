@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_labs_title">Labs</string>
-    <string name="settings_labs_row_detail">Designs und Funktionen in der Erprobung</string>
-    <string name="settings_labs_detail">Diese können sich in einer späteren Version ändern oder wegfallen.</string>
     <string name="settings_show_all_title">Alle Einstellungen zeigen</string>
     <string name="settings_show_all_detail">Aus: Die Einstellungen zeigen, was die meisten ändern. Die Suche findet jede Einstellung.</string>
     <string name="language_partial_header">Teilweise übersetzt</string>

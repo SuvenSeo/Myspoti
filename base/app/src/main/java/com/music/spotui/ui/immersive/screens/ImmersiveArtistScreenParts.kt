@@ -395,7 +395,7 @@ internal fun ArtistLikedRow(title: String, subtitle: String, onClick: () -> Unit
             modifier = Modifier
                 .size(52.dp)
                 .clip(Immersive.CoverSmall)
-                .background(Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5), Color(0xFFC4EFD9)))),
+                .background(com.music.spotui.ui.immersive.ImmersiveIdentity.LikedSleeve),
         ) {
             Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
         }

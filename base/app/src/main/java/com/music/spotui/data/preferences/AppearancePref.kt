@@ -142,6 +142,36 @@ object SolidSurfacesPref {
 }
 
 /**
+ * "Transparency" (Settings > Display, Immersive look): one choice for how see-through the look's
+ * bars, sheets and plates are, in place of the five glass switches it had before 13.6.0.
+ * [GLASS] bends and blurs the page behind (Liquid Glass where the phone can, frost elsewhere) and
+ * lets Home's artwork run under its controls; [FROSTED] is the plain frost; [SOLID] is the opaque
+ * raised material (iOS calls it Reduce Transparency).
+ */
+enum class Transparency { GLASS, FROSTED, SOLID }
+
+/**
+ * The [Transparency] in use. Read from the switches it replaced ([SolidSurfacesPref],
+ * [LiquidGlassPref]), so everyone keeps the look they had: nothing is moved on update, and a
+ * choice here writes those switches. Compose state through them, so the app redraws at once.
+ */
+object TransparencyPref {
+    val current: Transparency
+        get() = when {
+            SolidSurfacesPref.on -> Transparency.SOLID
+            LiquidGlassPref.on -> Transparency.GLASS
+            else -> Transparency.FROSTED
+        }
+
+    fun set(c: Context, value: Transparency) {
+        SolidSurfacesPref.set(c, value == Transparency.SOLID)
+        LiquidGlassPref.set(c, value == Transparency.GLASS)
+        // The strength steps are gone with their row: a choice here is the material as tuned.
+        GlassIntensityPref.set(c, GlassIntensity.BALANCED)
+    }
+}
+
+/**
  * "Download lyrics with songs": a downloaded song's lyrics are looked up and kept with it, so the
  * lyrics show without a connection. On by default.
  */

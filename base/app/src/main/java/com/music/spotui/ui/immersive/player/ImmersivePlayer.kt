@@ -391,7 +391,7 @@ private fun AppleMusicPlayer(
     val sheetDrag = if (panel == Panel.NONE) Modifier.dragToClose() else Modifier
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     BoxWithConstraints(modifier.fillMaxSize().then(sheetDrag)) {
-        val extendedArt = com.music.spotui.data.preferences.ImmersiveGlassRefreshPref.on
+        val extendedArt = true
         // The artwork and title share an anchor; the compact screen/font-size limit below still
         // reserves the title's room when the screen is short.
         val expandedHeight = maxHeight * (APPLE_COVER_SHARE - 0.018f) + if (extendedArt) 12.dp else 0.dp
