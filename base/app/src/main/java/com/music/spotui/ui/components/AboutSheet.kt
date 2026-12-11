@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -88,6 +89,16 @@ internal fun AboutContent() {
         }
         Text(stringResource(R.string.about_free), color = LookMuted, fontSize = 13.sp,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp))
+        // GPL-3.0: the origin, the licence and where the source is, in the app itself.
+        Text(stringResource(R.string.about_provenance), color = LookMuted, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 20.dp))
+        val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+        Text(stringResource(R.string.about_source), color = LookText, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).clip(RoundedCornerShape(8.dp))
+                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                    runCatching { uriHandler.openUri("https://github.com/SuvenSeo/Myspoti") }
+                }
+                .padding(horizontal = 8.dp, vertical = 12.dp))
         UpdateSection()
     }
 }

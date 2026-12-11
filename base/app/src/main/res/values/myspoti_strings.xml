@@ -153,6 +153,8 @@
     <string name="about_github">Source code</string>
     <string name="about_github_detail">Releases, issues and code on GitHub</string>
     <string name="about_free">Free, open source and without ads. Not affiliated with Spotify.</string>
+    <string name="about_provenance">Spotless is based on Myspoti (github.com/kota-zo/myspoti). It is free software under the GNU GPL-3.0 licence and comes with no warranty.</string>
+    <string name="about_source">Source code</string>
     <string name="library_reorder_hint">Hold a playlist, then drag it to move it</string>
     <string name="library_reorder_reset">Back to Spotify\'s order</string>
     <string name="song_radio_failed">Couldn\'t open this song\'s radio</string>
