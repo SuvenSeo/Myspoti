@@ -50,6 +50,8 @@ import com.music.spotui.ui.components.wideClickable
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -343,20 +345,26 @@ fun ImmersiveBell(unread: Int, contentDescription: String?, modifier: Modifier =
             modifier = Modifier.size(size * 0.5f),
         )
         if (unread > 0) {
+            // Pinned to the bell glyph's top-right corner, not the tap box's, and at least as wide as
+            // it is tall: a round dot for one digit, a pill for "9+".
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 2.dp)
-                    .clip(CircleShape)
+                    .offset(x = size * 0.18f, y = -size * 0.18f)
+                    .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                    .clip(RoundedCornerShape(50))
                     .background(Immersive.Accent)
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                    .padding(horizontal = 4.dp),
             ) {
                 Text(
                     text = if (unread > 9) "9+" else unread.toString(),
-                    color = Color.Black,
+                    color = Immersive.OnAccent,
                     fontSize = 9.sp,
+                    lineHeight = 9.sp,
                     fontWeight = FontWeight.Bold,
+                    style = androidx.compose.ui.text.TextStyle(
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                    ),
                 )
             }
         }

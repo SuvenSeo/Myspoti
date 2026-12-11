@@ -121,15 +121,26 @@ fun ImmersiveDownloadsScreen(navController: NavController) {
                     painterResource(R.drawable.downloads_cover), null,
                     modifier = Modifier.size(120.dp).clip(Immersive.CoverMedium),
                 )
+                // Downloads come from an extension: with none installed, the next step is the store,
+                // not a song's menu where Download would only fail.
+                val noSource = !com.music.spotui.extensions.Extensions.hasDownloadSource()
                 Text(
-                    stringResource(R.string.downloads_empty_title),
+                    stringResource(if (noSource) R.string.downloads_need_source_title else R.string.downloads_empty_title),
                     style = Immersive.Title, textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 24.dp),
                 )
                 Text(
-                    stringResource(R.string.downloads_empty_subtitle),
+                    stringResource(if (noSource) R.string.downloads_need_source_detail else R.string.downloads_empty_subtitle),
                     style = Immersive.Subhead, textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 8.dp),
+                )
+                com.music.spotui.ui.immersive.components.ImmersiveButton(
+                    text = stringResource(if (noSource) R.string.downloads_open_extensions else R.string.downloads_browse_library),
+                    onClick = {
+                        navController.navigate(if (noSource) Routes.Extensions.route else Routes.Library.route) { launchSingleTop = true }
+                    },
+                    filled = true,
+                    modifier = Modifier.padding(top = 24.dp),
                 )
             }
         } else {

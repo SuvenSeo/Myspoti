@@ -55,7 +55,15 @@ object Immersive {
      * pink and 1.92:1 on the green a user can pick, under the 4.5:1 body text needs; black on those
      * same accents is 6.16–10.94:1, which is why the explicit badge and the play pill already use it.
      */
-    val OnAccent: Color = Color.Black
+    //
+    // An extension's look can set a dark accent, where black would be unreadable: then whichever of
+    // black or white reads better on it.
+    val OnAccent: Color get() {
+        val l = Accent.luminance()
+        val onBlack = (l + 0.05f) / 0.05f
+        val onWhite = 1.05f / (l + 0.05f)
+        return if (onBlack >= 4.5f || onBlack >= onWhite) Color.Black else Color.White
+    }
     /**
      * A label on an accent fill that dark has always drawn in white (the selected segment, a chosen
      * filter, an install button): white in dark, [OnAccent] in light, where white on the pink is

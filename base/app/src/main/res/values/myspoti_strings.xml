@@ -278,6 +278,8 @@
     <string name="player_source_spotify">Spotify · %1$s</string>
     <string name="player_source_spotify_plain">Spotify</string>
     <string name="downloads_need_source_title">Downloads need an extension</string>
+    <string name="downloads_open_extensions">Open Extensions</string>
+    <string name="downloads_browse_library">Browse your Library</string>
     <string name="downloads_need_source_detail">Songs are downloaded by extensions. None is installed yet: open the Extensions store and install one to download.</string>
     <string name="setup_ext_more_title">And more</string>
     <string name="setup_ext_more_detail">Home sections, pages and tools added by their authors.</string>
