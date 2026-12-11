@@ -26,3 +26,36 @@ tasks.register("unitTests") {
         ":extensions-cli:test", ":automix:test", ":catalog:test", ":engine:jvmTest", ":pass:test",
     )
 }
+
+// H20: the part of the app that works without a Spotify login. These modules must keep building
+// with no Spotify engine on their classpath (api-spotify and the hosts that drive the web player),
+// so a local-first build stays possible. CI runs this; a dependency that crosses fails it.
+val engineFreeModules = listOf(":api", ":catalog", ":extensions", ":automix", ":handoff", ":pass")
+val spotifyEngineModules = setOf(":api-spotify", ":host-cdp", ":host-android")
+val engineFreeProblems = objects.listProperty(String::class.java)
+gradle.projectsEvaluated {
+    fun projectDeps(path: String): Set<String> = rootProject.project(path).configurations
+        .flatMap { it.dependencies.withType(ProjectDependency::class.java) }.map { it.path }.toSet()
+    engineFreeModules.forEach { start ->
+        val seen = mutableSetOf<String>()
+        val todo = ArrayDeque(listOf(start))
+        while (todo.isNotEmpty()) {
+            val p = todo.removeFirst()
+            if (!seen.add(p)) continue
+            projectDeps(p).forEach { d ->
+                if (d in spotifyEngineModules) engineFreeProblems.add("$start reaches $d through $p")
+                else todo.addLast(d)
+            }
+        }
+    }
+}
+tasks.register("engineFreeCheck") {
+    group = "verification"
+    description = "Builds the modules that must work without the Spotify engine, and checks none depends on it."
+    dependsOn(engineFreeModules.map { "$it:assemble" })
+    val problems = engineFreeProblems
+    doLast {
+        val found = problems.get()
+        if (found.isNotEmpty()) throw GradleException("Spotify engine reached from an engine-free module:\n" + found.joinToString("\n"))
+    }
+}

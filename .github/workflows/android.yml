@@ -39,6 +39,10 @@ jobs:
       - name: Unit tests
         run: ./gradlew unitTests --continue
 
+      # The modules a build without a Spotify login keeps (H20): they build with no Spotify engine.
+      - name: Engine-free modules
+        run: ./gradlew engineFreeCheck
+
       - name: Tool scripts
         working-directory: .
         run: |
