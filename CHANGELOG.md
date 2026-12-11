@@ -2,6 +2,24 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 13.5.0
+
+- **Safer updates:** The updater checks each download's SHA-256 against what GitHub reports, and before installing it checks that the APK is Spotless, is newer, and is signed with the same key. Every release also lists a SHA256SUMS.txt.
+- **Clear errors:** Playlist, album and podcast pages that fail to load say why in your language and offer Try again, instead of showing technical text.
+- **TalkBack:** While the Immersive player is open, TalkBack stays in it instead of reading the page underneath. The player is announced as Now playing.
+- **Languages:** The language picker shows how much of the app each language covers. Partly translated languages sit in their own group.
+- **Light mode:** Sheets and dialogs opened in the Immersive look use its own text colors, so they stay readable in light mode.
+- **Smoother and lighter:** Images use less memory when Android asks for it, the screen runs at its full refresh rate at the current resolution, and Canvas videos stop decoding in the background. Press effects cost less on every tap. Unused libraries were removed, so the app is smaller.
+- **About:** Shows that Spotless is based on Myspoti, its GPL-3.0 licence and a link to the source.
+
+## 13.0.1
+
+- **Original look restored:** Spotless keeps its new name and brings back the original MySpoti icon and intro. The handwritten M, launch motion, launcher colors, notification icon and TV banner match 12.1.4. Playback and settings are unchanged.
+
+## 13.0.0
+
+- **MySpoti is now Spotless:** The app name, in-app branding, launcher icon and opening animation changed. Playback and extensions are unchanged. Installing over 12.1.4 keeps your data, and the APK names keep their prefix so older versions find the update.
+
 ## 12.1.4
 
 - Add an experimental, off-by-default parallel FLAC lookup in Immersive Playback settings. It uses the configured providers and does not treat an unverified result as a catalog miss.
