@@ -29,4 +29,7 @@
         <item quantity="other">%d песни</item>
     </plurals>
     <string name="immersive_backup_not_imported">Не импортировано: этот текст не является экспортом настроек Spotless.</string>
+    <string name="immersive_install_by">Автор: %1$s</string>
+    <string name="immersive_install_critical">Важные действия</string>
+    <string name="immersive_install_critical_note">Разрешайте их, только если доверяете автору.</string>
 </resources>

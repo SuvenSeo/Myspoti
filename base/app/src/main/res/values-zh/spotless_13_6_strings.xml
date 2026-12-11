@@ -23,4 +23,7 @@
         <item quantity="other">%d 首歌曲</item>
     </plurals>
     <string name="immersive_backup_not_imported">未导入：此文本不是 Spotless 的设置导出。</string>
+    <string name="immersive_install_by">作者：%1$s</string>
+    <string name="immersive_install_critical">关键操作</string>
+    <string name="immersive_install_critical_note">仅在信任作者时允许。</string>
 </resources>

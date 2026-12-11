@@ -25,4 +25,7 @@
         <item quantity="other">%d τραγούδια</item>
     </plurals>
     <string name="immersive_backup_not_imported">Δεν εισήχθη: αυτό το κείμενο δεν είναι εξαγωγή ρυθμίσεων του Spotless.</string>
+    <string name="immersive_install_by">Από %1$s</string>
+    <string name="immersive_install_critical">Κρίσιμες ενέργειες</string>
+    <string name="immersive_install_critical_note">Επιτρέψτε τες μόνο αν εμπιστεύεστε τον δημιουργό.</string>
 </resources>

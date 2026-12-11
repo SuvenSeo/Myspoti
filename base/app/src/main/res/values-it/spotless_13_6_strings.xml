@@ -26,4 +26,7 @@
         <item quantity="other">%d brani</item>
     </plurals>
     <string name="immersive_backup_not_imported">Non importato: questo testo non è un\'esportazione delle impostazioni di Spotless.</string>
+    <string name="immersive_install_by">Di %1$s</string>
+    <string name="immersive_install_critical">Azioni critiche</string>
+    <string name="immersive_install_critical_note">Consentile solo se ti fidi dell\'autore.</string>
 </resources>
