@@ -2,6 +2,10 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## Unreleased
+
+- **FLAC only:** A Playback option that refuses Spotify fallback and checks the selected audio format. A source can look up a well-described recording even while Spotify is still supplying its recording ID.
+
 ## 14.0.4
 
 - **Previous Home layout:** Opt in under Settings → Display → Home screen. It restores the original greeting, full-width Continue Listening hero, and shortcut grid. The current Home remains the default, and the navbar and mini-player are unchanged.
