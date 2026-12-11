@@ -90,14 +90,16 @@ class ScreenLayoutCheckTest {
 
     @Test fun home() {
         render("home/411x891") { ImmersiveHomeScreen(nav) }
-        LayoutChecks.assertShowsText(rule, "Good evening")
+        LayoutChecks.assertShowsText(rule, RuntimeEnvironment.getApplication().getString(R.string.app_name))
+        LayoutChecks.assertShowsText(rule, "Your shortcuts")
         LayoutChecks.assertShowsText(rule, "Daily Mix 1")
+        LayoutChecks.assertShowsText(rule, "Front Row")
     }
 
     @Config(qualifiers = "w320dp-h700dp-xhdpi")
     @Test fun homeNarrow() {
         render("home/320x700") { ImmersiveHomeScreen(nav) }
-        LayoutChecks.assertShowsText(rule, "Good evening")
+        LayoutChecks.assertShowsText(rule, RuntimeEnvironment.getApplication().getString(R.string.app_name))
     }
 
     // ── Search ──────────────────────────────────────────────────────────────

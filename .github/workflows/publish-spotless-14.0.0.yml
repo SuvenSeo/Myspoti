@@ -175,6 +175,25 @@ jobs:
           done
           grep -Fq 'Continue with Spotify' "$RUNNER_TEMP/spotless-welcome.xml"
           adb exec-out screencap -p > "$RUNNER_TEMP/after-install.png"
+          tap_text() {
+            wanted="$1"
+            ui_file="$2"
+            coords="$(python3 -c 'import re,sys,xml.etree.ElementTree as E; hit=next(n for n in E.parse(sys.argv[1]).iter("node") if n.get("text")==sys.argv[2]); l,t,r,b=map(int,re.findall(r"\d+",hit.get("bounds"))); print((l+r)//2,(t+b)//2)' "$ui_file" "$wanted")"
+            adb shell input tap $coords
+          }
+          tap_text 'What is Spotless?' "$RUNNER_TEMP/spotless-welcome.xml"
+          for attempt in {1..4}; do
+            adb shell uiautomator dump /sdcard/spotless-about.xml >/dev/null || true
+            adb exec-out cat /sdcard/spotless-about.xml > "$RUNNER_TEMP/spotless-about.xml" || true
+            if grep -Fq 'text="Done"' "$RUNNER_TEMP/spotless-about.xml"; then break; fi
+            sleep 2
+          done
+          grep -Fq 'text="Done"' "$RUNNER_TEMP/spotless-about.xml"
+          adb exec-out screencap -p > "$RUNNER_TEMP/after-about.png"
+          tap_text 'Done' "$RUNNER_TEMP/spotless-about.xml"
+          adb shell uiautomator dump /sdcard/spotless-back.xml >/dev/null
+          adb exec-out cat /sdcard/spotless-back.xml > "$RUNNER_TEMP/spotless-back.xml"
+          grep -Fq 'Continue with Spotify' "$RUNNER_TEMP/spotless-back.xml"
 
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
@@ -182,6 +201,8 @@ jobs:
           name: release-evidence
           path: |
             ${{ runner.temp }}/after-install.png
+            ${{ runner.temp }}/after-about.png
+            ${{ runner.temp }}/spotless-about.xml
             ${{ runner.temp }}/emulator.log
             ${{ runner.temp }}/spotless-welcome.xml
             base/app/build/release-apks/*.apk
