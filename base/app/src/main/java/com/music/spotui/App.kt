@@ -142,8 +142,8 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
         com.music.spotui.ui.immersive.shell.LocalImmersiveFrostPage provides if (frostPage) glassPage else null,
         com.music.spotui.ui.immersive.shell.LocalImmersiveChrome provides if (immersive) chrome else null,
     ) {
-    // Large windows (tablets, foldables, DeX): Classic's tabs in a rail at the side, the
-    // Immersive tab bar on the left edge (ImmersiveBottomChrome); phones keep the bottom bars.
+    // Large windows (tablets, foldables, DeX): each look's tabs in a rail at the side (Classic's
+    // MainNavigationRail, Immersive's ImmersiveNavRail); phones keep the bottom bars.
     val large = com.music.spotui.ui.components.windowSize().large
     val introInput = if (drawIntro) Modifier.dismissLaunchOnTouch { introFinished.value() } else Modifier
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(introInput)) {
@@ -155,6 +155,8 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
         // Before the Scaffold, in a group of its own: the nav host keeps its place when the
         // window grows or shrinks past the threshold (back stack and pages kept).
         if (large && !immersive) com.music.spotui.ui.navigation.MainNavigationRail(navController)
+        // Immersive on a large window: the tabs in a rail of their own on the left edge.
+        if (large && immersive) com.music.spotui.ui.immersive.shell.ImmersiveNavRail(navController)
         Scaffold(
             modifier = Modifier.weight(1f),
             bottomBar = {
@@ -167,6 +169,10 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
                 // the whole host would hold the pages' own top bars too).
                 modifier = if (immersive) Modifier.background(com.music.spotui.ui.immersive.Immersive.Page) else Modifier,
             )
+        }
+        // Immersive, 840 dp and wider, with a song loaded: the queue and the mini player beside the page.
+        if (immersive && com.music.spotui.ui.immersive.shell.immersiveSidePaneShown(navController)) {
+            com.music.spotui.ui.immersive.shell.ImmersiveNowPlayingPane()
         }
       }
         if (immersive) ImmersiveShell(navController, behindPlayer)

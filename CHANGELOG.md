@@ -4,6 +4,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## 13.6.0
 
+- **Tablets and foldables:** In Immersive, a window 600 dp or wider puts the tabs in a rail on the left edge. From 840 dp, while a song is loaded, the queue and the mini player sit in a pane beside the page. The back swipe now pulls the player down with your finger before it closes, on Android versions that show predictive back.
 - **One Transparency setting:** Display has one choice, Glass, Frosted or Solid, in place of the separate liquid glass, solid surfaces and glass strength settings.
 - **Labs finished:** The Immersive looks that were in Labs are now the standard look: the refreshed glass bars, the fuller player and lyrics, colour-washed album and artist pages, and the springy tab bar. The Labs page is gone, and Bouncy motion now sits in Display.
 - **Seek bar:** The player's seek bar doubles in height under your thumb and its times brighten while you drag. Nothing around it moves.
