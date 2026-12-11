@@ -670,6 +670,8 @@ class MainActivity : AppCompatActivity() {
      */
     override fun onResume() {
         super.onResume()
+        // Downloads that Android paused in the background start again now the app is in front.
+        com.music.spotui.data.offline.OfflineDownloader.resumeAfterPause()
         if (!showingLogin) return
         lifecycleScope.launch {
             if (MyspotiRuntime.awaitSignedIn(1_500)) {

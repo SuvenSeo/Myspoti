@@ -13,6 +13,11 @@ defaults:
   run:
     working-directory: base
 
+# A new push to the same branch or pull request cancels the run still going for the old one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest

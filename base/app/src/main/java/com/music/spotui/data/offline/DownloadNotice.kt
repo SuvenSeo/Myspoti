@@ -90,6 +90,32 @@ object DownloadNotice {
         releaseForeground()
     }
 
+    /**
+     * Android ended the time it gives the app for background downloads: the queue waits, and the
+     * notification says so. A tap opens the app, which starts the downloads again.
+     */
+    fun paused() {
+        val context = context() ?: return
+        post(context, base(context, context.getString(R.string.download_notice_paused_title),
+            context.getString(R.string.download_notice_paused_text)).setOngoing(false).setAutoCancel(true).build())
+        releaseForeground()
+    }
+
+    /** The paused queue goes on (the app is in front): the run's notification and service come back. */
+    fun resumed() {
+        listed = true
+        holdForeground()
+        shownAt.set(0)
+        show()
+    }
+
+        /** The service could not be put in the foreground: the downloads wait for the app to be opened. */
+    internal fun foregroundRefused(reason: Throwable) {
+        foreground = false
+        runCatching { app.myspoti.host.android.Logbook.log("downloads: foreground service refused: ${reason.javaClass.simpleName}") }
+        OfflineDownloader.pauseForSystemLimit()
+    }
+
     /** The notification the foreground service starts with: Android expects it right away. */
     internal fun notification(context: Context): Notification =
         if (total.get() > 0) progress(context) else base(context, context.getString(R.string.download_notice_complete_title), "").build()
@@ -192,12 +218,32 @@ class DownloadNoticeService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Within a few seconds of the start, or Android kills the app: also when a finish comes
         // in first (the queue ended before the service caught up).
-        runCatching { startForeground(DownloadNotice.ID, DownloadNotice.notification(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) }
+        val started = runCatching {
+            startForeground(DownloadNotice.ID, DownloadNotice.notification(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        }
+        started.exceptionOrNull()?.let { refused ->
+            // Not swallowed: without the foreground the service must stop at once, or Android ends
+            // the app a few seconds later. The queue waits for the app to be opened.
+            stopSelf()
+            if (intent?.action != ACTION_FINISH) DownloadNotice.foregroundRefused(refused)
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_FINISH) {
             // Detached, so the outcome posted just before stays on screen and clears on tap.
             stopForeground(STOP_FOREGROUND_DETACH)
             stopSelf()
         }
         return START_NOT_STICKY
+    }
+
+    /**
+     * Android 15+: the app's data-sync time for the day is over. The service has to stop now, or
+     * Android ends the app; the downloads wait, and start again when the app is opened.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        runCatching { app.myspoti.host.android.Logbook.log("downloads: foreground time limit reached") }
+        OfflineDownloader.pauseForSystemLimit()
+        stopForeground(STOP_FOREGROUND_DETACH)
+        stopSelf()
     }
 }
