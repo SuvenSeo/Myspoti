@@ -134,6 +134,14 @@ android {
     }
 }
 
+// -PcomposeReports: Compose compiler stability and metrics reports in build/compose_reports.
+composeCompiler {
+    if (findProperty("composeReports") != null) {
+        reportsDestination = layout.buildDirectory.dir("compose_reports")
+        metricsDestination = layout.buildDirectory.dir("compose_reports")
+    }
+}
+
 dependencies {
     implementation(project(":host-android"))
     // Phone ↔ desktop handoff: the resume point, its JSON form and the pairing rules.

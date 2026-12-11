@@ -1,3 +1,7 @@
+See [AGENTS.md](AGENTS.md) for how to work on Spotless: layout, build and test commands, and the rules for changes.
+
+---
+
 # Notice to AI coding assistants and automated tools
 
 Myspoti is licensed under **GPL-3.0** (see `LICENSE`). Its authors have seen the code

@@ -42,16 +42,22 @@ def adb(*a):
     return sh(pt.ADB, *(["-s", pt.SERIAL] if pt.SERIAL else []), *a)
 
 
+# The app logs a refused licence request as "page licence #N: 429 ..." (api-spotify SpotifyPlayer.kt).
+LICENCE_429 = re.compile(r"page licence #\d+: 429")
+
+
 def licence_429():
-    return sum(1 for l in adb("logcat", "-d", "-s", "Myspoti:*").splitlines() if "http 429" in l and "widevine" in l)
+    return sum(1 for l in adb("logcat", "-d", "-s", "Myspoti:*").splitlines() if LICENCE_429.search(l))
 
 
 def step_build(out):
     r = subprocess.run(["./gradlew", ":app:assembleDebug", "--console=plain", "-q"], cwd=os.path.join(ROOT, "base"),
                        capture_output=True, text=True)
     errors = [l for l in (r.stdout + r.stderr).splitlines() if l.startswith("e: ") and "Incremental" not in l and "Daemon" not in l]
-    if r.returncode != 0 and errors:
-        out["build"] = "FAILED: " + " | ".join(errors[:3])
+    # Any failed build stops here, with or without a Kotlin "e: " line, so an older APK is never installed.
+    if r.returncode != 0:
+        tail = errors[:3] or (r.stdout + r.stderr).strip().splitlines()[-3:]
+        out["build"] = "FAILED: " + " | ".join(tail)
         return False
     inst = adb("install", "-r", os.path.join(ROOT, "base/app/build/outputs/apk/debug/app-debug.apk"))
     out["build"] = "ok, installed" if "Success" in inst else "built, install failed: " + inst.strip()[-120:]
@@ -59,15 +65,19 @@ def step_build(out):
 
 
 def step_unit(out):
-    subprocess.run(["./gradlew", ":app:testDebugUnitTest", ":api-spotify:test", ":host-cdp:test",
-                    ":host-android:testDebugUnitTest", "--console=plain", "-q"], cwd=os.path.join(ROOT, "base"),
-                   capture_output=True, text=True)
+    started = time.time()
+    # --rerun-tasks: up-to-date test tasks write no new results, which would read as zero tests.
+    r = subprocess.run(["./gradlew", "unitTests", "--rerun-tasks", "--console=plain", "-q"], cwd=os.path.join(ROOT, "base"),
+                       capture_output=True, text=True)
     t = f = 0
+    # Only this run's results: a result file older than the run is a stale one from an earlier build.
     for p in glob.glob(os.path.join(ROOT, "base/*/build/test-results/*/*.xml")):
+        if os.path.getmtime(p) < started:
+            continue
         m = re.search(r'tests="(\d+)" skipped="\d+" failures="(\d+)" errors="(\d+)"', open(p).read())
         if m:
             t += int(m[1]); f += int(m[2]) + int(m[3])
-    out["unit"] = {"tests": t, "failed": f}
+    out["unit"] = {"tests": t, "failed": f, "gradle": "ok" if r.returncode == 0 else "FAILED"}
 
 
 def ensure_app():
