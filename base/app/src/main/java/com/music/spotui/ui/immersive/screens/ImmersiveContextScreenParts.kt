@@ -57,6 +57,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -241,12 +242,13 @@ internal fun ImmersiveAboutText(
 /** A hairline between two rows, starting [inset] from the edge. */
 @Composable
 internal fun ImmersiveRowDivider(inset: Dp) {
+    val separator = LocalEditorialArtwork.current?.ink?.copy(alpha = .12f) ?: Immersive.Separator
     Box(
         Modifier
             .padding(start = inset)
             .fillMaxWidth()
             .height(0.5.dp)
-            .background(Immersive.Separator),
+            .background(separator),
     )
 }
 
@@ -421,6 +423,8 @@ internal val AppleSleeveShape = RoundedCornerShape(8.dp)
 
 /** The cover of a row on the Apple page: a thumbnail beside the words, not the row's own tile. */
 private val AppleRowCover = 44.dp
+internal val EditorialTrackLeadingSize = 50.dp
+internal val EditorialTrackGap = 12.dp
 private val AppleRowCoverShape = RoundedCornerShape(5.dp)
 
 /** A row's title and artist, as the Apple Music app sets them: quieter than the page's titles. */
@@ -598,14 +602,22 @@ internal fun AppleTrackRow(
     offline: OfflineStatus? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val adaptive = LocalEditorialArtwork.current
+    val ink = adaptive?.ink ?: Immersive.Text
     val haptics = LocalHapticFeedback.current
-    val lightEditorial = editorial && Immersive.light
-    val subtitleStyle = if (lightEditorial) AppleRowSubtitle.copy(color = Immersive.Text.copy(alpha = 0.78f))
+    val leadingSize = if (editorial) EditorialTrackLeadingSize else AppleRowCover
+    val trackTitleStyle = if (editorial) AppleRowTitle.copy(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
+        else AppleRowTitle
+    val trackSubtitleStyle = if (editorial) AppleRowSubtitle.copy(fontSize = 13.sp, lineHeight = 18.sp)
         else AppleRowSubtitle
+    val lightEditorial = editorial && Immersive.light
+    val subtitleStyle = if (adaptive != null) trackSubtitleStyle.copy(color = adaptive.secondary)
+        else if (lightEditorial) trackSubtitleStyle.copy(color = Immersive.Text.copy(alpha = 0.78f))
+        else trackSubtitleStyle
     // The pale tint beneath these rows is darker than the standard white row surface.
     val playingInk = if (lightEditorial) lerp(Immersive.AccentInk, Immersive.Text, 0.28f) else Immersive.AccentInk
     val titleColor by androidx.compose.animation.animateColorAsState(
-        targetValue = if (current) playingInk else Immersive.Text,
+        targetValue = if (current) adaptive?.readable(Immersive.AccentInk) ?: playingInk else ink,
         label = "apple row title",
     )
     val subtitle = if (song.album.isNotBlank() && song.singer.isNotBlank()) "${song.singer} · ${song.album}" else song.singer.ifBlank { song.album }
@@ -630,33 +642,34 @@ internal fun AppleTrackRow(
             )
             // Dimmed when marked "Not interested" or unplayable, as every other list of the look.
             .alpha(if (shown) 1f else 0.45f)
-            .padding(horizontal = Immersive.Gutter, vertical = 6.dp),
+            .heightIn(min = if (editorial) 64.dp else 0.dp)
+            .padding(horizontal = Immersive.Gutter, vertical = if (editorial) 7.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (trackNumber != null) {
-            Box(Modifier.size(AppleRowCover), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(leadingSize), contentAlignment = Alignment.Center) {
                 if (current) Icon(
                     imageVector = if (playing) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
                     contentDescription = stringResource(R.string.immersive_shell_now_playing),
-                    tint = Immersive.Accent,
+                    tint = adaptive?.readable(Immersive.Accent, 3f) ?: Immersive.Accent,
                     modifier = Modifier.size(20.dp),
                 ) else Text(
                     text = "$trackNumber",
-                    style = subtitleStyle.copy(fontSize = 14.sp, color = Immersive.Text.copy(alpha = if (lightEditorial) 0.78f else 0.6f)),
+                    style = subtitleStyle.copy(fontSize = 14.sp, color = adaptive?.secondary ?: Immersive.Text.copy(alpha = if (lightEditorial) 0.78f else if (editorial) 0.68f else 0.6f)),
                     maxLines = 1,
                 )
             }
         } else {
-            Box(Modifier.size(AppleRowCover)) {
+            Box(Modifier.size(leadingSize)) {
                 ImmersiveCover(song.coverUri, Modifier.matchParentSize(), AppleRowCoverShape, border = false)
                 if (playing) ImmersivePlayingBars(Modifier.align(Alignment.Center))
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(EditorialTrackGap))
         Column(Modifier.weight(1f)) {
-            ImmersiveSongTitle(title = song.title, explicit = song.explicit, style = AppleRowTitle, color = titleColor)
+            ImmersiveSongTitle(title = song.title, explicit = song.explicit, style = trackTitleStyle, color = titleColor)
             if (!compactAlbum && subtitle.isNotBlank() || offline != null) {
-                Spacer(Modifier.height(1.dp))
+                Spacer(Modifier.height(if (editorial) 2.dp else 1.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (offline != null) {
                         DownloadBadge(offline, size = 14.dp)
@@ -676,13 +689,13 @@ internal fun AppleTrackRow(
             Icon(
                 Icons.Rounded.Star,
                 contentDescription = stringResource(R.string.liked_song),
-                tint = Immersive.Accent,
+                tint = adaptive?.readable(Immersive.Accent, 3f) ?: Immersive.Accent,
                 modifier = Modifier.size(16.dp),
             )
         }
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(if (editorial) 48.dp else 36.dp)
                 .clip(CircleShape)
                 .clickable(role = Role.Button, onClick = onMore),
             contentAlignment = Alignment.Center,
@@ -690,7 +703,7 @@ internal fun AppleTrackRow(
             Icon(
                 Icons.Rounded.MoreHoriz,
                 contentDescription = stringResource(R.string.immersive_shell_more),
-                tint = Immersive.Text.copy(alpha = 0.6f),
+                tint = adaptive?.secondary ?: ink.copy(alpha = .6f),
                 modifier = Modifier.size(20.dp),
             )
         }

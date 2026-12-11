@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 14.0.2
+
+- **Automatic cover colors:** Immersive album and playlist pages derive a palette from their own cover. Color carries into the tracklist, text adapts on pale artwork, and monochrome covers stay neutral.
+- **Tracklists:** Larger song titles, more breathing room, bigger playlist thumbnails, and an easier-to-tap More button. The hero layout, navbar and mini player are unchanged.
+- **In-app update:** Installs over Spotless 14.0.1 without changing the app ID or signing key.
+
 ## 14.0.1
 
 - **Albums and playlists:** Edge-to-edge artwork in the dark phone layout, a compact inset cover in light or wide layouts, and tracklists tinted by the cover. Play, Shuffle and Save have larger touch targets. Find, sort and other playlist actions are under More.

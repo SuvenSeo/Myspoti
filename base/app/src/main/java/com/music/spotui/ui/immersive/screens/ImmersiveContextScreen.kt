@@ -357,10 +357,12 @@ private fun ImmersiveContextContent(
     val smart = SmartShuffle.on.value == p.uri
     val tapper = rememberTrackTapper()
 
-    // The wash behind the header: the cover's second colour, the Classic page's own extraction.
-    var tintTarget by remember(p.coverUri) { mutableStateOf(Palette.cachedSecond(p.coverUri) ?: Color(0xFF3A3A3A)) }
-    LaunchedEffect(p.coverUri) {
-        if (p.coverUri.isNotBlank()) Palette.secondColor(context, p.coverUri)?.let { tintTarget = it }
+    // Classic/Liked pages keep their existing palette. Editorial pages sample only their own cover.
+    var tintTarget by remember(p.coverUri, editorial) {
+        mutableStateOf(if (editorial) Color(0xFF3A3A3A) else Palette.cachedSecond(p.coverUri) ?: Color(0xFF3A3A3A))
+    }
+    LaunchedEffect(p.coverUri, editorial) {
+        if (!editorial && p.coverUri.isNotBlank()) Palette.secondColor(context, p.coverUri)?.let { tintTarget = it }
     }
     val tint by animateColorAsState(if (isLiked) LikedTint else tintTarget, tween(350), label = "context tint")
 
@@ -565,8 +567,17 @@ private fun ImmersiveContextContent(
     }
 
     val refreshing by vm.refreshing
-    val editorialGround = if (Immersive.light) lerp(tint, Immersive.Page, 0.92f)
+    val preferLight = Immersive.light
+    // Key the state itself so a recomposition with a different cover can't show the previous tint.
+    var adaptive by remember(p.coverUri, preferLight, editorial) {
+        mutableStateOf(if (editorial) cachedEditorialArtwork(p.coverUri, preferLight) else null)
+    }
+    LaunchedEffect(p.coverUri, preferLight, editorial) {
+        if (editorial && adaptive == null) adaptive = loadEditorialArtwork(context, p.coverUri, preferLight)
+    }
+    val editorialGround = adaptive?.ground ?: if (Immersive.light) lerp(tint, Immersive.Page, 0.92f)
         else lerp(tint, Color(0xFF111017), 0.73f)
+    androidx.compose.runtime.CompositionLocalProvider(LocalEditorialArtwork provides adaptive) {
     Box(
         Modifier.fillMaxSize().background(
             // The Apple Music page keeps the sleeve's colour all the way down instead of fading
@@ -789,7 +800,13 @@ private fun ImmersiveContextContent(
                         )
                     }
                     // The Apple page lets the wash run between its rows; this look draws a rule.
-                    if (index < rows.lastIndex && (!apple || editorial)) ImmersiveRowDivider(if (numbered) NumberedDividerInset else ImmersiveRowDividerInset)
+                    if (index < rows.lastIndex && (!apple || editorial)) {
+                        ImmersiveRowDivider(when {
+                            editorial -> Immersive.Gutter + EditorialTrackLeadingSize + EditorialTrackGap
+                            numbered -> NumberedDividerInset
+                            else -> ImmersiveRowDividerInset
+                        })
+                    }
                 }
             }
             // Phone files added to this playlist on this phone (the catalogue can't hold them).
@@ -928,6 +945,7 @@ private fun ImmersiveContextContent(
         )
         // Opened from a collaborative-playlist invitation (…?pt=): the playlist is joined from here.
         InviteJoinBar(vm, p, Modifier.align(Alignment.BottomCenter).padding(start = Immersive.Gutter, end = Immersive.Gutter, bottom = Immersive.BottomChrome))
+    }
     }
 }
 
@@ -1099,6 +1117,7 @@ private fun AppleContextHeader(
                 style = Immersive.LargeTitle.copy(
                     fontFamily = if (editorial) families(AppFont.CAL_SANS).display else Immersive.LargeTitle.fontFamily,
                     fontSize = 28.sp, lineHeight = 32.sp,
+                    color = LocalEditorialArtwork.current?.ink ?: Immersive.Text,
                 ),
                 textAlign = TextAlign.Center,
                 maxLines = 2,
@@ -1215,12 +1234,14 @@ private fun AppleContextHeader(
  */
 @Composable
 private fun AppleDescription(text: String) {
+    val artwork = LocalEditorialArtwork.current
+    val ink = artwork?.ink ?: Immersive.Text
     var expanded by rememberSaveable(text) { mutableStateOf(false) }
     var clipped by remember(text) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = Immersive.Gutter, vertical = 12.dp)) {
         Text(
-            text = com.music.spotui.ui.components.rememberLinkedText(text, Immersive.Accent),
-            style = Immersive.Subhead.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Immersive.Text.copy(alpha = 0.78f)),
+            text = com.music.spotui.ui.components.rememberLinkedText(text, artwork?.readable(Immersive.AccentInk) ?: Immersive.Accent),
+            style = Immersive.Subhead.copy(fontSize = 14.sp, lineHeight = 19.sp, color = artwork?.secondary ?: ink.copy(alpha = 0.78f)),
             maxLines = if (expanded) Int.MAX_VALUE else 2,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (!expanded) clipped = it.hasVisualOverflow },
@@ -1228,7 +1249,7 @@ private fun AppleDescription(text: String) {
         )
         if (clipped || expanded) Text(
             text = stringResource(if (expanded) R.string.collection_less else R.string.collection_more),
-            style = Immersive.Caption.copy(fontWeight = FontWeight.Bold, color = Immersive.Text.copy(alpha = 0.6f)),
+            style = Immersive.Caption.copy(fontWeight = FontWeight.Bold, color = artwork?.secondary ?: ink.copy(alpha = 0.6f)),
             modifier = Modifier
                 .padding(top = 2.dp)
                 .immersiveClickable(onClick = { expanded = !expanded })
@@ -1281,24 +1302,28 @@ private fun PageDownloadButton(p: ContextPageModel, onAskRemoveDownloads: () -> 
  */
 @Composable
 private fun ApplePlayPill(playing: Boolean, onClick: () -> Unit, editorial: Boolean = false) {
+    val adaptive = LocalEditorialArtwork.current
+    val face = adaptive?.ink ?: Immersive.Text
+    val label = if (adaptive?.ink == Color(0xFF141216)) Color.White else Color(0xFF141216)
+    val glyphInk = if (adaptive == null) Immersive.Page else label
     Row(
         modifier = Modifier
             .widthIn(min = if (editorial) 162.dp else 132.dp)
             .heightIn(min = if (editorial) 54.dp else 46.dp)
             .clip(CircleShape)
-            .background(Immersive.Text)
+            .background(face)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = if (editorial) 8.dp else 0.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlyphSwap(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow) {
-            Icon(it, contentDescription = null, tint = Immersive.Page, modifier = Modifier.size(18.dp))
+            Icon(it, contentDescription = null, tint = glyphInk, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(8.dp))
         Text(
             text = stringResource(if (playing) R.string.immersive_detail_pause else R.string.collection_play),
-            style = Immersive.BodyStrong.copy(color = Immersive.Page, fontSize = if (editorial) 17.sp else 15.sp,
+            style = Immersive.BodyStrong.copy(color = glyphInk, fontSize = if (editorial) 17.sp else 15.sp,
                 fontFamily = if (editorial) SpotlessBodyFont else Immersive.BodyStrong.fontFamily, fontWeight = FontWeight.SemiBold),
             maxLines = 1,
         )
@@ -1319,11 +1344,13 @@ private fun HeaderOwnerAndMeta(
     apple: Boolean = false,
     editorial: Boolean = false,
 ) {
+    val artwork = LocalEditorialArtwork.current
+    val ink = artwork?.ink ?: Immersive.Text
     // One line of the owner: the accent on the page this app had, a softer white on the Apple page.
-    val ownerStyle = if (editorial) Immersive.Subhead.copy(fontFamily = SpotlessBodyFont, fontWeight = FontWeight.SemiBold, color = Immersive.Text)
+    val ownerStyle = if (editorial) Immersive.Subhead.copy(fontFamily = SpotlessBodyFont, fontWeight = FontWeight.SemiBold, color = ink)
         else if (apple) Immersive.Subhead.copy(fontSize = 15.sp, lineHeight = 20.sp, color = Immersive.Text.copy(alpha = 0.7f))
         else Immersive.Headline.copy(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal, color = Immersive.AccentInk)
-    val metaStyle = if (editorial) Immersive.Caption.copy(fontFamily = SpotlessBodyFont, color = Immersive.Text.copy(alpha = .78f))
+    val metaStyle = if (editorial) Immersive.Caption.copy(fontFamily = SpotlessBodyFont, color = artwork?.secondary ?: ink.copy(alpha = .78f))
         else if (apple) Immersive.Caption.copy(fontSize = 12.sp, color = if (Immersive.light) Immersive.Text.copy(alpha = 0.70f) else Immersive.TextTertiary)
         else Immersive.Caption.copy(fontWeight = FontWeight.Medium)
     if (members.size > 1) {
