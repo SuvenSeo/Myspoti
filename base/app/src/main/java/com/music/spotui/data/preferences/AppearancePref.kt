@@ -116,7 +116,7 @@ object GlassIntensityPref {
 
     fun set(c: Context, value: GlassIntensity) {
         level = value
-        prefs(c).edit().putString(KEY, value.name).remove(LEGACY_KEY).apply()
+        prefs(c).edit().putInt(KEY, value.ordinal).apply()
     }
 }
 
