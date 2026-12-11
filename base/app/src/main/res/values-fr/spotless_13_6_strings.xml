@@ -6,4 +6,13 @@
     <string name="settings_transparency_solid">Opaque</string>
     <string name="settings_transparency_detail">Ce qu’on voit de la page à travers les barres, les panneaux et le mini-lecteur.</string>
     <string name="settings_transparency_no_glass">Le verre demande Android 12 ou plus récent, vous aurez donc Dépoli.</string>
+    <string name="immersive_queue_select">Sélectionner des titres</string>
+    <string name="immersive_queue_select_done">Terminer la sélection</string>
+    <string name="immersive_queue_reshuffle">Remélanger</string>
+    <string name="immersive_queue_remove_selected">Retirer</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="one">%d titre sélectionné</item>
+        <item quantity="many">%d titres sélectionnés</item>
+        <item quantity="other">%d titres sélectionnés</item>
+    </plurals>
 </resources>

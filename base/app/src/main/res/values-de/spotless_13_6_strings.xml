@@ -6,4 +6,12 @@
     <string name="settings_transparency_solid">Deckend</string>
     <string name="settings_transparency_detail">Wie viel von der Seite durch Leisten, Fenster und den Mini-Player scheint.</string>
     <string name="settings_transparency_no_glass">Glas braucht Android 12 oder neuer, daher siehst du Milchglas.</string>
+    <string name="immersive_queue_select">Songs auswählen</string>
+    <string name="immersive_queue_select_done">Auswahl beenden</string>
+    <string name="immersive_queue_reshuffle">Neu mischen</string>
+    <string name="immersive_queue_remove_selected">Entfernen</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="one">%d Song ausgewählt</item>
+        <item quantity="other">%d Songs ausgewählt</item>
+    </plurals>
 </resources>

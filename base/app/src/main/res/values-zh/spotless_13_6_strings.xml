@@ -6,4 +6,11 @@
     <string name="settings_transparency_solid">实色</string>
     <string name="settings_transparency_detail">页面透过栏、面板和迷你播放器显示的程度。</string>
     <string name="settings_transparency_no_glass">玻璃效果需要 Android 12 或更高版本，因此会使用磨砂。</string>
+    <string name="immersive_queue_select">选择歌曲</string>
+    <string name="immersive_queue_select_done">完成选择</string>
+    <string name="immersive_queue_reshuffle">重新随机</string>
+    <string name="immersive_queue_remove_selected">移除</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="other">已选择 %d 首歌曲</item>
+    </plurals>
 </resources>

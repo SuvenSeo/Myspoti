@@ -7,4 +7,12 @@
     <string name="settings_transparency_solid">Solid</string>
     <string name="settings_transparency_detail">How much of the page shows through bars, sheets and the mini player.</string>
     <string name="settings_transparency_no_glass">Glass needs Android 12 or later, so you get Frosted.</string>
+    <string name="immersive_queue_select">Select songs</string>
+    <string name="immersive_queue_select_done">Done selecting</string>
+    <string name="immersive_queue_reshuffle">Reshuffle</string>
+    <string name="immersive_queue_remove_selected">Remove</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="one">%d song selected</item>
+        <item quantity="other">%d songs selected</item>
+    </plurals>
 </resources>

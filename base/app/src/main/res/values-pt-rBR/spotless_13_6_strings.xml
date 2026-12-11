@@ -6,4 +6,13 @@
     <string name="settings_transparency_solid">Sólido</string>
     <string name="settings_transparency_detail">Quanto da página aparece por trás das barras, painéis e do miniplayer.</string>
     <string name="settings_transparency_no_glass">O Vidro precisa do Android 12 ou mais recente, então você verá Fosco.</string>
+    <string name="immersive_queue_select">Selecionar músicas</string>
+    <string name="immersive_queue_select_done">Concluir seleção</string>
+    <string name="immersive_queue_reshuffle">Embaralhar de novo</string>
+    <string name="immersive_queue_remove_selected">Remover</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="one">%d música selecionada</item>
+        <item quantity="many">%d músicas selecionadas</item>
+        <item quantity="other">%d músicas selecionadas</item>
+    </plurals>
 </resources>

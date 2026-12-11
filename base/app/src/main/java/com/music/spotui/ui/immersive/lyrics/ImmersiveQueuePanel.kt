@@ -23,6 +23,7 @@ import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,6 +48,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -83,6 +89,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -194,6 +203,9 @@ fun ImmersiveQueuePanel(
 
     // Rows swiped away, hidden at once: the queue takes a moment to report the removal.
     val removed = remember { mutableStateListOf<String>() }
+    // Select songs: rows are ticked instead of played, and a bar at the foot acts on all of them.
+    var selecting by remember { mutableStateOf(false) }
+    val picked = remember { mutableStateListOf<String>() }
     LaunchedEffect(queue) { removed.clear() }
     // Rows just dragged, shown in their new order until the queue reports exactly that order (or
     // PENDING_ORDER_MS passes): the reports in between are of the queue before the move.
@@ -371,6 +383,15 @@ fun ImmersiveQueuePanel(
                     onRepeat = fullBleedActions?.cycleRepeat ?: { SongPlayer.cycleRepeat() },
                     smart = fullBleedState?.smart == true,
                     announceMode = fullBleedState != null,
+                    // Reshuffle: only while shuffle is on and it is not the smart one, which picks its own songs.
+                    onReshuffle = { SongPlayer.reshuffle() }.takeIf {
+                        (fullBleedState?.let { it.shuffle && !it.smart } ?: shuffle) && order.isNotEmpty()
+                    },
+                    selecting = selecting,
+                    onSelect = {
+                        selecting = !selecting
+                        picked.clear()
+                    }.takeIf { byKey.isNotEmpty() || selecting },
                 )
             }
             if (hasCurrent) {
@@ -470,7 +491,9 @@ fun ImmersiveQueuePanel(
                 ReorderableItem(reorder, key = k, animateItemModifier = queueMotion()) { dragging ->
                     QueueEntry(row, removed, next = k == nextKey, dragging, dimmed = reorder.isAnyItemDragging && !dragging,
                         moveEarlier = accessibilityMove(k, -1), moveLater = accessibilityMove(k, 1),
-                        handle = Modifier.draggableHandle(onDragStarted = { onDragStarted(k) }, onDragStopped = { onDragStopped(k) }))
+                        handle = Modifier.draggableHandle(onDragStarted = { onDragStarted(k) }, onDragStopped = { onDragStopped(k) }),
+                        selecting = selecting, picked = k in picked,
+                        onPick = { if (k in picked) picked -= k else picked += k })
                 }
             }
             // A heading and a queue row are two different rows: their own content types keep the list
@@ -523,6 +546,27 @@ fun ImmersiveQueuePanel(
             }
         }
 
+    // The selection's actions, at the foot of the queue while songs are being picked.
+    if (selecting) {
+        QueueSelectionBar(
+            count = picked.size,
+            onPlayNext = {
+                // Last first: each goes in front of the one before, so they keep the queue's order.
+                picked.mapNotNull { byKey[it] }.sortedBy { it.index }.asReversed().forEach { CollectionQueue.playNext(it.item) }
+                picked.clear(); selecting = false
+            },
+            onRemove = {
+                picked.mapNotNull { byKey[it] }.forEach { row ->
+                    removed += row.key
+                    SongPlayer.removeFromQueue(row.item)
+                }
+                picked.clear(); selecting = false
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = contentPadding.calculateBottomPadding() + 12.dp, start = startPad, end = Immersive.Gutter),
+        )
+    }
     // The menu a held row opens: the player's own song menu, over the queue.
     menuSong?.let { held ->
         com.music.spotui.ui.immersive.sheets.ImmersiveSongOptionsSheetCore(
@@ -607,7 +651,11 @@ private fun shownRows(queue: SongPlayer.EngineQueue, pending: QueueDragMath.Pend
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QueueEntry(row: QRow, removed: SnapshotStateList<String>, next: Boolean, dragging: Boolean, dimmed: Boolean, moveEarlier: (() -> Boolean)?, moveLater: (() -> Boolean)?, handle: Modifier) {
+private fun QueueEntry(
+    row: QRow, removed: SnapshotStateList<String>, next: Boolean, dragging: Boolean, dimmed: Boolean,
+    moveEarlier: (() -> Boolean)?, moveLater: (() -> Boolean)?, handle: Modifier,
+    selecting: Boolean = false, picked: Boolean = false, onPick: () -> Unit = {},
+) {
     val item = row.item
     val remove = {
         removed += row.key
@@ -638,8 +686,8 @@ private fun QueueEntry(row: QRow, removed: SnapshotStateList<String>, next: Bool
         state = dismiss,
         enableDismissFromEndToStart = !next,
         enableDismissFromStartToEnd = true,
-        // No swipe while the row is carried.
-        gesturesEnabled = !dragging,
+        // No swipe while the row is carried, or while rows are being picked.
+        gesturesEnabled = !dragging && !selecting,
         modifier = Modifier
             .graphicsLayer { this.alpha = alpha }
             .clip(RoundedCornerShape(14.dp))
@@ -672,16 +720,25 @@ private fun QueueEntry(row: QRow, removed: SnapshotStateList<String>, next: Bool
             isCurrent = false,
             explicit = item.song.explicit,
             modifier = Modifier.semantics {
-                customActions = buildList {
+                if (selecting) {
+                    // A tick box while picking: TalkBack reads it as one, ticked or not.
+                    role = Role.Checkbox
+                    toggleableState = androidx.compose.ui.state.ToggleableState(picked)
+                } else customActions = buildList {
                     add(CustomAccessibilityAction(removeLabel, remove))
                     if (!next) add(CustomAccessibilityAction(nextLabel, playNext))
                     moveEarlier?.let { add(CustomAccessibilityAction(earlierLabel, it)) }
                     moveLater?.let { add(CustomAccessibilityAction(laterLabel, it)) }
                 }
             },
-            onClick = { SongPlayer.skipTo(item) },
+            onClick = if (selecting) onPick else ({ SongPlayer.skipTo(item) }),
             handle = {
-                Icon(
+                if (selecting) Icon(
+                    if (picked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = if (picked) Immersive.Accent else Immersive.TextSecondary,
+                    modifier = Modifier.size(40.dp).padding(8.dp),
+                ) else Icon(
                     Icons.Rounded.DragHandle,
                     contentDescription = null,
                     tint = Immersive.TextSecondary,
@@ -700,6 +757,11 @@ internal fun QueueHeader(
     onRepeat: () -> Unit,
     smart: Boolean = false,
     announceMode: Boolean = false,
+    /** Deals the songs after this one again; null hides the button (shuffle off, or smart shuffle). */
+    onReshuffle: (() -> Unit)? = null,
+    selecting: Boolean = false,
+    /** Starts or ends picking songs; null hides the button (nothing in the queue to pick). */
+    onSelect: (() -> Unit)? = null,
 ) {
     val shuffleState = stringResource(when {
         smart -> R.string.smart_shuffle_title
@@ -718,6 +780,19 @@ internal fun QueueHeader(
             style = Immersive.Title,
             modifier = Modifier.weight(1f),
         )
+        if (onSelect != null) {
+            ImmersiveToggleChip(
+                Icons.Rounded.Checklist,
+                stringResource(if (selecting) R.string.immersive_queue_select_done else R.string.immersive_queue_select),
+                selecting,
+                onSelect,
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+        if (onReshuffle != null) {
+            ImmersiveToggleChip(Icons.Rounded.Autorenew, stringResource(R.string.immersive_queue_reshuffle), false, onReshuffle)
+            Spacer(Modifier.width(8.dp))
+        }
         ImmersiveToggleChip(
             if (smart) Icons.Rounded.AutoAwesome else Icons.Rounded.Shuffle,
             stringResource(R.string.immersive_queue_shuffle),
@@ -737,6 +812,38 @@ internal fun QueueHeader(
             onRepeat,
             modifier = if (announceMode) Modifier.semantics { stateDescription = repeatState } else Modifier,
         )
+    }
+}
+
+/**
+ * The bar at the foot of the queue while songs are being picked: how many, then Play next and
+ * Remove. Both are off until at least one song is ticked.
+ */
+@Composable
+private fun QueueSelectionBar(count: Int, onPlayNext: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    val enabled = count > 0
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Immersive.Raised)
+            .border(1.dp, Immersive.GlassEdge, RoundedCornerShape(22.dp))
+            .padding(start = 18.dp, end = 6.dp)
+            .heightIn(min = 52.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = androidx.compose.ui.res.pluralStringResource(R.plurals.immersive_queue_selected, count, count),
+            style = Immersive.BodyStrong,
+            color = Immersive.Text,
+            modifier = Modifier.weight(1f).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        )
+        TextButton(onClick = onPlayNext, enabled = enabled) {
+            Text(stringResource(R.string.immersive_queue_play_next), color = if (enabled) Immersive.Text else Immersive.TextTertiary)
+        }
+        TextButton(onClick = onRemove, enabled = enabled) {
+            Text(stringResource(R.string.immersive_queue_remove_selected), color = if (enabled) Immersive.Destructive else Immersive.TextTertiary)
+        }
     }
 }
 

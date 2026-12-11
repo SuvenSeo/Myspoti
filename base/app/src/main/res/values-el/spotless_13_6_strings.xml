@@ -6,4 +6,12 @@
     <string name="settings_transparency_solid">Συμπαγές</string>
     <string name="settings_transparency_detail">Πόσο φαίνεται η σελίδα πίσω από μπάρες, φύλλα και το μίνι πρόγραμμα αναπαραγωγής.</string>
     <string name="settings_transparency_no_glass">Το Γυαλί θέλει Android 12 ή νεότερο, οπότε βλέπεις Θαμπό.</string>
+    <string name="immersive_queue_select">Επιλογή τραγουδιών</string>
+    <string name="immersive_queue_select_done">Τέλος επιλογής</string>
+    <string name="immersive_queue_reshuffle">Νέο ανακάτεμα</string>
+    <string name="immersive_queue_remove_selected">Αφαίρεση</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="one">%d τραγούδι επιλέχθηκε</item>
+        <item quantity="other">%d τραγούδια επιλέχθηκαν</item>
+    </plurals>
 </resources>

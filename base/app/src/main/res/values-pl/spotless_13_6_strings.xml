@@ -6,4 +6,14 @@
     <string name="settings_transparency_solid">Pełne</string>
     <string name="settings_transparency_detail">Ile strony widać przez paski, panele i miniodtwarzacz.</string>
     <string name="settings_transparency_no_glass">Szkło wymaga Androida 12 lub nowszego, więc zobaczysz Matowe.</string>
+    <string name="immersive_queue_select">Zaznacz utwory</string>
+    <string name="immersive_queue_select_done">Zakończ zaznaczanie</string>
+    <string name="immersive_queue_reshuffle">Przetasuj ponownie</string>
+    <string name="immersive_queue_remove_selected">Usuń</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="one">Zaznaczono %d utwór</item>
+        <item quantity="few">Zaznaczono %d utwory</item>
+        <item quantity="many">Zaznaczono %d utworów</item>
+        <item quantity="other">Zaznaczono %d utworu</item>
+    </plurals>
 </resources>

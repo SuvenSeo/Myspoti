@@ -6,4 +6,13 @@
     <string name="settings_transparency_solid">Opaco</string>
     <string name="settings_transparency_detail">Quanto della pagina si vede attraverso barre, pannelli e mini player.</string>
     <string name="settings_transparency_no_glass">Vetro richiede Android 12 o successivo, quindi vedrai Satinato.</string>
+    <string name="immersive_queue_select">Seleziona brani</string>
+    <string name="immersive_queue_select_done">Fine selezione</string>
+    <string name="immersive_queue_reshuffle">Rimescola</string>
+    <string name="immersive_queue_remove_selected">Rimuovi</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="one">%d brano selezionato</item>
+        <item quantity="many">%d brani selezionati</item>
+        <item quantity="other">%d brani selezionati</item>
+    </plurals>
 </resources>

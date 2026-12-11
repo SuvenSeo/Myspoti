@@ -6,4 +6,14 @@
     <string name="settings_transparency_solid">Сплошное</string>
     <string name="settings_transparency_detail">Насколько страница видна сквозь панели, листы и мини-плеер.</string>
     <string name="settings_transparency_no_glass">Стеклу нужен Android 12 или новее, поэтому будет Матовое.</string>
+    <string name="immersive_queue_select">Выбрать треки</string>
+    <string name="immersive_queue_select_done">Закончить выбор</string>
+    <string name="immersive_queue_reshuffle">Перемешать заново</string>
+    <string name="immersive_queue_remove_selected">Убрать</string>
+    <plurals name="immersive_queue_selected">
+        <item quantity="one">Выбран %d трек</item>
+        <item quantity="few">Выбрано %d трека</item>
+        <item quantity="many">Выбрано %d треков</item>
+        <item quantity="other">Выбрано %d трека</item>
+    </plurals>
 </resources>
