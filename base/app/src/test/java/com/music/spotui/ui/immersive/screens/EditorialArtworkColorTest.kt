@@ -28,6 +28,16 @@ class EditorialArtworkColorTest {
         return (maxOf(a, b) + .05f) / (minOf(a, b) + .05f)
     }
 
+    @Test fun likedSongsPageStaysNeutralAndReadableInBothThemes() {
+        for (light in listOf(false, true)) {
+            val palette = likedSongsPagePalette(light)
+            assertTrue(palette.ground.red - palette.ground.blue in -.025f.. .025f)
+            assertTrue(if (light) palette.ground.luminance() > .8f else palette.ground.luminance() < .012f)
+            assertTrue(contrast(palette.ink, palette.ground) > 7f)
+            assertTrue(contrast(palette.secondary, palette.ground) > 4.5f)
+        }
+    }
+
     @Test fun differentCoversStayDifferent() {
         val red = fromColor(0xffb41138.toInt()).ground
         val blue = fromColor(0xff125a89.toInt()).ground

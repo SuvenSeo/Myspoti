@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 14.0.5
+
+- **FLAC only:** Opt in under Settings → Playback. Spotless waits for a FLAC source without falling back to Spotify, retries one early connection failure, and keeps quick repeat taps from restarting the lookup. Tracks your authorized sources cannot play in FLAC still stop rather than switching to Spotify.
+- **Liked Songs:** The regular playlist layout on a near-black background. Up to three covers from your liked albums fan out on entry. Tap or swipe the stack to bring another cover forward without changing playback. Motion follows Android accessibility settings.
+- **In-app update:** Same app ID and signing key as 14.0.4. No reinstall needed.
+
 ## 14.0.4
 
 - **Previous Home layout:** Opt in under Settings → Display → Home screen. It restores the original greeting, full-width Continue Listening hero, and shortcut grid. The current Home remains the default, and the navbar and mini-player are unchanged.

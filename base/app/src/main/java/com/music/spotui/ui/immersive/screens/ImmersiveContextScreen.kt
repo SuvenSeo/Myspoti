@@ -233,11 +233,11 @@ internal fun ImmersiveContextPage(
                 }
             }
             is Response.Success -> {
-                val editorial = apple && (r.data.type == "album" || r.data.type == "playlist")
+                val editorial = usesEditorialCollection(r.data.type, apple)
                 ImmersiveContextContent(
                     navController, vm, r.data, artSize, apple, sharedCover,
                     editorial = editorial,
-                    hero = coverHero.takeIf { editorial && canBleed &&
+                    hero = coverHero.takeIf { editorial && r.data.type != "liked" && canBleed &&
                         (r.data.coverUri.isNotBlank() || sharedCover?.coverUrl?.isNotBlank() == true) },
                 )
             }
@@ -347,6 +347,14 @@ private fun ImmersiveContextContent(
     val playerVm: PlayerViewModel = viewModel()
     val shuffle = playerVm.shuffleState.value
     val isLiked = p.type == "liked" || p.type == "liked-artist"
+    val useLikedStack = editorial && p.type == "liked"
+    val likedCovers = remember(useLikedStack, p.tracks) {
+        if (useLikedStack) likedSleeveCovers(p.tracks) else emptyList()
+    }
+    var likedIntroPlayed by rememberSaveable(p.uri) { mutableStateOf(false) }
+    // Liked Songs used to keep this effect on its inline Download control. It must
+    // still run when the native collection menu (the new home of Download) is closed.
+    if (useLikedStack) SyncDownloadedCollection(p, OfflineCollections.isDownloaded(p.uri))
     // Which list the player is in, and whether it is this one: kept as a derived value because the
     // page below is seven hundred lines that do not all move with the player. The header and the
     // rows read their own share of the player where they draw it, and the taps read this when they
@@ -361,7 +369,7 @@ private fun ImmersiveContextContent(
     val smart = SmartShuffle.on.value == p.uri
     val tapper = rememberTrackTapper()
 
-    // Classic/Liked pages keep their existing palette. Editorial pages sample only their own cover.
+    // Non-editorial pages keep their existing palette.
     var tintTarget by remember(p.coverUri, editorial) {
         mutableStateOf(if (editorial) Color(0xFF3A3A3A) else Palette.cachedSecond(p.coverUri) ?: Color(0xFF3A3A3A))
     }
@@ -572,16 +580,20 @@ private fun ImmersiveContextContent(
 
     val refreshing by vm.refreshing
     val preferLight = Immersive.light
-    // Key the state itself so a recomposition with a different cover can't show the previous tint.
-    var adaptive by remember(p.coverUri, preferLight, editorial) {
-        mutableStateOf(if (editorial) cachedEditorialArtwork(p.coverUri, preferLight) else null)
+    // Anchor the palette to the collection's first sleeve, not the one being played or touched.
+    val paletteCover = if (useLikedStack) likedCovers.firstOrNull().orEmpty() else p.coverUri
+    var adaptive by remember(paletteCover, preferLight, editorial) {
+        mutableStateOf(if (editorial) cachedEditorialArtwork(paletteCover, preferLight) else null)
     }
-    LaunchedEffect(p.coverUri, preferLight, editorial) {
-        if (editorial && adaptive == null) adaptive = loadEditorialArtwork(context, p.coverUri, preferLight)
+    LaunchedEffect(paletteCover, preferLight, editorial) {
+        if (editorial && adaptive == null) adaptive = loadEditorialArtwork(context, paletteCover, preferLight)
     }
-    val editorialGround = adaptive?.ground ?: if (Immersive.light) lerp(tint, Immersive.Page, 0.92f)
-        else lerp(tint, Color(0xFF111017), 0.73f)
-    androidx.compose.runtime.CompositionLocalProvider(LocalEditorialArtwork provides adaptive) {
+    // Artwork color is a backdrop for the sleeves only. The list and menu stay neutral
+    // and follow the app's light/dark choice, even when the cover itself is very bright.
+    val pagePalette = if (useLikedStack) likedSongsPagePalette(preferLight) else adaptive
+    val fallback = if (preferLight) lerp(tint, Immersive.Page, 0.92f) else lerp(tint, Color(0xFF111017), 0.73f)
+    val editorialGround = pagePalette?.ground ?: fallback
+    androidx.compose.runtime.CompositionLocalProvider(LocalEditorialArtwork provides pagePalette) {
     Box(
         Modifier.fillMaxSize().background(
             // The Apple Music page keeps the sleeve's colour all the way down instead of fading
@@ -633,6 +645,13 @@ private fun ImmersiveContextContent(
                     artworkUrl = mainCoverUrl,
                     artworkModifier = sharedCover?.artworkModifier() ?: Modifier,
                     p = p,
+                    likedArtwork = if (useLikedStack) ({
+                        LikedSongsSleeves(
+                            likedCovers, editorialGround, adaptive?.ground, settled, likedIntroPlayed,
+                            onIntroPlayed = { likedIntroPlayed = true },
+                            modifier = Modifier.fillMaxWidth().height((art * .94f).coerceAtMost(335.dp)),
+                        )
+                    }) else null,
                     art = art,
                     titleTop = titleTop,
                     editorial = editorial,
@@ -899,6 +918,7 @@ private fun ImmersiveContextContent(
                         p,
                         onAskRemoveDownloads = { askRemoveDownloads = true },
                         onMenuDismiss = { collectionTools = false },
+                        syncOnDisplay = !useLikedStack,
                     )
                     EditorialCollectionItem(
                         label = stringResource(R.string.content_description_context_menu),
@@ -1090,6 +1110,7 @@ private fun AppleContextHeader(
     artworkUrl: String,
     artworkModifier: Modifier,
     p: ContextPageModel,
+    likedArtwork: (@Composable () -> Unit)?,
     art: Dp,
     titleTop: androidx.compose.runtime.MutableFloatState,
     editorial: Boolean,
@@ -1140,7 +1161,12 @@ private fun AppleContextHeader(
             )
             HeaderOwnerAndMeta(navController, p, members, onMembers, apple = true, editorial = editorial)
         }
-        if (hero != null) {
+        if (likedArtwork != null) {
+            Spacer(Modifier.height(immersiveTopContentPadding()))
+            likedArtwork()
+            Spacer(Modifier.height(14.dp))
+            identity()
+        } else if (hero != null) {
             Box(Modifier.fillMaxWidth().heightIn(min = hero)) {
                 ImmersiveCover(artworkUrl, Modifier.matchParentSize().then(artworkModifier), RectangleShape, border = false)
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
@@ -1181,7 +1207,7 @@ private fun AppleContextHeader(
                 ApplePlayPill(playing = thisPlaying, onClick = onPlay, editorial = editorial)
                 if (p.type == "liked") {
                     // Nothing to add or save on Liked Songs, but the capsule stays the middle of three.
-                    Spacer(Modifier.size(46.dp))
+                    Spacer(Modifier.size(if (editorial) 52.dp else 46.dp))
                 } else {
                     AppleGlassCircle(
                         // The plus of the Apple Music page: what it adds is the page itself, and a
@@ -1270,6 +1296,13 @@ private fun AppleDescription(text: String) {
     }
 }
 
+@Composable
+private fun SyncDownloadedCollection(p: ContextPageModel, listKept: Boolean) {
+    LaunchedEffect(p.uri, listKept, p.complete, p.tracks.size) {
+        if (listKept && p.complete) OfflineCollections.sync(p)
+    }
+}
+
 /**
  * The page's download control: an arrow, a progress ring while the songs download, then a bin once
  * they are all on the phone. It follows the catalogue, so a list downloaded elsewhere is in step.
@@ -1280,6 +1313,7 @@ private fun PageDownloadButton(
     onAskRemoveDownloads: () -> Unit,
     size: Dp = 44.dp,
     onMenuDismiss: (() -> Unit)? = null,
+    syncOnDisplay: Boolean = true,
 ) {
     val context = LocalContext.current
     val ids = remember(p.tracks) { p.tracks.map { it.spotifyTrackId }.filter { it.isNotBlank() }.distinct() }
@@ -1300,7 +1334,7 @@ private fun PageDownloadButton(
     }
     val (downloadedCount, busy) = progress.value
     val listKept = OfflineCollections.isDownloaded(p.uri)
-    LaunchedEffect(listKept, p.complete, p.tracks.size) { if (listKept && p.complete) OfflineCollections.sync(p) }
+    if (syncOnDisplay) SyncDownloadedCollection(p, listKept)
     val onDownload = {
         if (listKept) onAskRemoveDownloads()
         else DownloadAsk.start(context) { q ->
