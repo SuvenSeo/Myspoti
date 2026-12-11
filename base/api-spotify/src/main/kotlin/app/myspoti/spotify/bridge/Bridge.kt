@@ -25,6 +25,12 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class BridgeException(message: String) : Exception(message)
 
+/**
+ * What the page's self-test found (player-bridge.js `probe`): the private parts of Spotify's web
+ * player the bridge needs and did not find. [broken] when the bridge could not start for that.
+ */
+data class BridgeHealth(val missing: List<String> = emptyList(), val broken: Boolean = false)
+
 /** Request/response over a [BridgeHost], plus the page's pushed events. */
 class Bridge(
     private val host: BridgeHost,
@@ -41,6 +47,10 @@ class Bridge(
 
     private val _ready = MutableStateFlow(false)
     val ready: StateFlow<Boolean> = _ready
+
+    private val _health = MutableStateFlow(BridgeHealth())
+    /** The page's self-test: what of the web player is missing, and whether playback is broken. */
+    val health: StateFlow<BridgeHealth> = _health
 
     /** `state` and `queue` messages, raw payload of each. DROP_OLDEST: under a stall the
      * newest state is the only one that matters; SUSPEND would drop exactly that one. */
@@ -139,9 +149,16 @@ class Bridge(
             "refused" -> _events.tryEmit("refused" to msg)
             // The page's EME probe (see player-bridge.js): whether Widevine works in this WebView.
             "drm" -> _events.tryEmit("drm" to msg)
-            "error" -> _ready.value = false
+            "error" -> {
+                _ready.value = false
+                if (field("error")?.contentOrNull == "player services not found") _health.value = BridgeHealth(missingOf(msg), broken = true)
+            }
+            "capabilities" -> _health.value = BridgeHealth(missingOf(msg), broken = false)
         }
     }
+
+    private fun missingOf(msg: JsonObject): List<String> =
+        (msg["missing"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
 
     /** Injects the bridge into the current page. Hosts call this after each page load. */
     suspend fun inject() {

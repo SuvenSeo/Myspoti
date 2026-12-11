@@ -972,4 +972,7 @@
     <string name="settings_backup_imported">%1$d settings imported</string>
     <string name="settings_backup_failed">Not imported: %1$s</string>
     <string name="settings_backup_share_subject">Spotless settings</string>
+    <string name="player_broken_title">Playback isn\'t working right now</string>
+    <string name="player_broken_detail">Spotify changed its web player, and Spotless can\'t start playback until it is updated. Browsing still works.</string>
+    <string name="player_broken_dismiss">Not now</string>
 </resources>
