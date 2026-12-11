@@ -364,6 +364,10 @@
     <string name="immersive_quality_unverified">Current audio format not verified</string>
     <string name="immersive_quality_output">Playing through: %1$s</string>
     <string name="update_downloading">Downloading… %1$d%%</string>
+    <string name="update_connecting">Connecting to download…</string>
+    <string name="update_download_amount">Downloading… %1$s / %2$s</string>
+    <string name="update_download_unknown">Downloading… %1$s</string>
+    <string name="update_verifying">Verifying update…</string>
     <string name="update_installing">Installing…</string>
     <string name="update_needs_permission">To update, allow Spotless to install apps, then come back here.</string>
     <string name="update_allow">Allow</string>

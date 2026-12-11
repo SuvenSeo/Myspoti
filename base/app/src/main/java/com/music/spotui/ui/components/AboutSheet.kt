@@ -123,7 +123,7 @@ private fun UpdateSection() {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && release != null &&
                 updater.state.value == AppUpdater.State.NeedsPermission && updater.canInstall(context)) {
-                scope.launch { updater.update(context, release) }
+                updater.update(context, release)
             }
         }
         lifecycle.addObserver(observer)
@@ -147,7 +147,7 @@ private fun UpdateSection() {
                 ) { Text(stringResource(R.string.updates_check), color = LookText, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
             }
         }
-        if (release != null) UpdateCard(release, state) { scope.launch { updater.update(context, release) } }
+        if (release != null) UpdateCard(release, state) { updater.update(context, release) }
     }
 }
 
@@ -155,14 +155,8 @@ private fun UpdateSection() {
 @Composable
 private fun UpdateCard(release: com.music.spotui.data.api.UpdateChecker.Release, state: AppUpdater.State, install: () -> Unit) {
     val context = LocalContext.current
-    val busy = state is AppUpdater.State.Downloading || state == AppUpdater.State.Installing
-    val status = when (state) {
-        is AppUpdater.State.Downloading -> context.getString(R.string.update_downloading, (state.progress.coerceIn(0f, 1f) * 100).toInt())
-        AppUpdater.State.Installing -> context.getString(R.string.update_installing)
-        AppUpdater.State.NeedsPermission -> context.getString(R.string.update_needs_permission)
-        is AppUpdater.State.Failed -> context.getString(R.string.update_failed, state.message)
-        AppUpdater.State.Idle -> null
-    }
+    val busy = state.busy
+    val status = AppUpdater.statusText(context, state)
     Column(
         Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp))
             .background(tone(0xFF1E1E1E)).padding(16.dp),
@@ -177,6 +171,11 @@ private fun UpdateCard(release: com.music.spotui.data.api.UpdateChecker.Release,
         status?.let {
             Text(it, color = if (state is AppUpdater.State.Failed) MaterialTheme.colorScheme.error else LookMuted,
                 fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        }
+        state.indicator?.let { progress ->
+            val bar = Modifier.padding(top = 8.dp).fillMaxWidth()
+            if (progress < 0) androidx.compose.material3.LinearProgressIndicator(modifier = bar)
+            else androidx.compose.material3.LinearProgressIndicator(progress = { progress }, modifier = bar)
         }
         Box(
             contentAlignment = Alignment.Center,

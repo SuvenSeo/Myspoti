@@ -4,6 +4,9 @@ package com.music.spotui.ui.layout
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -111,6 +114,21 @@ class PageLayoutCheckTest {
             .assertWidthIsEqualTo(52.dp).assertHeightIsEqualTo(52.dp)
         rule.onNodeWithContentDescription(app.getString(R.string.immersive_shell_back))
             .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+    }
+
+    @Test fun playlistMoreOpensAndSortRemainsReachable() {
+        rule.setContent { LayoutChecks.host { Playlist() } }
+        val app = RuntimeEnvironment.getApplication()
+        rule.onNodeWithTag("collection-top-more").performClick()
+        val find = app.getString(R.string.immersive_detail_find)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(find).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(find).assertExists()
+        rule.onNodeWithText(app.getString(R.string.context_menu_download)).assertExists()
+        rule.onNodeWithText(app.getString(R.string.filter_and_sort_sort_section_title)).performClick()
+        val sortTitle = app.getString(R.string.track_sort_title)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(sortTitle).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(sortTitle).performClick()
+        rule.onNodeWithText(sortTitle).assertDoesNotExist()
     }
 
     @Test fun artistPage() {

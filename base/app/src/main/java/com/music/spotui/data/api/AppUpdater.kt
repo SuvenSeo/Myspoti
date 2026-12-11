@@ -8,12 +8,16 @@ import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.text.format.Formatter
+import app.myspoti.engine.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -25,13 +29,23 @@ import java.util.concurrent.TimeUnit
 object AppUpdater {
     sealed interface State {
         data object Idle : State
-        /** [progress] 0..1, or -1 while the size is unknown. */
-        data class Downloading(val progress: Float) : State
+        data object Connecting : State
+        data class Downloading(val downloaded: Long, val total: Long) : State {
+            val progress: Float get() = if (total > 0) (downloaded.toDouble() / total).toFloat().coerceIn(0f, 1f) else -1f
+        }
+        data object Verifying : State
         /** Handed to the system installer, waiting for the user's confirmation. */
         data object Installing : State
         /** Android needs "Install unknown apps" allowed for Myspoti first. */
         data object NeedsPermission : State
         data class Failed(val message: String) : State
+
+        val busy: Boolean get() = this is Downloading || this == Connecting || this == Verifying || this == Installing
+        val indicator: Float? get() = when (this) {
+            is Downloading -> progress
+            Connecting, Verifying -> -1f
+            else -> null
+        }
     }
 
     private val _state = MutableStateFlow<State>(State.Idle)
@@ -53,62 +67,74 @@ object AppUpdater {
         )
     }
 
-    /** Downloads [release]'s APK, then starts the install. Updates [state] as it goes. */
-    suspend fun update(context: Context, release: UpdateChecker.Release) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val downloads by lazy { UpdateDownload(http) }
+
+    /** The update lives outside the prompt's composition, so rotation or closing About won't cancel it. */
+    @Synchronized
+    fun update(context: Context, release: UpdateChecker.Release) {
+        if (_state.value.busy) return
         val app = context.applicationContext
         if (!canInstall(app)) { _state.value = State.NeedsPermission; return }
-        _state.value = State.Downloading(-1f)
-        val apk = File(File(app.cacheDir, "updates"), "myspoti-${release.version}.apk")
-        val result = runCatching {
-            download(release, apk)
-            verify(app, apk)
-            install(app, apk)
-        }
-        // The installer session holds its own copy once committed; a failed download left a partial one.
-        runCatching { apk.delete() }
-        result.exceptionOrNull()?.let {
-            android.util.Log.w("AppUpdater", "update failed", it)
-            _state.value = State.Failed(it.message ?: it.javaClass.simpleName)
+        _state.value = State.Connecting
+        scope.launch {
+            val apk = downloads.fileFor(File(app.cacheDir, "updates"), release)
+            var verifiedTransfer = false
+            var outcome: State? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    fun transfer() = downloads.download(
+                        release, apk,
+                        connecting = { _state.value = State.Connecting },
+                        downloading = { bytes, total -> _state.value = State.Downloading(bytes, total) },
+                        verifying = { _state.value = State.Verifying },
+                    )
+                    try {
+                        transfer()
+                    } catch (e: java.io.IOException) {
+                        // A single automatic resume for an interrupted stream. HTTP failures are
+                        // still reported normally; do not spin or repeatedly redownload.
+                        if (!apk.exists() || apk.length() <= 0 ||
+                            e !is java.net.SocketException && e !is java.net.SocketTimeoutException &&
+                            e !is java.net.ProtocolException && e !is java.io.EOFException) throw e
+                        transfer()
+                    }
+                }
+                verifiedTransfer = true
+                verify(app, apk)
+                install(app, apk)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                outcome = State.Idle
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("AppUpdater", "update failed", e)
+                outcome = State.Failed(e.message ?: e.javaClass.simpleName)
+            } finally {
+                // PackageInstaller holds its own copy, and rejected complete files must not
+                // be resumed. An interrupted transfer can keep only its digest-bound partial.
+                if (verifiedTransfer) withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                    downloads.forget(apk)
+                }
+                outcome?.let { _state.value = it }
+            }
         }
     }
 
-    fun reset() { _state.value = State.Idle }
+    fun reset() { if (!_state.value.busy) _state.value = State.Idle }
 
-    /** No release of this app comes near it; a bigger answer is not an APK of ours. */
-    private const val MAX_APK_BYTES = 200L * 1024 * 1024
-
-    private suspend fun download(release: UpdateChecker.Release, file: File): Unit = withContext(Dispatchers.IO) {
-        val dir = file.parentFile!!.apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
-        val sha = java.security.MessageDigest.getInstance("SHA-256")
-        http.newCall(Request.Builder().url(release.apkUrl).build()).execute().use { r ->
-            if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
-            val total = r.body.contentLength()
-            if (total > MAX_APK_BYTES) throw java.io.IOException("the download is too big ($total bytes)")
-            var done = 0L
-            var shown = -1
-            r.body.byteStream().use { input ->
-                file.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        sha.update(buf, 0, n)
-                        done += n
-                        if (done > MAX_APK_BYTES) throw java.io.IOException("the download is too big (over $MAX_APK_BYTES bytes)")
-                        if (total > 0) {
-                            val pct = (done * 100 / total).toInt()
-                            if (pct != shown) { shown = pct; _state.value = State.Downloading(pct / 100f) }
-                        }
-                    }
-                }
-            }
-            if (total > 0 && done != total) throw java.io.IOException("download cut at $done / $total bytes")
+    fun statusText(context: Context, state: State): String? = when (state) {
+        State.Idle -> null
+        State.Connecting -> context.getString(R.string.update_connecting)
+        is State.Downloading -> {
+            val downloaded = Formatter.formatShortFileSize(context, state.downloaded)
+            if (state.total > 0) context.getString(R.string.update_download_amount,
+                downloaded, Formatter.formatShortFileSize(context, state.total))
+            else context.getString(R.string.update_download_unknown, downloaded)
         }
-        // GitHub's own digest of the asset, when the release has one: a changed or damaged file is never installed.
-        val got = sha.digest().joinToString("") { "%02x".format(it) }
-        if (release.apkSha256.isNotEmpty() && got != release.apkSha256) throw java.io.IOException("the download does not match the release (SHA-256)")
+        State.Verifying -> context.getString(R.string.update_verifying)
+        State.Installing -> context.getString(R.string.update_installing)
+        State.NeedsPermission -> context.getString(R.string.update_needs_permission)
+        is State.Failed -> context.getString(R.string.update_failed, state.message)
     }
 
     /**

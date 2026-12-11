@@ -27,7 +27,6 @@ import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -350,10 +349,9 @@ private fun UpdatePrompt() {
     updateCardOpen.value = release != null
     val r = release ?: return
     com.music.spotui.extensions.ProtectedSurfaceEffect(app.myspoti.extensions.ProtectedSurface.UPDATE)
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val updater = com.music.spotui.data.api.AppUpdater
     val state by updater.state.collectAsStateWithLifecycle()
-    val start = { scope.launch { updater.update(context, r) }; Unit }
+    val start = { updater.update(context, r) }
     // Back from the "Install unknown apps" page with the switch on: carry on by itself.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     androidx.compose.runtime.DisposableEffect(lifecycle) {
@@ -367,20 +365,13 @@ private fun UpdatePrompt() {
     }
     val dismiss = { updater.reset(); com.music.spotui.data.api.UpdateChecker.dismiss(context, r); release = null }
     val res = context.resources
-    val status = when (val s = state) {
-        is com.music.spotui.data.api.AppUpdater.State.Downloading ->
-            res.getString(app.myspoti.engine.R.string.update_downloading, (s.progress.coerceAtLeast(0f) * 100).toInt())
-        com.music.spotui.data.api.AppUpdater.State.Installing -> res.getString(app.myspoti.engine.R.string.update_installing)
-        com.music.spotui.data.api.AppUpdater.State.NeedsPermission -> res.getString(app.myspoti.engine.R.string.update_needs_permission)
-        is com.music.spotui.data.api.AppUpdater.State.Failed -> res.getString(app.myspoti.engine.R.string.update_failed, s.message)
-        com.music.spotui.data.api.AppUpdater.State.Idle -> null
-    }
-    val busy = state is com.music.spotui.data.api.AppUpdater.State.Downloading || state == com.music.spotui.data.api.AppUpdater.State.Installing
+    val status = updater.statusText(context, state)
+    val busy = state.busy
     UpdateDialog(
         version = r.version,
         notes = r.notes,
         status = status,
-        progress = (state as? com.music.spotui.data.api.AppUpdater.State.Downloading)?.progress,
+        progress = state.indicator,
         button = res.getString(when (state) {
             com.music.spotui.data.api.AppUpdater.State.NeedsPermission -> app.myspoti.engine.R.string.update_allow
             is com.music.spotui.data.api.AppUpdater.State.Failed -> app.myspoti.engine.R.string.update_retry

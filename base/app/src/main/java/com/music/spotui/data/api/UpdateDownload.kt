@@ -1,0 +1,159 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+package com.music.spotui.data.api
+
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+
+/** A partial file belongs to exactly one release asset; its full digest is always rechecked. */
+internal class UpdateDownload(
+    private val http: OkHttpClient,
+    private val maxBytes: Long = 200L * 1024 * 1024,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val digestPattern = Regex("[a-f0-9]{64}")
+    private val contentRange = Regex("bytes ([0-9]+)-([0-9]+)/([0-9]+)")
+
+    fun fileFor(dir: File, release: UpdateChecker.Release): File {
+        val key = hashString(listOf(release.version, release.apkUrl, release.apkSha256).joinToString("\n"))
+        return File(dir, "$key.part.apk")
+    }
+
+    fun forget(file: File) {
+        file.delete()
+        etagFile(file).delete()
+    }
+
+    fun download(
+        release: UpdateChecker.Release,
+        file: File,
+        connecting: () -> Unit,
+        downloading: (Long, Long) -> Unit,
+        verifying: () -> Unit,
+    ) {
+        val expected = release.apkSha256
+        val canResume = digestPattern.matches(expected)
+        if (expected.isNotEmpty() && !canResume) throw IOException("Invalid update checksum")
+        val dir = checkNotNull(file.parentFile).apply { mkdirs() }
+        val metadata = etagFile(file)
+        // Keep only the active release's partial, and do not revive old or implausible data.
+        dir.listFiles()?.filter {
+            it.isFile && it != file && it != metadata &&
+                (it.name.endsWith(".part.apk") || it.name.endsWith(".part.apk.etag") || it.name.matches(Regex("myspoti-[0-9].*\\.apk")))
+        }?.forEach { it.delete() }
+        if (!canResume || file.length() >= maxBytes || now() - file.lastModified() > PARTIAL_TTL_MS) forget(file)
+        try {
+            var mayRestart = file.length() > 0
+            while (true) {
+                val offset = if (canResume) file.length() else 0
+                val validator = if (offset > 0 && metadata.length() in 1..512)
+                    metadata.readText().takeIf(::strongEtag) else null
+                val req = Request.Builder().url(release.apkUrl)
+                    .header("Accept-Encoding", "identity")
+                    .apply {
+                        if (offset > 0) {
+                            header("Range", "bytes=$offset-")
+                            validator?.let { header("If-Range", it) }
+                        }
+                    }.build()
+                connecting()
+                val complete = http.newCall(req).execute().use { response ->
+                    val resumed = response.code == 206
+                    val body = response.body
+                    val length = body.contentLength()
+                    val tag = response.header("ETag")?.takeIf(::strongEtag)
+                    val encoding = response.header("Content-Encoding")
+                    if (encoding != null && !encoding.equals("identity", ignoreCase = true))
+                        throw InvalidDownload("Unexpected update encoding")
+                    val total = when {
+                        resumed -> {
+                            val m = response.header("Content-Range")?.let(contentRange::matchEntire)
+                            val start = m?.groupValues?.get(1)?.toLongOrNull()
+                            val end = m?.groupValues?.get(2)?.toLongOrNull()
+                            val all = m?.groupValues?.get(3)?.toLongOrNull()
+                            // A resume must be contiguous and cover the entire remaining archive.
+                            if (offset == 0L || start != offset || all == null || all <= offset ||
+                                all > maxBytes || end != all - 1 || (length >= 0 && length != all - offset) ||
+                                (validator != null && validator != tag)) return@use false
+                            all
+                        }
+                        response.code == 200 -> length
+                        response.code == 416 && offset > 0 -> return@use false
+                        else -> throw IOException("HTTP ${response.code}")
+                    }
+                    if (total > maxBytes) throw InvalidDownload("Update is too large")
+                    file.outputStreamForUpdate(append = resumed).buffered(64 * 1024).use { out ->
+                        if (!resumed) {
+                            // Only write the new validator after truncating the old data.
+                            metadata.delete()
+                            if (canResume && tag != null) metadata.writeText(tag)
+                        }
+                        var done = if (resumed) offset else 0
+                        var shown = -1L
+                        downloading(done, total)
+                        body.byteStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                done += n
+                                if (done > maxBytes || (total >= 0 && done > total))
+                                    throw InvalidDownload("Update is too large")
+                                out.write(buffer, 0, n)
+                                val tick = if (total > 0) done * 100 / total else done / 262144
+                                if (tick != shown) {
+                                    shown = tick
+                                    downloading(done, total)
+                                }
+                            }
+                        }
+                        if (total >= 0 && done != total) throw java.io.EOFException("Update download was interrupted")
+                    }
+                    true
+                }
+                if (!complete) {
+                    forget(file)
+                    if (mayRestart) { mayRestart = false; continue }
+                    throw InvalidDownload("Invalid update download range")
+                }
+                verifying()
+                if (canResume && hashFile(file) != expected) {
+                    // A stale or damaged partial gets one clean attempt before failing.
+                    forget(file)
+                    if (offset > 0 && mayRestart) { mayRestart = false; continue }
+                    throw InvalidDownload("Update checksum did not match")
+                }
+                return
+            }
+        } catch (failure: Exception) {
+            if (!canResume || failure is InvalidDownload || file.length() == 0L) forget(file)
+            throw failure
+        }
+    }
+
+    private fun etagFile(file: File) = File(file.parentFile, "${file.name}.etag")
+    private fun strongEtag(s: String) = s.length in 2..512 && s.first() == '"' && s.last() == '"' &&
+        s.all { it.code in 32..126 }
+    private fun File.outputStreamForUpdate(append: Boolean) = java.io.FileOutputStream(this, append)
+    private class InvalidDownload(description: String) : IOException(description)
+
+    companion object {
+        private const val PARTIAL_TTL_MS = 48L * 60 * 60 * 1000
+        private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
+        private fun hashString(value: String) = hex(MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)))
+        private fun hashFile(file: File): String {
+            val hash = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { src ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = src.read(buffer)
+                    if (read < 0) break
+                    hash.update(buffer, 0, read)
+                }
+            }
+            return hex(hash.digest())
+        }
+    }
+}

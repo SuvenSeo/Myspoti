@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 14.0.3
+
+- **In-app updater:** See when Spotless is connecting, how much has downloaded, and when the file is being verified. Interrupted downloads can resume when the server supports it. The APK's checksum and signing certificate are still checked before installation.
+- **Playlist and album menus:** The top-right More and Sort menus match the page's colors and Spotless controls. Download now has a labelled row.
+- **In-app update:** Installs over Spotless 14.0.2 without changing the app ID or signing key.
+
 ## 14.0.2
 
 - **Automatic cover colors:** Immersive album and playlist pages derive a palette from their own cover. Color carries into the tracklist, text adapts on pale artwork, and monochrome covers stay neutral.

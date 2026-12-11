@@ -9,6 +9,7 @@ import com.music.spotui.ui.immersive.sheets.ImmersiveAlertDialog
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.Role
 import com.music.spotui.data.preferences.AppFont
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
@@ -85,6 +87,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -870,34 +874,42 @@ private fun ImmersiveContextContent(
             }) else null,
             buttonSize = if (editorial) 48.dp else 44.dp,
             moreContent = if (editorial) ({
-                DropdownMenu(expanded = collectionTools, onDismissRequest = { collectionTools = false }) {
-                    if (findable && all.isNotEmpty()) DropdownMenuItem(
-                        text = { Text(stringResource(R.string.immersive_detail_find)) },
+                EditorialCollectionPopup(open = collectionTools, onDismiss = { collectionTools = false }) {
+                    if (findable && all.isNotEmpty()) EditorialCollectionItem(
+                        label = stringResource(R.string.immersive_detail_find),
+                        icon = Icons.Rounded.Search,
                         onClick = { collectionTools = false; finding = !finding },
                     )
-                    if (findable) DropdownMenuItem(
-                        text = { Text(stringResource(R.string.filter_and_sort_sort_section_title)) },
+                    if (findable) EditorialCollectionItem(
+                        label = stringResource(R.string.filter_and_sort_sort_section_title),
+                        icon = Icons.Rounded.SwapVert,
                         onClick = { collectionTools = false; sortMenu = true },
                     )
-                    if (SmartShuffle.canPlay(p.uri)) DropdownMenuItem(
-                        text = { Text(stringResource(R.string.smart_shuffle_title)) },
+                    if (SmartShuffle.canPlay(p.uri)) EditorialCollectionItem(
+                        label = stringResource(R.string.smart_shuffle_title),
+                        icon = Icons.Rounded.AutoAwesome,
                         onClick = { collectionTools = false; toggleSmart() },
                     )
-                    if (canMove) DropdownMenuItem(
-                        text = { Text(stringResource(if (moving) R.string.done else R.string.edit_playlist_items_move_chip)) },
+                    if (canMove) EditorialCollectionItem(
+                        label = stringResource(if (moving) R.string.done else R.string.edit_playlist_items_move_chip),
+                        icon = if (moving) Icons.Rounded.Check else Icons.Rounded.DragHandle,
                         onClick = { collectionTools = false; moving = !moving },
                     )
-                    if (p.tracks.isNotEmpty()) Row(Modifier.padding(horizontal = 12.dp, vertical = 3.dp)) {
-                        PageDownloadButton(p, { collectionTools = false; askRemoveDownloads = true }, size = 48.dp)
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.content_description_context_menu)) },
+                    if (p.tracks.isNotEmpty()) PageDownloadButton(
+                        p,
+                        onAskRemoveDownloads = { askRemoveDownloads = true },
+                        onMenuDismiss = { collectionTools = false },
+                    )
+                    EditorialCollectionItem(
+                        label = stringResource(R.string.content_description_context_menu),
+                        icon = Icons.Rounded.MoreHoriz,
                         onClick = { collectionTools = false; showCollectionOptions() },
                     )
                 }
                 SortMenu(
                     open = sortMenu, sort = sort, onDismiss = { sortMenu = false },
                     onSort = { sort = it; sortMenu = false; TrackOrder.save(context, p.uri, it) },
+                    editorial = true,
                 )
             }) else null,
         ) else ImmersiveArtworkBar(
@@ -1263,7 +1275,12 @@ private fun AppleDescription(text: String) {
  * they are all on the phone. It follows the catalogue, so a list downloaded elsewhere is in step.
  */
 @Composable
-private fun PageDownloadButton(p: ContextPageModel, onAskRemoveDownloads: () -> Unit, size: Dp = 44.dp) {
+private fun PageDownloadButton(
+    p: ContextPageModel,
+    onAskRemoveDownloads: () -> Unit,
+    size: Dp = 44.dp,
+    onMenuDismiss: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val ids = remember(p.tracks) { p.tracks.map { it.spotifyTrackId }.filter { it.isNotBlank() }.distinct() }
     // The list's download state, read outside composition: the button follows a song settling or
@@ -1284,13 +1301,27 @@ private fun PageDownloadButton(p: ContextPageModel, onAskRemoveDownloads: () -> 
     val (downloadedCount, busy) = progress.value
     val listKept = OfflineCollections.isDownloaded(p.uri)
     LaunchedEffect(listKept, p.complete, p.tracks.size) { if (listKept && p.complete) OfflineCollections.sync(p) }
-    DownloadCircle(downloadedCount, ids.size, busy, listKept, size) {
+    val onDownload = {
         if (listKept) onAskRemoveDownloads()
         else DownloadAsk.start(context) { q ->
             com.music.spotui.di.Haptics.confirm()
             OfflineCollections.download(p, q)
             Toast.makeText(context, context.getString(R.string.download_notification_downloading), Toast.LENGTH_SHORT).show()
         }
+    }
+    if (onMenuDismiss == null) {
+        DownloadCircle(downloadedCount, ids.size, busy, listKept, size, onClick = onDownload)
+    } else {
+        val removing = listKept && !busy
+        EditorialCollectionItem(
+            label = stringResource(
+                if (busy) R.string.download_notification_downloading
+                else if (removing) R.string.context_menu_undownload else R.string.context_menu_download,
+            ),
+            icon = if (removing) Icons.Rounded.DeleteOutline else Icons.Rounded.Download,
+            onClick = { onMenuDismiss(); onDownload() },
+            busy = busy,
+        )
     }
 }
 
@@ -1467,13 +1498,73 @@ private fun DownloadCircle(downloaded: Int, total: Int, busy: Boolean, kept: Boo
     }
 }
 
+/**
+ * Keep the anchored, focusable Compose popup (back, outside tap and keyboard dismissal) while
+ * giving the collection menu the same soft edges and artwork tones as its floating controls.
+ */
+@Composable
+private fun EditorialCollectionPopup(
+    open: Boolean,
+    onDismiss: () -> Unit,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    val artwork = LocalEditorialArtwork.current
+    val ink = artwork?.ink ?: Immersive.Text
+    val surface = artwork?.ground?.let { color ->
+        // Move away from the foreground's luminance to keep every row legible over busy covers.
+        lerp(color, if (ink.luminance() > .5f) Color.Black else Color.White, .28f)
+    } ?: Immersive.Raised
+    DropdownMenu(
+        expanded = open,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.widthIn(min = 212.dp, max = 288.dp),
+        shape = RoundedCornerShape(24.dp),
+        containerColor = surface,
+        tonalElevation = 0.dp,
+        shadowElevation = 12.dp,
+        border = BorderStroke(1.dp, ink.copy(alpha = .14f)),
+        content = content,
+    )
+}
+
+@Composable
+private fun EditorialCollectionItem(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    busy: Boolean = false,
+) {
+    val ink = LocalEditorialArtwork.current?.ink ?: Immersive.Text
+    DropdownMenuItem(
+        text = { Text(label, style = Immersive.Body.copy(color = ink)) },
+        leadingIcon = {
+            if (busy) CircularProgressIndicator(color = ink, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+            else Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+        },
+        onClick = onClick,
+        enabled = !busy,
+        modifier = Modifier.heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
 /** The sort menu: picking the sort already chosen flips its direction (the arrow shows it). */
 @Composable
-private fun SortMenu(open: Boolean, sort: TrackOrder, onDismiss: () -> Unit, onSort: (TrackOrder) -> Unit) {
-    DropdownMenu(expanded = open, onDismissRequest = onDismiss, containerColor = Immersive.Raised) {
+private fun SortMenu(
+    open: Boolean,
+    sort: TrackOrder,
+    onDismiss: () -> Unit,
+    onSort: (TrackOrder) -> Unit,
+    editorial: Boolean = false,
+) {
+    val artwork = if (editorial) LocalEditorialArtwork.current else null
+    val normalInk = artwork?.ink ?: Immersive.Text
+    val selectedInk = if (editorial) artwork?.readable(Immersive.AccentInk) ?: Immersive.AccentInk
+        else Immersive.AccentInk
+    val entries: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         Text(
             stringResource(R.string.filter_and_sort_sort_section_title),
-            style = Immersive.Caption,
+            style = if (editorial) Immersive.Caption.copy(color = normalInk.copy(alpha = .88f)) else Immersive.Caption,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
         TrackSort.entries.forEach { option ->
@@ -1481,14 +1572,15 @@ private fun SortMenu(open: Boolean, sort: TrackOrder, onDismiss: () -> Unit, onS
                 text = {
                     Text(
                         stringResource(option.label),
-                        style = Immersive.Body.copy(color = if (option == sort.sort) Immersive.AccentInk else Immersive.Text),
+                        style = Immersive.Body.copy(color = if (option == sort.sort) selectedInk else normalInk),
                     )
                 },
                 trailingIcon = if (option == sort.sort) {
                     {
                         Icon(
                             if (sort.reversed) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
-                            contentDescription = null, tint = Immersive.Accent, modifier = Modifier.size(18.dp),
+                            contentDescription = null, tint = if (editorial) selectedInk else Immersive.Accent,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 } else null,
@@ -1499,6 +1591,8 @@ private fun SortMenu(open: Boolean, sort: TrackOrder, onDismiss: () -> Unit, onS
             )
         }
     }
+    if (editorial) EditorialCollectionPopup(open, onDismiss, entries)
+    else DropdownMenu(expanded = open, onDismissRequest = onDismiss, containerColor = Immersive.Raised, content = entries)
 }
 
 /** "More like this" under an album: the catalogue's similar albums, from its first song. */
