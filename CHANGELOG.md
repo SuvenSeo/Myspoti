@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 14.0.6
+
+- **Lossless reliability:** Background lookups no longer put the FLAC source in cooldown after short timeouts. The player distinguishes an unverified result from a network failure or a confirmed miss, still honors a provider’s rate limits, and keeps quick repeat taps from restarting a lookup.
+- **FLAC only:** An optional switch in Settings → Playback. Never falls back to Spotify for music, retries one early connection failure, and rejects a selected audio format that isn’t FLAC. A recording still needs a source that can provide playable FLAC. No new streaming catalog is included.
+- **In-app update:** Installs over 14.0.5 with the same app ID and signing key. The Liked Songs design is unchanged.
+
 ## 14.0.5
 
 - **Liked Songs:** The regular playlist layout on a near-black background. Up to three covers from your liked albums fan out on entry. Tap or swipe the stack to bring another cover forward without changing playback. Motion follows Android accessibility settings.

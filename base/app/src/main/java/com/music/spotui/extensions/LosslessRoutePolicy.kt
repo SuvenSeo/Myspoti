@@ -15,6 +15,24 @@ internal object LosslessRoutePolicy {
     fun ordered(order: List<String>, spotify: String, preferFlac: Boolean, explicitSpotify: Boolean): List<String> =
         if (preferFlac && !explicitSpotify) order.filterNot { it == spotify } else order.takeWhile { it != spotify }
 
+    /** No miss, source override or remote route grants a Spotify song in FLAC-only mode. */
+    fun allowsSpotifyMusic(flacOnly: Boolean): Boolean = !flacOnly
+
+    /** Only well-described recordings may try a lookup before the catalog supplies the ISRC. */
+    fun hasRecordingMetadata(title: String, artist: String, durationMs: Long): Boolean =
+        title.isNotBlank() && artist.isNotBlank() && durationMs > 0
+
+    /** One brief retry only when a connection failed early enough to fit the foreground budget. */
+    fun retryEarlyLookup(flacOnly: Boolean, reason: SourceFailure, elapsedMs: Long): Boolean =
+        flacOnly && reason == SourceFailure.TEMPORARY && elapsedMs in 0 until 10_000L
+
+    /** Prevent a quick double tap from cancelling the lookup it just started. */
+    fun ignoresRapidLookupToggle(routing: Boolean, byUser: Boolean, elapsedMs: Long): Boolean =
+        routing && byUser && elapsedMs in 0 until 650L
+
+    fun samePendingLookup(active: Boolean, pendingId: String?, pendingContext: String, id: String, context: String): Boolean =
+        active && id.isNotBlank() && pendingId == id && pendingContext == context
+
     fun <T> alternatives(candidates: List<Pair<String, T>>, excluded: Set<String>): List<Pair<String, T>> =
         candidates.filterNot { it.first in excluded }
 
