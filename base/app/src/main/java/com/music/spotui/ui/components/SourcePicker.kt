@@ -96,7 +96,6 @@ fun SourcePicker(modifier: Modifier = Modifier) {
                     SongPlayer.SourceSwitch.TIMEOUT -> ctx.getString(R.string.source_pick_timeout, name)
                     SongPlayer.SourceSwitch.TEMPORARY -> ctx.getString(R.string.source_pick_temporary_failure, name)
                     SongPlayer.SourceSwitch.SIGN_IN -> ctx.getString(R.string.source_pick_sign_in, name)
-                    SongPlayer.SourceSwitch.BLOCKED_BY_FLAC_ONLY -> ctx.getString(R.string.flac_only_spotify_blocked)
                     SongPlayer.SourceSwitch.NO_FLAC -> ctx.getString(R.string.source_pick_no_flac, name)
                     SongPlayer.SourceSwitch.INVALID_RESPONSE -> ctx.getString(R.string.source_pick_invalid, name)
                     SongPlayer.SourceSwitch.NEXT_SONG -> ctx.getString(R.string.source_pick_next, name)

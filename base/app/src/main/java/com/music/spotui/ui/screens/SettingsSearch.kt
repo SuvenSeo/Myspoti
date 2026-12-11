@@ -18,7 +18,6 @@ internal object SettingsSearch {
         SettingsEntry(R.string.accounts_title, 0, "Accounts"),
         SettingsEntry(R.string.extensions_title, R.string.extensions_row_detail, "Sources"),
         SettingsEntry(R.string.sources_flac_name, R.string.sources_flac_detail, "Playback"),
-        SettingsEntry(R.string.flac_only_title, R.string.flac_only_detail, "Playback"),
         SettingsEntry(R.string.strict_lossless_title, R.string.strict_lossless_detail, "Playback"),
         SettingsEntry(R.string.parallel_flac_title, R.string.parallel_flac_detail, "Playback"),
         SettingsEntry(R.string.settings_autoplay_title, R.string.settings_autoplay_detail, "Playback"),

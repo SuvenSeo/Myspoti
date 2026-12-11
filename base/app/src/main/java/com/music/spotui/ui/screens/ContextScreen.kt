@@ -1,5 +1,4 @@
 package com.music.spotui.ui.screens
-import app.myspoti.host.android.Logbook as PlaybackLogbook
 
 import com.music.spotui.ui.components.titleMarquee
 import com.music.spotui.ui.components.wideClickable
@@ -544,19 +543,11 @@ class ContextViewModel(
         }
         // An extension that gives songs' audio (audio-source): the list plays in the local
         // player from there, like downloads; it has nothing for the picked song, Spotify plays.
-        val flacOnly = com.music.spotui.data.preferences.StrictLosslessPref.onlyOn
-        if (!limited && song.spotifyTrackId.isNotBlank() &&
-            (flacOnly || com.music.spotui.extensions.Extensions.hasAudioSource())) {
+        if (!limited && com.music.spotui.extensions.Extensions.hasAudioSource()) {
             val shuffle = state.shuffle.value
             SongPlayer.playThroughExtensions(song.spotifyTrackId, song, p.name, { playOnSpotify(p, song, sort) }) { isLatest, _ ->
                 com.music.spotui.extensions.ExtensionAudio.playList(sort.apply(p.tracks), song, p.name, shuffle, p.uri, isLatest)
             }
-            return
-        }
-        if (flacOnly && song.spotifyTrackId.isNotBlank()) {
-            PlaybackLogbook.log("audio: FLAC-only play blocked before routing (offline=${!store.isOnline(app)}, data saver=${com.music.spotui.data.DataSaver.active})")
-            android.widget.Toast.makeText(app, if (com.music.spotui.data.DataSaver.active) R.string.data_saver_blocked
-                else R.string.flac_only_offline, android.widget.Toast.LENGTH_LONG).show()
             return
         }
         playOnSpotify(p, song, sort)

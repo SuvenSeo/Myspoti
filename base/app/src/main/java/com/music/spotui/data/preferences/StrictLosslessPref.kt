@@ -8,7 +8,6 @@ import androidx.compose.runtime.setValue
 /** Explicit, durable opt-in. Local files still play; only FLAC-tagged extension streams qualify. */
 object StrictLosslessPref {
     private const val KEY = "strict_lossless"
-    private const val ONLY_KEY = "flac_only"
     private fun prefs(c: Context) = c.getSharedPreferences("myspoti_prefs", Context.MODE_PRIVATE)
 
     private const val PARALLEL_KEY = "experimental_parallel_flac"
@@ -25,18 +24,12 @@ object StrictLosslessPref {
 
     @Volatile private var strict = false
     private var checked by mutableStateOf(false)
-    @Volatile private var only = false
-    private var onlyChecked by mutableStateOf(false)
-    val onlyOn: Boolean get() = only
-    val onlyEnabled: Boolean get() = onlyChecked
-    val on: Boolean get() = strict || only
+    val on: Boolean get() = strict
     val enabled: Boolean get() = checked
 
     fun init(c: Context) {
         strict = prefs(c).getBoolean(KEY, false)
         checked = strict
-        only = prefs(c).getBoolean(ONLY_KEY, false)
-        onlyChecked = only
         parallel = prefs(c).getBoolean(PARALLEL_KEY, false)
         parallelChecked = parallel
     }
@@ -45,15 +38,6 @@ object StrictLosslessPref {
         strict = enabled
         checked = enabled
         prefs(c).edit().putBoolean(KEY, enabled).apply()
-        if (!on) applyStreamingQuality(c)
-    }
-
-    fun setOnly(c: Context, enabled: Boolean) {
-        if (only == enabled) return
-        only = enabled
-        onlyChecked = enabled
-        prefs(c).edit().putBoolean(ONLY_KEY, enabled).apply()
-        if (enabled) com.music.spotui.di.SongPlayer.flacOnlyEnabled()
-        else if (!on) applyStreamingQuality(c)
+        if (!enabled) applyStreamingQuality(c)
     }
 }

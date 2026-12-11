@@ -442,14 +442,6 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
                     onChecked = { com.music.spotui.data.preferences.StrictLosslessPref.set(ctx, it) },
                 )
             }
-            row {
-                ImmersiveSwitchRow(
-                    stringResource(R.string.flac_only_title),
-                    detail = stringResource(R.string.flac_only_detail),
-                    checked = com.music.spotui.data.preferences.StrictLosslessPref.onlyEnabled,
-                    onChecked = { com.music.spotui.data.preferences.StrictLosslessPref.setOnly(ctx, it) },
-                )
-            }
             if (!essentials) row {
                 ImmersiveSwitchRow(
                     stringResource(R.string.parallel_flac_title),

@@ -32,7 +32,7 @@ object ExtensionAudio {
     internal fun consumeSpotifyFallback(trackId: String): Boolean = verifiedUnavailable.remove(trackId)
 
     private fun preferFlac(): Boolean = com.music.spotui.data.preferences.StrictLosslessPref.on &&
-        (com.music.spotui.data.preferences.StrictLosslessPref.onlyOn || Extensions.sessionSource.value != SPOTIFY_SOURCE)
+        Extensions.sessionSource.value != SPOTIFY_SOURCE
     /**
      * An answer is reused for seeks and replays a while, then asked again (addresses expire): at
      * most this long, less when the extension says when it expires ([AudioStream.expiresInMs]).
@@ -315,9 +315,9 @@ object ExtensionAudio {
     ): Boolean {
         if (picked.spotifyTrackId.isBlank()) return false
         // A chosen remote route or explicitly selected Spotify is not an automatic fallback.
-        if (!com.music.spotui.data.preferences.StrictLosslessPref.onlyOn && com.music.spotui.di.SongPlayer.activeDevice.value != null) return false
+        if (com.music.spotui.di.SongPlayer.activeDevice.value != null) return false
         if (!OfflineStore.isDownloaded(picked.spotifyTrackId)) {
-            if (!com.music.spotui.data.preferences.StrictLosslessPref.onlyOn && Extensions.sessionSource.value == SPOTIFY_SOURCE) return false
+            if (Extensions.sessionSource.value == SPOTIFY_SOURCE) return false
             if (!Extensions.hasAudioSource()) {
                 if (preferFlac() && !Extensions.starting()) throw FlacLookupBlocked(SourceFailure.INACTIVE)
                 if (!preferFlac()) return false
@@ -351,18 +351,8 @@ object ExtensionAudio {
             val ask = if (strict || cached != null) null else late.async { lookup() }
             val bound = Extensions.PICK_AUDIO_MS + 1_000
             val first = try {
-                (cached ?: if (strict) withTimeoutOrNull(STRICT_PICK_MS) {
-                    val start = android.os.SystemClock.elapsedRealtime()
-                    val initial = lookup()
-                    val elapsed = android.os.SystemClock.elapsedRealtime() - start
-                    if (initial == null && LosslessRoutePolicy.retryEarlyLookup(
-                            com.music.spotui.data.preferences.StrictLosslessPref.onlyOn, failure.get(), elapsed,
-                        )) {
-                        app.myspoti.host.android.Logbook.log("audio: retrying one early FLAC connection failure")
-                        kotlinx.coroutines.delay(750L)
-                        lookup()
-                    } else initial
-                } else withTimeoutOrNull(bound) { ask!!.await() })?.takeIf(::admits)
+                (cached ?: if (strict) withTimeoutOrNull(STRICT_PICK_MS) { lookup() }
+                    else withTimeoutOrNull(bound) { ask!!.await() })?.takeIf(::admits)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 ask?.cancel()
                 throw cancelled
@@ -370,7 +360,7 @@ object ExtensionAudio {
                 if (strict || preferFlac()) {
                     ask?.cancel()
                     val reason = failure.get()
-                    if (reason.confirmsFlacUnavailable && !com.music.spotui.data.preferences.StrictLosslessPref.onlyOn) return false
+                    if (reason.confirmsFlacUnavailable) return false
                     throw FlacLookupBlocked(reason)
                 }
                 if (ask != null && !ask.isCompleted) {
@@ -451,19 +441,13 @@ object ExtensionAudio {
             ?: if (Extensions.hasAudioSource()) localTrack(s) else null
 
     /** The song's title, artists, album and length from Spotify, for a play that knows only its uri. */
-    private suspend fun lookup(trackId: String): SongsModel? = try {
+    private suspend fun lookup(trackId: String): SongsModel? = runCatching {
         kotlinx.coroutines.withTimeout(LOOKUP_MS) {
             val api = app.myspoti.host.android.MyspotiRuntime.api
             api.ready.first { it }
             com.music.spotui.di.Graph.api.songOf(api.catalog.track("spotify:track:$trackId"))
         }
-    } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
-        null
-    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        null
-    }
+    }.getOrNull()
 
     private const val LOOKUP_MS = 10_000L
 }

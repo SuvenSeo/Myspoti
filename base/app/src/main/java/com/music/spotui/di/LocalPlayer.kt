@@ -420,14 +420,11 @@ object LocalPlayer {
     }
 
     /** The declared extension format is checked again once Media3 has a selected audio track. */
-    private fun hasNonFlacTrack(p: ExoPlayer, tracks: androidx.media3.common.Tracks, track: LocalTrack? = current()): Boolean {
+    private fun hasNonFlacExtensionTrack(p: ExoPlayer, tracks: androidx.media3.common.Tracks): Boolean {
         val uri = p.currentMediaItem?.localConfiguration?.uri
-        if (uri == null || track?.let { it.speech || it.isRadio } != false) return false
-        val extension = uri.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME
-        val pref = com.music.spotui.data.preferences.StrictLosslessPref
-        if (!extension && !pref.onlyOn) return false
-        val provider = if (extension) com.music.spotui.extensions.ExtensionAudio.providerOf(uri.lastPathSegment.orEmpty()) else null
-        if (!com.music.spotui.extensions.LosslessRoutePolicy.requiresFlac(pref.on, provider)) return false
+        if (uri?.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME) return false
+        val provider = com.music.spotui.extensions.ExtensionAudio.providerOf(uri.lastPathSegment.orEmpty())
+        if (!com.music.spotui.extensions.LosslessRoutePolicy.requiresFlac(com.music.spotui.data.preferences.StrictLosslessPref.on, provider)) return false
         return tracks.groups.asSequence().filter { it.type == C.TRACK_TYPE_AUDIO }.any { group ->
             (0 until group.length).any { i ->
                 val mime = group.getTrackFormat(i).sampleMimeType
@@ -438,13 +435,12 @@ object LocalPlayer {
     }
 
     private fun rejectNonFlac(p: ExoPlayer, tracks: androidx.media3.common.Tracks): Boolean {
-        if (exo !== p || CastPlayback.active || !hasNonFlacTrack(p, tracks)) return false
+        if (exo !== p || CastPlayback.active || !hasNonFlacExtensionTrack(p, tracks)) return false
         if (p.playWhenReady && streamRetry == null) {
             val t = current() ?: return true
             val item = p.currentMediaItem?.localConfiguration?.uri ?: return true
-            log("rejected: the selected audio is not FLAC")
-            if (item.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME) pauseUnavailableLossless(p)
-            else if (canRecoverExtension(item)) recoverExtension(p, t, item, p.playerError, wrongFormat = true)
+            log("rejected: the extension media is not FLAC")
+            if (canRecoverExtension(item)) recoverExtension(p, t, item, p.playerError, wrongFormat = true)
             else finishStreamError(p, t, item)
         }
         return true
@@ -1195,7 +1191,7 @@ object LocalPlayer {
             }
             override fun onPlaybackStateChanged(state: Int) {
                 if (mix === run && state == Player.STATE_READY && run.state == MixState.PREPARING) {
-                    if (hasNonFlacTrack(deck, deck.currentTracks, t)) {
+                    if (hasNonFlacExtensionTrack(deck, deck.currentTracks)) {
                         cancelMix("deck source is not FLAC")
                         return
                     }
@@ -1907,21 +1903,15 @@ object LocalPlayer {
     /** Where the song fading out is (0 with no fade). */
     fun fadeOutPosition(): Long = outgoing?.currentPosition ?: 0L
 
-    internal fun enforceFlacOnly() {
-        val p = exo ?: return
-        rejectNonFlac(p, p.currentTracks)
-    }
-
     /** A player stopped by an error (idle) is prepared again first: a play alone does nothing there. */
     fun resume() {
         invalidateStreamRetry()
         if (CastPlayback.active) return CastPlayback.play()
         val p = exo ?: return
-        if (p.playbackState == Player.STATE_READY && hasNonFlacTrack(p, p.currentTracks)) {
+        if (p.playbackState == Player.STATE_READY && hasNonFlacExtensionTrack(p, p.currentTracks)) {
             val t = current() ?: return
             val item = p.currentMediaItem?.localConfiguration?.uri ?: return
-            if (item.scheme != com.music.spotui.extensions.ExtensionAudio.SCHEME) pauseUnavailableLossless(p)
-            else if (canRecoverExtension(item)) recoverExtension(p, t, item, p.playerError, wrongFormat = true)
+            if (canRecoverExtension(item)) recoverExtension(p, t, item, p.playerError, wrongFormat = true)
             else finishStreamError(p, t, item)
             return
         }

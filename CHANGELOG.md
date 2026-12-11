@@ -4,7 +4,6 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## 14.0.5
 
-- **FLAC only:** Opt in under Settings → Playback. Spotless waits for a FLAC source without falling back to Spotify, retries one early connection failure, and keeps quick repeat taps from restarting the lookup. Tracks your authorized sources cannot play in FLAC still stop rather than switching to Spotify.
 - **Liked Songs:** The regular playlist layout on a near-black background. Up to three covers from your liked albums fan out on entry. Tap or swipe the stack to bring another cover forward without changing playback. Motion follows Android accessibility settings.
 - **In-app update:** Same app ID and signing key as 14.0.4. No reinstall needed.
 

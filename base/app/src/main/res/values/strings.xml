@@ -42,11 +42,6 @@
     <string name="extension_change_write">Now also allowed to send to Spotify: %1$s</string>
     <string name="parallel_flac_title">Parallel FLAC lookup (experimental)</string>
     <string name="parallel_flac_detail">Try several enabled FLAC providers together. Works with Prefer playable FLAC and when you pick Lossless FLAC manually. Requires Lossless FLAC 1.2.3.</string>
-    <string name="flac_only_title">FLAC only</string>
-    <string name="flac_only_detail">Play music only when FLAC is available. Never fall back to Spotify.</string>
-    <string name="flac_only_offline">You’re offline. Try a FLAC file saved on this phone.</string>
-    <string name="flac_only_failed">FLAC could not start: %1$s. Spotify was not used.</string>
-    <string name="flac_only_spotify_blocked">Spotify is disabled for music in FLAC-only mode.</string>
     <string name="strict_lossless_title">Prefer playable FLAC</string>
     <string name="strict_lossless_detail">Wait for enabled FLAC sources. Use Spotify only when the sources confirm FLAC is unavailable. A temporary error leaves the song ready to retry. Local files and podcasts are unchanged.</string>
     <string name="strict_lossless_unavailable">FLAC could not start. Retry or pick another source.</string>
