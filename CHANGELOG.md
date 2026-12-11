@@ -8,7 +8,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 - **Clear errors:** Playlist, album and podcast pages that fail to load say why in your language and offer Try again, instead of showing technical text.
 - **TalkBack:** While the Immersive player is open, TalkBack stays in it instead of reading the page underneath. The player is announced as Now playing.
 - **Languages:** The language picker shows how much of the app each language covers. Partly translated languages sit in their own group.
-- **Light mode:** Sheets and dialogs opened in the Immersive look use its own text colors, so they stay readable in light mode.
+- **Light mode:** Sheets and dialogs opened in the Immersive look use its own text colors, so they stay readable in light mode. Small captions are a little darker so they're easier to read, and long titles fade out at their edge instead of ending in half a letter.
 - **Smoother and lighter:** Images use less memory when Android asks for it, the screen runs at its full refresh rate at the current resolution, and Canvas videos stop decoding in the background. Press effects cost less on every tap. Unused libraries were removed, so the app is smaller.
 - **About:** Shows that Spotless is based on Myspoti, its GPL-3.0 licence and a link to the source.
 - **Simpler settings:** Settings opens on the essentials. Turn on Show every setting at the bottom to see the rest, and search still finds every setting. Experiments like liquid glass moved to a Labs page under App.
