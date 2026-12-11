@@ -4,9 +4,10 @@ package com.music.spotui.ui.screens
 import android.app.Application
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.music.spotui.ui.look.LocalReduceMotion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,7 +38,7 @@ class WelcomeMobileTest {
             }
         }
         compose.mainClock.advanceTimeBy(1_000)
-        compose.onNodeWithText("What is Spotless?").performClick()
+        compose.onNodeWithText("What is Spotless?").performSemanticsAction(SemanticsActions.OnClick)
         compose.mainClock.advanceTimeBy(1_000)
         // The Material dialog is an Android window distinct from the activity's Compose root.
         // Observe that native window rather than assuming Robolectric exposes its virtual nodes.
@@ -53,7 +54,7 @@ class WelcomeMobileTest {
             assertFalse(info.isShowing)
             assertEquals(0, openedLogin)
         }
-        compose.onNodeWithText("Continue with Spotify").performClick()
+        compose.onNodeWithText("Continue with Spotify").performSemanticsAction(SemanticsActions.OnClick)
         compose.mainClock.advanceTimeBy(1_000)
         compose.runOnIdle { assertEquals(1, openedLogin) }
     }
