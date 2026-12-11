@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_labs_title">Labs</string>
+    <string name="settings_labs_row_detail">Diseños y funciones en pruebas</string>
+    <string name="settings_labs_detail">Pueden cambiar o desaparecer en una versión futura.</string>
+    <string name="settings_show_all_title">Mostrar todos los ajustes</string>
+    <string name="settings_show_all_detail">Desactivado, Ajustes muestra los que más se cambian. La búsqueda encuentra cualquier ajuste.</string>
+    <string name="language_partial_header">Traducción parcial</string>
+    <string name="language_partial_percent">%1$d%% traducido</string>
+    <string name="language_partial_footer">Las partes de Spotless que aún no están traducidas aparecen en inglés.</string>
+    <string name="about_provenance">Spotless se basa en Myspoti (github.com/kota-zo/myspoti). Es software libre bajo la licencia GNU GPL-3.0 y se ofrece sin garantía.</string>
+    <string name="about_source">Código fuente</string>
+    <string name="library_empty_find_music">Buscar música</string>
+    <string name="downloads_open_extensions">Abrir extensiones</string>
+    <string name="downloads_browse_library">Explorar tu biblioteca</string>
+    <string name="error_offline">No se pudo conectar.\nRevisa tu conexión e inténtalo de nuevo.</string>
+    <string name="error_not_found">Esta página ya no está disponible.</string>
+    <string name="player_broken_title">La reproducción no funciona ahora mismo</string>
+    <string name="player_broken_detail">Spotify cambió su reproductor web y Spotless no puede reproducir hasta que se actualice. Puedes seguir explorando.</string>
+    <string name="player_broken_dismiss">Ahora no</string>
+    <string name="download_notice_paused_title">Descargas en pausa</string>
+    <string name="download_notice_paused_text">Android detuvo por ahora las descargas en segundo plano. Abre Spotless para continuar.</string>
+</resources>
