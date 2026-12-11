@@ -1736,6 +1736,11 @@ object Extensions {
             if (call.area == "player" && call.method == "setLocalMute") return setLocalMute(extensionId, call)
             if (call.area == "player" && call.method in ARBITRATED && !arbitrate(extensionId, call.method)) return "null"
             if (call.area == "devices" && call.method != "list" && !arbitrate(extensionId, "transfer")) return "null"
+            // Commands that move the player go through the same lock and thread as the user's own
+            // taps, so an extension's play and a tap never cross in the Web Player.
+            if ((call.area == "player" && call.method in ARBITRATED) || (call.area == "devices" && call.method != "list")) {
+                return com.music.spotui.di.SongPlayer.extensionCommand { dispatcher.execute(call) }
+            }
             return dispatcher.execute(call)
         }
 

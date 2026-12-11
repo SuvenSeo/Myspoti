@@ -1251,6 +1251,25 @@ object SongPlayer {
         }
     }
 
+    /**
+     * An extension's player command (spotify.player.* in the extension API), run the way the app's
+     * own taps are: on the main thread, one at a time under [transportLock], after any tap already
+     * being sent. It does not drop a waiting tap the way a newer tap does: the user's own command
+     * still goes after it. Times out like a transport.
+     */
+    suspend fun <T> extensionCommand(block: suspend () -> T): T =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+            transportLock.withLock {
+                transportsInFlight.incrementAndGet()
+                try {
+                    kotlinx.coroutines.withTimeout(TRANSPORT_TIMEOUT_MS) { block() }
+                } finally {
+                    transportsInFlight.decrementAndGet()
+                    reconcileAfter(commandSettled, COMMAND_SETTLE_MS)
+                }
+            }
+        }
+
     /** Transports started and not over yet: [reconcile] leaves the screen to them meanwhile. */
     private val transportsInFlight = java.util.concurrent.atomic.AtomicInteger()
 
