@@ -13,4 +13,9 @@
     <string name="settings_immersive_edition_detail">Artwork-led Home, connected covers, focused lyrics, and a clearer queue.</string>
     <string name="settings_immersive_home_glass_title">Home Glass</string>
     <string name="settings_immersive_home_glass_detail">Let album artwork fill Home and lift its controls onto frosted glass.</string>
+    <string name="settings_labs_title">Labs</string>
+    <string name="settings_labs_row_detail">Looks and features still being tried out</string>
+    <string name="settings_labs_detail">These may change or go away in a later version.</string>
+    <string name="settings_show_all_title">Show every setting</string>
+    <string name="settings_show_all_detail">Off, Settings shows the ones most people change. Search finds every setting either way.</string>
 </resources>

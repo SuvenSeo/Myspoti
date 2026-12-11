@@ -95,7 +95,7 @@ import com.music.spotui.ui.theme.nameRes
 import kotlinx.coroutines.launch
 
 /** Where the Immersive Settings are: the list of categories, one category, or a choice inside it. */
-private enum class SettingsPage { Root, Playback, Sources, Lyrics, StreamingWifi, StreamingCell, Crossfade, Downloads, DownloadQuality, Storage, Data, Display, Look, Font, Rotation, Language, LyricsLanguage, App, Accounts }
+private enum class SettingsPage { Root, Playback, Sources, Lyrics, StreamingWifi, StreamingCell, Crossfade, Downloads, DownloadQuality, Storage, Data, Display, Look, Font, Rotation, Language, LyricsLanguage, App, Accounts, Labs }
 
 private val StreamingChoices = listOf(
     Triple(StreamingQuality.AUTO, R.string.quality_streaming_auto, R.string.quality_streaming_auto_detail),
@@ -131,6 +131,9 @@ fun ImmersiveSettingsScreen(navController: NavController) {
         ),
     ) { mutableStateListOf<SettingsPage>() }
     val page = stack.lastOrNull() ?: SettingsPage.Root
+    // A page opened from a search hit shows every row, so the row searched for is there; back
+    // on the first page, Settings goes back to the essential rows.
+    androidx.compose.runtime.LaunchedEffect(page) { if (page == SettingsPage.Root) revealAll = false }
     val reduce = rememberReduceMotion()
     var pushing by remember { mutableStateOf(true) }
     val pop: () -> Unit = { pushing = false; stack.removeAt(stack.lastIndex) }
@@ -170,8 +173,9 @@ fun ImmersiveSettingsScreen(navController: NavController) {
             SettingsPage.Rotation -> RotationPage(back)
             SettingsPage.Language -> LanguagePage(back)
             SettingsPage.LyricsLanguage -> LyricsLanguagePage(back)
-            SettingsPage.App -> AppPage(navController, back)
+            SettingsPage.App -> AppPage(navController, open, back)
             SettingsPage.Accounts -> AccountsPage(back)
+            SettingsPage.Labs -> LabsPage(back)
         }
     }
     // A source installed from Playback: the same prompt the Extensions screen shows.
@@ -215,7 +219,7 @@ private fun SettingsRoot(navController: NavController, open: (SettingsPage) -> U
                         row {
                             ImmersiveGroupRow(
                                 stringResource(h.title), detail = if (h.detail != 0) stringResource(h.detail) else null, chevron = true,
-                                onClick = { query = null; open(SettingsPage.valueOf(h.place)) },
+                                onClick = { query = null; revealAll = true; open(SettingsPage.valueOf(h.place)) },
                             )
                         }
                     }
@@ -261,8 +265,24 @@ private fun SettingsRoot(navController: NavController, open: (SettingsPage) -> U
                 )
             }
         }
+        // Essentials (the default) leaves out the rows few people change; search finds them all.
+        immersiveGroup("show-all", footerRes = R.string.settings_show_all_detail) {
+            row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_show_all_title),
+                    checked = !com.music.spotui.data.preferences.SettingsEssentialsPref.on,
+                    onChecked = { com.music.spotui.data.preferences.SettingsEssentialsPref.set(ctx, !it) },
+                )
+            }
+        }
     }
 }
+
+/** Set while a page opened from Settings' search is showing: every row is shown there. */
+private var revealAll by mutableStateOf(false)
+
+/** Essentials view: the rows few people change stay out of the pages until "Show every setting". */
+private val essentials: Boolean get() = com.music.spotui.data.preferences.SettingsEssentialsPref.on && !revealAll
 
 /** Off, a crossfade of N s or AutoMix: the value of the Transitions rows. */
 @Composable
@@ -413,7 +433,7 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
                     ),
                 )
             }
-            row {
+            if (!essentials) row {
                 ImmersiveSwitchRow(
                     stringResource(R.string.strict_lossless_title),
                     detail = stringResource(R.string.strict_lossless_detail),
@@ -421,7 +441,7 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
                     onChecked = { com.music.spotui.data.preferences.StrictLosslessPref.set(ctx, it) },
                 )
             }
-            row {
+            if (!essentials) row {
                 ImmersiveSwitchRow(
                     stringResource(R.string.parallel_flac_title),
                     detail = stringResource(R.string.parallel_flac_detail),
@@ -437,7 +457,7 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
                     detail = stringResource(R.string.settings_autoplay_detail),
                 )
             }
-            row {
+            if (!essentials) row {
                 ImmersiveSwitchRow(
                     stringResource(R.string.settings_release_notify),
                     checked = com.music.spotui.data.NewReleaseNotifier.on,
@@ -487,7 +507,7 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
             }
         }
         // What other devices see of this phone, and a Jam joined here.
-        immersiveGroup("connect", headerRes = R.string.settings_section_connect) {
+        if (!essentials) immersiveGroup("connect", headerRes = R.string.settings_section_connect) {
             // Songs an extension streams, played by Spotify too (unheard): counted there, seen by Connect.
             if (com.music.spotui.extensions.Extensions.sources(app.myspoti.extensions.Action.AUDIO_SOURCE).isNotEmpty()) row {
                 ImmersiveSwitchRow(
@@ -1096,15 +1116,6 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
             }
         }
         immersiveGroup("display") {
-            // How the interactions spring back (see ImmersiveMotion).
-            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
-                ImmersiveSwitchRow(
-                    stringResource(R.string.settings_bubbly_motion_title),
-                    checked = com.music.spotui.data.preferences.BubblyMotionPref.on,
-                    onChecked = { com.music.spotui.data.preferences.BubblyMotionPref.set(ctx, it) },
-                    detail = stringResource(R.string.settings_bubbly_motion_detail),
-                )
-            }
             // Radio in the bar: off, the tab bar is Home, Library and Search as it always was.
             if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
                 ImmersiveSwitchRow(
@@ -1112,57 +1123,6 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     checked = com.music.spotui.data.preferences.RadioTabPref.on,
                     onChecked = { com.music.spotui.data.preferences.RadioTabPref.set(ctx, it) },
                     detail = stringResource(R.string.settings_radio_tab_detail),
-                )
-            }
-            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
-                val glass = com.music.spotui.ui.immersive.shell.liquidGlassAvailability()
-                val unsupported = glass == com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.UNSUPPORTED
-                ImmersiveSwitchRow(
-                    stringResource(R.string.settings_liquid_glass_title),
-                    checked = com.music.spotui.data.preferences.LiquidGlassPref.on && !unsupported,
-                    enabled = !unsupported,
-                    onChecked = { com.music.spotui.data.preferences.LiquidGlassPref.set(ctx, it) },
-                    detail = stringResource(
-                        when (glass) {
-                            com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.UNSUPPORTED -> R.string.settings_liquid_glass_unsupported
-                            com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.REDUCED -> R.string.settings_liquid_glass_reduced
-                            com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.AVAILABLE -> R.string.settings_liquid_glass_detail
-                        },
-                    ),
-                )
-            }
-            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
-                ImmersiveSwitchRow(
-                    stringResource(R.string.settings_immersive_edition_title),
-                    checked = com.music.spotui.data.preferences.ImmersiveEditionPref.on,
-                    onChecked = { com.music.spotui.data.preferences.ImmersiveEditionPref.set(ctx, it) },
-                    detail = stringResource(R.string.settings_immersive_edition_detail),
-                )
-            }
-            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE &&
-                com.music.spotui.data.preferences.ImmersiveEditionPref.on
-            ) row {
-                ImmersiveSwitchRow(
-                    stringResource(R.string.settings_immersive_home_glass_title),
-                    checked = com.music.spotui.data.preferences.ImmersiveHomeGlassPref.on,
-                    onChecked = { com.music.spotui.data.preferences.ImmersiveHomeGlassPref.set(ctx, it) },
-                    detail = stringResource(R.string.settings_immersive_home_glass_detail),
-                )
-            }
-            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
-                ImmersiveSwitchRow(
-                    stringResource(R.string.settings_immersive_glass_refresh_title),
-                    checked = com.music.spotui.data.preferences.ImmersiveGlassRefreshPref.on,
-                    onChecked = { com.music.spotui.data.preferences.ImmersiveGlassRefreshPref.set(ctx, it) },
-                    detail = stringResource(R.string.settings_immersive_glass_refresh_detail),
-                )
-            }
-            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
-                ImmersiveSwitchRow(
-                    stringResource(R.string.settings_immersive_tab_spring_title),
-                    checked = com.music.spotui.data.preferences.ImmersiveTabSpringPref.on,
-                    onChecked = { com.music.spotui.data.preferences.ImmersiveTabSpringPref.set(ctx, it) },
-                    detail = stringResource(R.string.settings_immersive_tab_spring_detail),
                 )
             }
             // The look's glass as the app's own opaque raised material (iOS's Reduce Transparency).
@@ -1188,20 +1148,20 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                     onChecked = app.myspoti.power.EnergySettings::setCanvasEnabled,
                     detail = stringResource(if (energy.policy.saverEnabled) R.string.energy_saver_summary else R.string.video_settings_canvas_subtitle))
             }
-            row {
+            if (!essentials) row {
                 ImmersiveSwitchRow(stringResource(R.string.canvas_wifi_only), checked = canvasWifiOnly,
                     onChecked = { canvasWifiOnly = it; com.music.spotui.data.preferences.setCanvasWifiOnly(ctx, it) },
                     detail = stringResource(R.string.canvas_wifi_only_detail))
             }
-            row {
+            if (!essentials) row {
                 ImmersiveSwitchRow(stringResource(R.string.settings_music_video_title), checked = com.music.spotui.data.preferences.MusicVideoPref.on,
                     onChecked = { com.music.spotui.data.preferences.MusicVideoPref.set(ctx, it) }, detail = stringResource(R.string.settings_music_video_detail))
             }
-            row {
+            if (!essentials) row {
                 ImmersiveSwitchRow(stringResource(R.string.settings_song_pip_title), checked = com.music.spotui.data.preferences.SongPipPref.on,
                     onChecked = { com.music.spotui.data.preferences.SongPipPref.set(ctx, it) }, detail = stringResource(R.string.settings_song_pip_detail))
             }
-            row {
+            if (!essentials) row {
                 ImmersiveSwitchRow(stringResource(R.string.settings_hide_dj_title), checked = com.music.spotui.data.preferences.HideDjPref.on,
                     onChecked = { com.music.spotui.data.preferences.HideDjPref.set(ctx, it) }, detail = stringResource(R.string.settings_hide_dj_detail))
             }
@@ -1211,24 +1171,24 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
                         onChecked = { com.music.spotui.data.preferences.PlayerLyricsCardPref.set(ctx, it) }, detail = stringResource(R.string.settings_player_lyrics_card_detail))
                 }
             }
-            row {
+            if (!essentials) row {
                 ImmersiveSwitchRow(stringResource(R.string.settings_player_source_title), checked = com.music.spotui.data.preferences.PlayerSourceLinePref.on,
                     onChecked = { com.music.spotui.data.preferences.PlayerSourceLinePref.set(ctx, it) }, detail = stringResource(R.string.settings_player_source_detail))
             }
-            row {
+            if (!essentials) row {
                 ImmersiveSwitchRow(stringResource(R.string.settings_player_buttons_title), checked = com.music.spotui.data.preferences.PlayerButtonsPref.on,
                     onChecked = { com.music.spotui.data.preferences.PlayerButtonsPref.set(ctx, it) }, detail = stringResource(R.string.settings_player_buttons_detail))
             }
             row { PlayerStyleRow() }
-            row {
+            if (!essentials) row {
                 ImmersiveSwitchRow(stringResource(R.string.settings_player_context_wash), checked = com.music.spotui.data.preferences.PlayerBackdropPref.contextWash,
                     onChecked = { com.music.spotui.data.preferences.PlayerBackdropPref.setContextWash(ctx, it) }, detail = stringResource(R.string.settings_player_context_wash_detail))
             }
-            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) row {
+            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE && !essentials) row {
                 ImmersiveSwitchRow(stringResource(R.string.settings_apple_pages_title), checked = com.music.spotui.data.preferences.ApplePagesPref.on,
                     onChecked = { com.music.spotui.data.preferences.ApplePagesPref.set(ctx, it) }, detail = stringResource(R.string.settings_apple_pages_detail))
             }
-            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
+            if (look == com.music.spotui.data.preferences.Look.IMMERSIVE && !essentials) {
                 row {
                     ImmersiveSwitchRow(stringResource(R.string.settings_player_capsule_title), checked = com.music.spotui.data.preferences.PlayerCapsulePref.on,
                         onChecked = { com.music.spotui.data.preferences.PlayerCapsulePref.set(ctx, it) }, detail = stringResource(R.string.settings_player_capsule_detail))
@@ -1564,7 +1524,7 @@ private fun LyricsLanguagePage(back: () -> Unit) {
 // ---------------------------------------------------------------- App
 
 @Composable
-private fun AppPage(navController: NavController, back: () -> Unit) {
+private fun AppPage(navController: NavController, open: (SettingsPage) -> Unit, back: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val check = com.music.spotui.data.api.rememberUpdateCheckState(ctx)
@@ -1614,6 +1574,83 @@ private fun AppPage(navController: NavController, back: () -> Unit) {
                         if (file != null) shareDiagnosticReport(ctx, file)
                         else android.widget.Toast.makeText(ctx, ctx.getString(R.string.diagnostic_export_failed), android.widget.Toast.LENGTH_SHORT).show()
                     },
+                )
+            }
+        }
+        if (com.music.spotui.data.preferences.LookPref.look == com.music.spotui.data.preferences.Look.IMMERSIVE) immersiveGroup("labs") {
+            row { ImmersiveGroupRow(stringResource(R.string.settings_labs_title), detail = stringResource(R.string.settings_labs_row_detail), chevron = true, onClick = { open(SettingsPage.Labs) }) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Labs
+
+/**
+ * Looks and features still being tried (H15): kept out of Display so its page holds what most
+ * people change, and reached from About this app. Every switch writes the same store as before,
+ * so nothing anyone had set changes by moving here.
+ */
+@Composable
+private fun LabsPage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    ImmersivePage(title = stringResource(R.string.settings_labs_title), onBack = back) {
+        immersiveGroup("labs", footerRes = R.string.settings_labs_detail) {
+            // How the interactions spring back (see ImmersiveMotion).
+            row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_bubbly_motion_title),
+                    checked = com.music.spotui.data.preferences.BubblyMotionPref.on,
+                    onChecked = { com.music.spotui.data.preferences.BubblyMotionPref.set(ctx, it) },
+                    detail = stringResource(R.string.settings_bubbly_motion_detail),
+                )
+            }
+            row {
+                val glass = com.music.spotui.ui.immersive.shell.liquidGlassAvailability()
+                val unsupported = glass == com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.UNSUPPORTED
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_liquid_glass_title),
+                    checked = com.music.spotui.data.preferences.LiquidGlassPref.on && !unsupported,
+                    enabled = !unsupported,
+                    onChecked = { com.music.spotui.data.preferences.LiquidGlassPref.set(ctx, it) },
+                    detail = stringResource(
+                        when (glass) {
+                            com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.UNSUPPORTED -> R.string.settings_liquid_glass_unsupported
+                            com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.REDUCED -> R.string.settings_liquid_glass_reduced
+                            com.music.spotui.ui.immersive.shell.LiquidGlassAvailability.AVAILABLE -> R.string.settings_liquid_glass_detail
+                        },
+                    ),
+                )
+            }
+            row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_immersive_edition_title),
+                    checked = com.music.spotui.data.preferences.ImmersiveEditionPref.on,
+                    onChecked = { com.music.spotui.data.preferences.ImmersiveEditionPref.set(ctx, it) },
+                    detail = stringResource(R.string.settings_immersive_edition_detail),
+                )
+            }
+            if (com.music.spotui.data.preferences.ImmersiveEditionPref.on) row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_immersive_home_glass_title),
+                    checked = com.music.spotui.data.preferences.ImmersiveHomeGlassPref.on,
+                    onChecked = { com.music.spotui.data.preferences.ImmersiveHomeGlassPref.set(ctx, it) },
+                    detail = stringResource(R.string.settings_immersive_home_glass_detail),
+                )
+            }
+            row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_immersive_glass_refresh_title),
+                    checked = com.music.spotui.data.preferences.ImmersiveGlassRefreshPref.on,
+                    onChecked = { com.music.spotui.data.preferences.ImmersiveGlassRefreshPref.set(ctx, it) },
+                    detail = stringResource(R.string.settings_immersive_glass_refresh_detail),
+                )
+            }
+            row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.settings_immersive_tab_spring_title),
+                    checked = com.music.spotui.data.preferences.ImmersiveTabSpringPref.on,
+                    onChecked = { com.music.spotui.data.preferences.ImmersiveTabSpringPref.set(ctx, it) },
+                    detail = stringResource(R.string.settings_immersive_tab_spring_detail),
                 )
             }
         }
