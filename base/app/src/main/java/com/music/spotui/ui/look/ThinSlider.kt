@@ -113,6 +113,11 @@ fun ThinSlider(
     mixZone: () -> ClosedFloatingPointRange<Float>? = { null },
     mixColor: Color = Color.White,
     /** The mix's beat, 0..1, read in the draw: the stretch thickens and glows with it. */
+    /**
+     * How tall the invisible touch band is. It does not change while you drag, so a bar that
+     * grows a lot under the thumb moves nothing around it.
+     */
+    touchHeight: Dp = activeHeight + 22.dp,
 ) {
     var dragging by remember { mutableStateOf(false) }
     val reduceMotion = rememberReduceMotion()
@@ -159,7 +164,7 @@ fun ThinSlider(
         modifier = modifier
             .fillMaxWidth()
             // Generous invisible touch target — the visible bar is only ~7dp.
-            .height(activeHeight + 22.dp)
+            .height(maxOf(touchHeight, activeHeight))
             // One gesture loop for both taps and drags. Two separate detectors
             // — a drag one plus a tap one — meant taps never landed: the drag
             // detector took the pointer and a tap has no drag to report.

@@ -257,10 +257,13 @@ internal fun PlayerSeekBar(
             onValueChangeFinished = onRelease,
             onValueChangeCancelled = onCancel,
             loading = loading,
-            // Thicker than it was (4/7), and solid white: a bar you can catch with a thumb
-            // without aiming, and one that reads as the track rather than a tint of it.
+            // Thick and solid white: a bar you can catch with a thumb without aiming. Under the
+            // thumb it doubles, so the place you are dragging to is easy to see past the finger.
+            // The touch band keeps the height it always had, so the clocks and the transport
+            // under it do not move while it grows.
             idleHeight = 8.dp,
-            activeHeight = 12.dp,
+            activeHeight = 16.dp,
+            touchHeight = 34.dp,
             activeColor = Color.White,
             inactiveColor = Color.White.copy(alpha = 0.30f),
             mixZone = mixZone,
@@ -343,7 +346,8 @@ private fun PlayerScrubTimes(
         format(elapsed * 1000L) to "-" + format(remaining * 1000L)
     }
     val tint = LocalPlayerTint.current
-    val color = remember(tint, alpha) { ColorProducer { tint.value.copy(alpha = alpha) } }
+    // Under a held thumb the clocks come up to full strength: they are what you are reading then.
+    val color = remember(tint, alpha, scrub) { ColorProducer { tint.value.copy(alpha = if (scrub.scrubbing) 1f else alpha) } }
     Row(
         modifier = Modifier
             .fillMaxWidth()
