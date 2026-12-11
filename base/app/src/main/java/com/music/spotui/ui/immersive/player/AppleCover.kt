@@ -343,15 +343,3 @@ internal fun frostBand(bitmap: Bitmap, fraction: Float): Color {
     }
     return Color(red / 15, green / 15, blue / 15)
 }
-
-/** The sleeve decode size the player uses, kept here so the preload matches it. */
-private const val APPLE_SLEEVE_PRELOAD_PX = 2048
-
-/** Preload the 2048 px sleeve for [url] on a background thread. */
-fun preloadAppleSleeve(context: android.content.Context, url: String) {
-    if (url.isBlank()) return
-    com.bumptech.glide.Glide.with(context.applicationContext)
-        .load(url)
-        .override(APPLE_SLEEVE_PRELOAD_PX, APPLE_SLEEVE_PRELOAD_PX)
-        .preload()
-}

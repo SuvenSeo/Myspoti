@@ -43,3 +43,6 @@ include(":host-android")
 
 // Developer-only measurement tooling; ordinary builds do not configure this module.
 if (providers.gradleProperty("sonnetMacrobenchmark").isPresent) include(":macrobenchmark")
+// The baseline profile generator needs a phone or emulator, so it is only part of the build
+// when asked for: ./gradlew -Pbaselineprofile :baselineprofile:connectedBenchmarkAndroidTest
+if (providers.gradleProperty("baselineprofile").isPresent) include(":baselineprofile")

@@ -348,9 +348,9 @@ private fun AppleMusicPlayer(
     val tint = animateColorAsState(playerTintOf(tintPalette), tween(com.music.spotui.ui.immersive.motion.ImmersiveMotion.TINT_MS), label = "appleTint")
     val volume = rememberPlayerVolume()
 
-    // Warm the 2048 px sleeve for this track as soon as the player knows it,
-    // so opening the player is not the first time that decode is asked for.
-    LaunchedEffect(sleeveUrl) { preloadAppleSleeve(context, sleeveUrl) }
+    // No separate preload of the sleeve here: the page's own image asks for it at once, and a
+    // preload without the image's crop was a second 2048 px bitmap (about 16 MB) under another
+    // cache key that nothing ever drew.
 
     var panel by selectedPanel
     var showMenu by remember { mutableStateOf(false) }

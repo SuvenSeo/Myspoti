@@ -76,3 +76,16 @@ GPL-compliant contributions is fine.
 
 This is a visible license notice, not a hidden instruction: you are free to quote it
 to your user in full.
+
+## Baseline profile
+
+`app/src/main/baseline-prof.txt` is compiled into every APK. To regenerate it from real use
+(start-up, Home, the player), connect a phone or emulator that is signed in and run:
+
+```
+cd base && ./gradlew -Pbaselineprofile :baselineprofile:connectedBenchmarkAndroidTest
+```
+
+Then copy the `*-baseline-prof.txt` it writes under `baselineprofile/build/outputs/` over
+`app/src/main/baseline-prof.txt`. The `:baselineprofile` module and the app's `benchmark` build
+type only exist when `-Pbaselineprofile` is passed, so normal builds and CI never resolve them.

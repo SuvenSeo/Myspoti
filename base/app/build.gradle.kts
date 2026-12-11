@@ -136,6 +136,15 @@ android {
             // Betas are release builds too, but their log reports read Log.v/d/i.
             if (!beta) proguardFiles("proguard-strip-logs.pro")
         }
+        // -Pbaselineprofile: a release build signed with the debug key and not obfuscated, which
+        // the :baselineprofile generator drives on a phone or emulator. See AGENTS.md.
+        if (findProperty("baselineprofile") != null) create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            isDebuggable = false
+            proguardFiles("benchmark-rules.pro")
+        }
     }
     // One build, every APK a release carries (named by collectApks below): one per ABI, and the
     // universal one (both ABIs). x86 is left out: no phone or TV Myspoti targets runs it.
