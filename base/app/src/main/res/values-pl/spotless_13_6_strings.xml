@@ -32,4 +32,7 @@
     <string name="immersive_install_by">Autor: %1$s</string>
     <string name="immersive_install_critical">Działania krytyczne</string>
     <string name="immersive_install_critical_note">Zezwól na nie tylko, jeśli ufasz autorowi.</string>
+    <string name="setup_ready_title">Gotowe</string>
+    <string name="setup_ready_subtitle">Trzy rzeczy na start. Jakość dźwięku i resztę znajdziesz w Ustawieniach.</string>
+    <string name="setup_ready_start">Zacznij słuchać</string>
 </resources>

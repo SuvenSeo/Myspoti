@@ -32,4 +32,7 @@
     <string name="immersive_install_by">Автор: %1$s</string>
     <string name="immersive_install_critical">Важные действия</string>
     <string name="immersive_install_critical_note">Разрешайте их, только если доверяете автору.</string>
+    <string name="setup_ready_title">Всё готово</string>
+    <string name="setup_ready_subtitle">Три вещи, которые стоит знать. Качество звука и остальное — в Настройках.</string>
+    <string name="setup_ready_start">Начать слушать</string>
 </resources>

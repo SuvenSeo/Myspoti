@@ -11,6 +11,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 - **Installing an extension:** In Immersive, the install prompt is a full sheet. It shows who made the extension and how trusted its source is first, lists critical actions as red cards with the author's reason, folds the source and file hash under Details, and keeps Install within reach at the bottom.
 - **Clearer words:** Each setting's description is one short sentence, and import or loading failures say what happened in plain words instead of showing technical error text.
 - **Offline:** When the phone has no connection, a small Offline pill shows under the top bar, Home starts with your downloads, and songs that need a connection are dimmed and say so.
+- **Setup:** A fresh Immersive setup is two steps: pick the look on its live preview, then Ready. Notifications and Bluetooth are asked for the first time a download or a Bluetooth device needs them.
 
 ## 13.5.0
 

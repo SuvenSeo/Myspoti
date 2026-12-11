@@ -457,10 +457,19 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
                 )
             }
             if (!essentials) row {
+                // Turning it on is when notifications are first needed: asked then, if not allowed yet.
+                val notifyLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                ) { }
                 ImmersiveSwitchRow(
                     stringResource(R.string.settings_release_notify),
                     checked = com.music.spotui.data.NewReleaseNotifier.on,
-                    onChecked = { com.music.spotui.data.NewReleaseNotifier.setOn(ctx, it) },
+                    onChecked = {
+                        com.music.spotui.data.NewReleaseNotifier.setOn(ctx, it)
+                        if (it && android.os.Build.VERSION.SDK_INT >= 33 &&
+                            ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) runCatching { notifyLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+                    },
                     detail = stringResource(R.string.settings_release_notify_detail),
                 )
             }

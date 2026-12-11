@@ -29,4 +29,7 @@
     <string name="immersive_install_by">Por %1$s</string>
     <string name="immersive_install_critical">Ações críticas</string>
     <string name="immersive_install_critical_note">Permita-as só se confiar no autor.</string>
+    <string name="setup_ready_title">Está tudo pronto</string>
+    <string name="setup_ready_subtitle">Três coisas a saber. A qualidade de som e o resto estão nas Definições quando quiser.</string>
+    <string name="setup_ready_start">Começar a ouvir</string>
 </resources>

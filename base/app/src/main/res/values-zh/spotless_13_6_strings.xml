@@ -26,4 +26,7 @@
     <string name="immersive_install_by">作者：%1$s</string>
     <string name="immersive_install_critical">关键操作</string>
     <string name="immersive_install_critical_note">仅在信任作者时允许。</string>
+    <string name="setup_ready_title">准备就绪</string>
+    <string name="setup_ready_subtitle">需要了解的三件事。音质等设置随时可在“设置”中调整。</string>
+    <string name="setup_ready_start">开始收听</string>
 </resources>
