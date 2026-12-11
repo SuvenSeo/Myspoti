@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -72,12 +73,19 @@ internal fun likedSleeveCovers(tracks: List<SongsModel>): List<String> = buildLi
     }
 }
 
+internal fun likedSongsPagePalette(light: Boolean) = if (light) {
+    EditorialArtworkColor(Color(0xFFF6F6F4), Color(0xFF151617))
+} else {
+    EditorialArtworkColor(Color(0xFF0E1011), Color(0xFFF7F7F7))
+}
+
 private val SleeveEasing = CubicBezierEasing(.18f, .78f, .24f, 1f)
 
 @Composable
 internal fun LikedSongsSleeves(
     covers: List<String>,
     ground: Color,
+    coverTint: Color?,
     settled: Boolean,
     introPlayed: Boolean,
     onIntroPlayed: () -> Unit,
@@ -158,9 +166,16 @@ internal fun LikedSongsSleeves(
         val spread = with(LocalDensity.current) { (frontSize * .43f).toPx() }
         val drop = with(LocalDensity.current) { (frontSize * .15f).toPx() }
         val centerY = with(LocalDensity.current) { (maxHeight * -.045f).toPx() }
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(
-            colors = listOf(lerp(ground, Color.White, .38f).copy(alpha = .22f), Color.Transparent),
-        )))
+        val haloRadius = with(LocalDensity.current) { (frontSize * .98f).toPx() }
+        if (coverTint != null) Box(Modifier.fillMaxSize().drawBehind {
+            if (haloRadius > 0f) drawRect(Brush.radialGradient(
+                0f to coverTint.copy(alpha = .37f),
+                .50f to coverTint.copy(alpha = .22f),
+                1f to Color.Transparent,
+                center = center + Offset(0f, centerY),
+                radius = haloRadius,
+            ))
+        })
         for (slot in 1 until covers.size) {
             val side = if (slot == 1) -1f else 1f
             val url = covers[(front + slot) % covers.size]

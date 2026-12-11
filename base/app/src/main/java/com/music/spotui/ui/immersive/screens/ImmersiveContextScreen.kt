@@ -588,11 +588,12 @@ private fun ImmersiveContextContent(
     LaunchedEffect(paletteCover, preferLight, editorial) {
         if (editorial && adaptive == null) adaptive = loadEditorialArtwork(context, paletteCover, preferLight)
     }
-    val fallback = if (useLikedStack) {
-        if (preferLight) Color(0xFFE5EEE8) else Color(0xFF1B2621)
-    } else if (preferLight) lerp(tint, Immersive.Page, 0.92f) else lerp(tint, Color(0xFF111017), 0.73f)
-    val editorialGround = adaptive?.ground ?: fallback
-    androidx.compose.runtime.CompositionLocalProvider(LocalEditorialArtwork provides adaptive) {
+    // Artwork color is a backdrop for the sleeves only. The list and menu stay neutral
+    // and follow the app's light/dark choice, even when the cover itself is very bright.
+    val pagePalette = if (useLikedStack) likedSongsPagePalette(preferLight) else adaptive
+    val fallback = if (preferLight) lerp(tint, Immersive.Page, 0.92f) else lerp(tint, Color(0xFF111017), 0.73f)
+    val editorialGround = pagePalette?.ground ?: fallback
+    androidx.compose.runtime.CompositionLocalProvider(LocalEditorialArtwork provides pagePalette) {
     Box(
         Modifier.fillMaxSize().background(
             // The Apple Music page keeps the sleeve's colour all the way down instead of fading
@@ -646,7 +647,7 @@ private fun ImmersiveContextContent(
                     p = p,
                     likedArtwork = if (useLikedStack) ({
                         LikedSongsSleeves(
-                            likedCovers, editorialGround, settled, likedIntroPlayed,
+                            likedCovers, editorialGround, adaptive?.ground, settled, likedIntroPlayed,
                             onIntroPlayed = { likedIntroPlayed = true },
                             modifier = Modifier.fillMaxWidth().height((art * .94f).coerceAtMost(335.dp)),
                         )

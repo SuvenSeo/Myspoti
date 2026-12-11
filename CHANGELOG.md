@@ -4,7 +4,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
-- **Liked Songs:** Uses the regular Immersive playlist layout with up to three album covers from your likes. The sleeves fan out on entry; tap or swipe to bring another cover forward without changing playback. The page respects reduced motion.
+- **Liked Songs:** Uses the regular Immersive playlist layout with up to three album covers from your likes. Cover color stays behind the artwork rather than tinting the track list. The sleeves fan out on entry; tap or swipe to bring another cover forward without changing playback. The page respects reduced motion.
 
 ## 14.0.4
 
