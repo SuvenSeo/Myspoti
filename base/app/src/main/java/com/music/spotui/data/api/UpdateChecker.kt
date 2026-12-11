@@ -46,13 +46,13 @@ object UpdateChecker {
     }
 
     /**
-     * Only a release build of this app's own channel can be replaced by a release APK: the betas
-     * are `app.myspoti`, the stable releases `app.myspoti.stable` (see app/build.gradle.kts), and
+     * Only a release build of this app's own channel can be replaced by a release APK: beta
+     * and stable releases carry different package IDs (see app/build.gradle.kts), and
      * one cannot update the other. Every other id (the debug and `.dev` builds, AutoMix Lab) has
      * no APK of its own to download, so it never checks.
      */
     private fun updatable(context: Context): Boolean =
-        context.applicationContext.packageName == (if (isBeta) "app.myspoti" else "app.myspoti.stable")
+        context.applicationContext.packageName == BuildConfig.UPDATE_PACKAGE
 
     /** When the last successful check ran (epoch ms), 0 if never. */
     fun lastChecked(context: Context): Long =

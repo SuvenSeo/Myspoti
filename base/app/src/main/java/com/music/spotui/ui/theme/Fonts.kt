@@ -65,6 +65,11 @@ private val calSans by lazy {
 /** Google Sans Flex: Latin only, weights 400-800. */
 private val googleSansFlex by lazy { AppFamilies(family(R.font.google_sans_flex), family(R.font.google_sans_flex)) }
 
+/** Body and controls for the new Home and welcome screens; does not change the current app theme. */
+internal val SpotlessBodyFont by lazy {
+    family(R.font.plus_jakarta_sans, axisWeights = mapOf(900 to 800))
+}
+
 /** The phone's own font: nothing bundled for it. */
 private val system = AppFamilies(FontFamily.Default, FontFamily.Default)
 

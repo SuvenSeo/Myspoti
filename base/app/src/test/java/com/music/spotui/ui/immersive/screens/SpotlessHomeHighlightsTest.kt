@@ -1,0 +1,48 @@
+package com.music.spotui.ui.immersive.screens
+
+import com.music.spotui.data.entity.HomeItem
+import com.music.spotui.data.entity.HomeSection
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class SpotlessHomeHighlightsTest {
+    private val artist = HomeItem.Artist("Artist", "artist.jpg", "artist")
+    private val first = HomeItem.Album("one", "Original Album", "original-art.jpg", "Artist")
+    private val second = HomeItem.Album("two", "Other Album", "other-art.jpg", "Other Artist")
+    private val show = HomeItem.Show("pod", "Podcast", "pod.jpg", "Podcaster", false)
+
+    @Test fun artworkAndIdentityTravelTogetherWhenItemsArePromoted() {
+        val mix = HomeSection("Mixed", listOf(artist, first))
+        val albumShelf = HomeSection("Albums", listOf(second, first))
+        val result = homeHighlights(listOf(mix, albumShelf))
+        assertEquals(listOf(first), result.front)
+        assertEquals(listOf(second), result.albums)
+        assertEquals(listOf(mix.copy(items = listOf(artist))), result.remaining)
+    }
+
+    @Test fun podcastFacetDoesNotInventAnAlbumShelf() {
+        val result = homeHighlights(listOf(HomeSection("Your shows", listOf(show))))
+        assertEquals(listOf(show), result.front)
+        assertEquals(emptyList<HomeItem>(), result.albums)
+    }
+
+    @Test fun nonMusicShortcutsDoNotInjectLikedSongs() {
+        assertEquals(listOf(show), homeShortcuts(listOf(show), "Liked Songs", "podcasts-chip"))
+        assertEquals(listOf(show), homeShortcuts(listOf(show), "Liked Songs", "audiobooks-chip"))
+        assertEquals("Liked Songs", homeShortcuts(listOf(first), "Liked Songs", "music-chip").first().name)
+    }
+
+    @Test fun artistsOnlyFeedIsNotRecastAsAlbumArtwork() {
+        val shelf = HomeSection("Artists", listOf(artist))
+        assertEquals(HomeHighlights(emptyList(), emptyList(), listOf(shelf)), homeHighlights(listOf(shelf)))
+    }
+
+    @Test fun oversizedAlbumFeedRemainsReachableAfterPromotingTwelve() {
+        val albumShelf = HomeSection("Albums", (1..20).map {
+            second.copy(id = "album-$it", name = "Album $it")
+        })
+        val result = homeHighlights(listOf(HomeSection("Lead", listOf(show)), albumShelf))
+        assertEquals(12, result.albums.size)
+        assertEquals(listOf(albumShelf), result.remaining)
+    }
+}

@@ -76,23 +76,23 @@ android {
     namespace = "app.myspoti.engine"
     compileSdk = 37
 
-    // Keep the installed package IDs and signing channels; only the Android-visible labels change.
+    // Spotless 14 starts a separate Android install. Keep protocol and source namespaces compatible.
     // Local builds (no version given) are on the beta side, like the phone test builds.
-    val version = (findProperty("appVersionName") as String?) ?: "13.0.1-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "14.0.0-beta.1"
     // "-beta" as in UpdateChecker.isBeta, one predicate for the app id, the label and the log stripping.
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
+    val releasePackage = if (beta) "app.spotless.music.beta" else "app.spotless.music"
     defaultConfig {
-        // The display name is MySpoti; the existing package IDs stay unchanged. An audio-source extension can verify the app
-        // it runs in through Android key attestation, whose chain carries the package name, so the
-        // id does not move again: 5.0.0–5.2.1's rename had every song answer "not available".
-        applicationId = if (automixLab) "app.myspoti.automixlab" else if (beta) "app.myspoti" else "app.myspoti.stable"
+        // Attested providers see the new real application ID; no attempt to impersonate the old ID.
+        applicationId = if (automixLab) "app.myspoti.automixlab" else releasePackage
+        buildConfigField("String", "UPDATE_PACKAGE", "\"$releasePackage\"")
         manifestPlaceholders["appLabel"] = if (automixLab) "Spotless Mix Lab" else if (beta) "Spotless Beta" else "Spotless"
         // The adb command line (com.music.spotui.cli): betas and debug builds only.
         manifestPlaceholders["cliEnabled"] = beta.toString()
         minSdk = 29
         targetSdk = 36
         // CI release builds pass the tag's version (-PappVersionName / -PappVersionCode).
-        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 13001
+        versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 14000
         versionName = version
         // GitHub "owner/repo" whose releases the app checks for updates. CI sets it to the
         // repository it builds; -PupdateRepo / MYSPOTI_UPDATE_REPO still override it.
@@ -279,16 +279,16 @@ dependencies {
 }
 /**
  * `./gradlew :app:collectApks` after assembleRelease: the APKs under clear names in
- * build/release-apks/: V5-Sonnet-5.0.0-ARMv8.apk (64-bit phones, almost all of them),
- * V5-Sonnet-5.0.0-ARMv7.apk (32-bit), V5-Sonnet-5.0.0-universal.apk (both) and V5-Sonnet-5.0.0-TV.apk
+ * build/release-apks/: Spotless-14.0.0-ARMv8.apk (64-bit phones, almost all of them),
+ * Spotless-14.0.0-ARMv7.apk (32-bit), Spotless-14.0.0-universal.apk (both) and Spotless-14.0.0-TV.apk
  * (Android TV: the universal APK, since many TVs run 32-bit apps on a 64-bit chip). Betas are
- * Sonnet-Beta-..., the optimised dev builds Sonnet-dev-...
+ * Spotless-Beta-..., the optimised dev builds Spotless-dev-...
  */
 tasks.register("collectApks") {
     mustRunAfter("assembleRelease")
-    val version = (findProperty("appVersionName") as String?) ?: "13.0.1-beta.1"
+    val version = (findProperty("appVersionName") as String?) ?: "14.0.0-beta.1"
     val beta = findProperty("appVersionName") == null || version.contains("-beta")
-    val app = when { findProperty("overDev") != null -> "Sonnet-dev"; beta -> "Sonnet-Beta"; else -> "V5-Sonnet" }
+    val app = when { findProperty("overDev") != null -> "Spotless-dev"; beta -> "Spotless-Beta"; else -> "Spotless" }
     // Copies: the configuration cache cannot keep a reference to the script's own values.
     val abis = RELEASE_ABIS.toList()
     val abiNames = ABI_NAMES.toMap()
