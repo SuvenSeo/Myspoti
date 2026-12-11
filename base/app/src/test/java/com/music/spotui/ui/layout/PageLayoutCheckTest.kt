@@ -3,6 +3,11 @@ package com.music.spotui.ui.layout
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.ComposeNavigator
 import app.myspoti.engine.R
@@ -91,6 +96,21 @@ class PageLayoutCheckTest {
         render("playlist/320x700") { Playlist() }
         LayoutChecks.assertShowsText(rule, playlistName)
         LayoutChecks.assertShowsText(rule, "Midnight City")
+    }
+
+    @Test fun collectionPlaybackControlsHaveLargerTargets() {
+        render("album/large-controls") {
+            val vm: ContextViewModel = viewModel()
+            val album = playlist.copy(type = "album", name = "Night Drive Album")
+            ImmersiveContextPage(nav, vm, Response.Success(album))
+        }
+        val app = RuntimeEnvironment.getApplication()
+        rule.onNodeWithText(app.getString(R.string.collection_play))
+            .assertWidthIsEqualTo(162.dp).assertHeightIsEqualTo(54.dp)
+        rule.onNodeWithContentDescription(app.getString(R.string.immersive_shell_shuffle))
+            .assertWidthIsEqualTo(52.dp).assertHeightIsEqualTo(52.dp)
+        rule.onNodeWithContentDescription(app.getString(R.string.immersive_shell_back))
+            .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
     }
 
     @Test fun artistPage() {

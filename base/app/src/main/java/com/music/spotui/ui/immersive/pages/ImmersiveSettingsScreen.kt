@@ -91,6 +91,8 @@ import com.music.spotui.ui.screens.installedRoute
 import com.music.spotui.ui.screens.shareDiagnosticReport
 import com.music.spotui.ui.screens.SourcesSetupBlock
 import com.music.spotui.ui.theme.families
+import com.music.spotui.ui.theme.previewTitleFamily
+import com.music.spotui.ui.theme.sampleRes
 import com.music.spotui.ui.theme.nameRes
 import kotlinx.coroutines.launch
 
@@ -1419,7 +1421,7 @@ internal fun AccentRow(look: com.music.spotui.data.preferences.Look) {
  * use ticked. A tap applies it at once, with no restart (see ui/theme/Fonts.kt).
  */
 @Composable
-private fun FontPage(back: () -> Unit) {
+internal fun FontPage(back: () -> Unit) {
     val ctx = LocalContext.current
     val current = com.music.spotui.data.preferences.AppFontPref.current(com.music.spotui.data.preferences.LookPref.look)
     val reduce = rememberReduceMotion()
@@ -1435,9 +1437,9 @@ private fun FontPage(back: () -> Unit) {
                     )
                     ImmersiveGroupRow(
                         title = stringResource(font.nameRes),
-                        detail = stringResource(R.string.settings_font_sample),
+                        detail = stringResource(font.sampleRes),
                         onClick = { com.music.spotui.data.preferences.AppFontPref.set(ctx, font) },
-                        titleStyle = Immersive.Body.copy(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
+                        titleStyle = Immersive.Body.copy(fontFamily = font.previewTitleFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
                         detailStyle = Immersive.Caption.copy(fontFamily = family),
                         trailing = { Icon(Icons.Rounded.Check, null, tint = tick, modifier = Modifier.size(22.dp)) },
                     )

@@ -10,16 +10,12 @@
  */
 package com.music.spotui.ui.immersive.player
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -197,18 +193,7 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                 val rest = restPx().coerceAtLeast(1f)
                 alpha = if (!primed) 0f else (1f - (y / rest - 0.75f) / 0.25f).coerceIn(0f, 1f)
             }
-            // Nothing under the player may take a touch the player leaves alone. A bare pointer
-            // handler, not clickable: clickable is a focusable node TalkBack reads the whole player
-            // through, with a "double-tap to activate" that does nothing.
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
-                    } while (event.changes.any { it.pressed })
-                }
-            }
+            .playerTouchShield()
             .semantics {
                 paneTitle = nowPlaying
                 isTraversalGroup = true
@@ -238,5 +223,16 @@ fun ImmersivePlayerOverlay(navController: NavController) {
                 }
             }
         }
+    }
+}
+
+/**
+ * A hit-test target keeps touch on this player instead of the sibling page below it.
+ * Do not consume its events: the queue, lyrics and drag handles need the pointer
+ * sequence intact while they wait for touch slop. This adds no accessibility action.
+ */
+internal fun Modifier.playerTouchShield() = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent()
     }
 }

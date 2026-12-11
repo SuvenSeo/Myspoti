@@ -425,7 +425,7 @@ private val AppleRowCoverShape = RoundedCornerShape(5.dp)
 
 /** A row's title and artist, as the Apple Music app sets them: quieter than the page's titles. */
 private val AppleRowTitle = Immersive.Body.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-private val AppleRowSubtitle = Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Immersive.Text.copy(alpha = if (Immersive.light) 0.70f else 0.55f))
+private val AppleRowSubtitle = Immersive.Caption.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Immersive.Text.copy(alpha = 0.55f))
 
 /** The wash of a page with no cover of its own (Liked Songs), taken from its sleeve's gradient. */
 private val LikedWash = com.music.spotui.ui.immersive.ImmersiveIdentity.LikedWash
@@ -460,9 +460,6 @@ internal fun ApplePageWash(palette: MeshPalette, trackKey: Any?, tint: Color, mo
             colorFadeMillis = 900,
             modifier = Modifier.fillMaxSize(),
         )
-        // The mesh is painted at different times as its palette loads. Always place
-        // a pale veil over it in light mode so dark type never sits on a dark patch.
-        if (Immersive.light) Box(Modifier.fillMaxSize().background(Immersive.Page.copy(alpha = 0.84f)))
         // The list stands on the wash, so it deepens towards the foot of the page: the sleeve's own
         // colour, darkened, which keeps white rows legible over a pale cover without the ground
         // ever turning black.
@@ -513,6 +510,8 @@ internal fun AppleFloatingBar(
     onShare: (() -> Unit)?,
     onMore: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    buttonSize: Dp = 44.dp,
+    moreContent: (@Composable () -> Unit)? = null,
 ) {
     Box(modifier.fillMaxWidth().holdsPageTouches()) {
         // Dark only as the title arrives: over the sleeve the discs float on the art itself.
@@ -551,21 +550,24 @@ internal fun AppleFloatingBar(
                 icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                 contentDescription = stringResource(R.string.immersive_shell_back),
                 onClick = onBack,
-                size = 44.dp,
+                size = buttonSize,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onShare != null) AppleGlassCircle(
                     icon = Icons.Rounded.IosShare,
                     contentDescription = stringResource(R.string.context_menu_share),
                     onClick = onShare,
-                    size = 44.dp,
+                    size = buttonSize,
                 )
-                if (onMore != null) AppleGlassCircle(
-                    icon = Icons.Rounded.MoreHoriz,
-                    contentDescription = stringResource(R.string.content_description_context_menu),
-                    onClick = onMore,
-                    size = 44.dp,
-                )
+                if (onMore != null) Box {
+                    AppleGlassCircle(
+                        icon = Icons.Rounded.MoreHoriz,
+                        contentDescription = stringResource(R.string.content_description_context_menu),
+                        onClick = onMore,
+                        size = buttonSize,
+                    )
+                    moreContent?.invoke()
+                }
             }
         }
     }
@@ -590,6 +592,7 @@ internal fun AppleTrackRow(
     modifier: Modifier = Modifier,
     trackNumber: Int? = null,
     duration: String? = null,
+    compactAlbum: Boolean = false,
     liked: Boolean = false,
     offline: OfflineStatus? = null,
     trailing: (@Composable () -> Unit)? = null,
@@ -646,14 +649,14 @@ internal fun AppleTrackRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             ImmersiveSongTitle(title = song.title, explicit = song.explicit, style = AppleRowTitle, color = titleColor)
-            if (subtitle.isNotBlank()) {
+            if (!compactAlbum && subtitle.isNotBlank() || offline != null) {
                 Spacer(Modifier.height(1.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (offline != null) {
                         DownloadBadge(offline, size = 14.dp)
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(text = subtitle, style = AppleRowSubtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!compactAlbum) Text(text = subtitle, style = AppleRowSubtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

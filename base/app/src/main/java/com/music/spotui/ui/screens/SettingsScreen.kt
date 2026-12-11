@@ -5,6 +5,8 @@ import com.music.spotui.ui.theme.tone
 import com.music.spotui.ui.theme.AppText
 import com.music.spotui.ui.theme.AppMuted
 import com.music.spotui.ui.theme.nameRes
+import com.music.spotui.ui.theme.previewTitleFamily
+import com.music.spotui.ui.theme.sampleRes
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -747,8 +749,8 @@ private fun FontRow() {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(font.nameRes), color = if (selected) com.music.spotui.ui.theme.AppAccent else AppText,
-                            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = family)
-                        Text(stringResource(R.string.settings_font_sample), color = AppMuted, fontSize = 13.sp,
+                            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = font.previewTitleFamily)
+                        Text(stringResource(font.sampleRes), color = AppMuted, fontSize = 13.sp,
                             fontFamily = family, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (selected) Icon(Icons.Default.Check, null, tint = com.music.spotui.ui.theme.AppAccent)

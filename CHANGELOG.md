@@ -2,6 +2,13 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 14.0.1
+
+- **Albums and playlists:** Edge-to-edge artwork in the dark phone layout, a compact inset cover in light or wide layouts, and tracklists tinted by the cover. Play, Shuffle and Save have larger touch targets. Find, sort and other playlist actions are under More.
+- **Spotless font:** Select Spotless in Display → Font to use Cal Sans for headings and Plus Jakarta Sans for body text and controls.
+- **Player:** Queue and Lyrics respond to slow vertical swipes without closing the player.
+- **In-app update:** Installs over Spotless 14.0.0 without changing the app ID or signing key.
+
 ## 14.0.0
 
 - **Immersive Home:** Spotless green, Cal Sans for titles, Plus Jakarta Sans for smaller text, a quick shortcut rail, tall Front Row artwork, and a dedicated album shelf. The original mini player and bottom navigation are unchanged.

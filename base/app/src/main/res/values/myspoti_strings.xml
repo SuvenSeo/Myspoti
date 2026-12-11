@@ -837,6 +837,8 @@
     <string name="settings_font_manrope">Manrope</string>
     <string name="settings_font_inter">Inter</string>
     <string name="settings_font_cal_sans">Cal Sans</string>
+    <string name="settings_font_spotless">Spotless</string>
+    <string name="settings_font_spotless_sample">Cal Sans titles · Plus Jakarta Sans body</string>
     <string name="settings_font_google_sans_flex">Google Sans Flex</string>
     <string name="settings_font_sample">The quick brown fox jumps over the lazy dog</string>
     <string name="settings_font_footer">Cal Sans, Google Sans Flex and Inter have Latin letters only: Cyrillic and Greek text falls back to your phone\'s font. Manrope has all three.</string>

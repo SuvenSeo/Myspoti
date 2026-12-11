@@ -29,6 +29,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -85,12 +87,12 @@ class FullBleedPanelEntryTest {
 
     private fun show(
         reduce: Boolean, screenshots: Boolean = false, buffering: Boolean = false,
-        requested: Boolean = false, initialShot: String = "closed", darkArtwork: Boolean = false,
+        requested: Boolean = false, touchShield: Boolean = false, longQueue: Boolean = false, longLyrics: Boolean = false, initialShot: String = "closed", darkArtwork: Boolean = false,
     ) {
         PlayerStylePref.set(RuntimeEnvironment.getApplication(), PlayerStyle.FULL_BLEED)
         val cover = if (screenshots) testSleeve(darkArtwork) else ""
         savedQueue = queueState.value
-        val fixture = listOf(title, "After the Rain", "Small Hours", "Quiet Coast", "Lights Across the Bay").mapIndexed { i, name ->
+        val fixture = (listOf(title, "After the Rain", "Small Hours", "Quiet Coast", "Lights Across the Bay") + if (longQueue) (1..24).map { "Extra song $it" } else emptyList()).mapIndexed { i, name ->
             SongsModel(i + 1, name, "Blue Hour", artist, cover, "local:fixture-$i")
         }
         queueState.value = SongPlayer.EngineQueue(
@@ -111,7 +113,7 @@ class FullBleedPanelEntryTest {
                             LyricLine(12_000, "And every window glows alone"),
                             LyricLine(16_000, "Leave a signal in the silence"),
                             LyricLine(20_000, "Let it carry through the blue"),
-                        ),
+                        ) + if (longLyrics) (1..24).map { LyricLine(20_000L + it * 4_000, "Verse continuation $it") } else emptyList(),
                         synced = false,
                         language = "en",
                     ),
@@ -139,7 +141,7 @@ class FullBleedPanelEntryTest {
                         toggleShuffle = { shuffleMode.intValue = (shuffleMode.intValue + 1) % 3 },
                         cycleRepeat = { repeatMode.intValue = (repeatMode.intValue + 1) % 4 },
                     ),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(if (touchShield) Modifier.playerTouchShield() else Modifier),
                 )
             }
         }
@@ -148,6 +150,65 @@ class FullBleedPanelEntryTest {
             if (darkArtwork) awaitDarkSleeve() else awaitSharpSleeve()
             shot(initialShot)
         }
+    }
+
+    @Test fun slowSwipeScrollsTheInlineQueueThroughThePlayerTouchShield() {
+        show(reduce = true, touchShield = true, longQueue = true)
+        rule.onNodeWithContentDescription(RuntimeEnvironment.getApplication().getString(R.string.immersive_player_queue)).performClick()
+        draw(500)
+        val queueScroll = rule.onNode(
+            hasAnyAncestor(hasTestTag("fullBleedInlineQueue")) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+            useUnmergedTree = true,
+        )
+        fun position() = queueScroll.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        assertEquals(0f, position(), 0.001f)
+        queueScroll.performTouchInput {
+            down(Offset(width * .45f, height * .78f))
+            repeat(36) { moveBy(Offset(0f, -9f)) }
+            up()
+        }
+        draw(500)
+        val after = position()
+        assertTrue("A slow body swipe must scroll the queue, not be consumed by the player: $after", after > 0.2f)
+        queueScroll.performTouchInput {
+            down(Offset(width * .45f, height * .22f))
+            repeat(26) { moveBy(Offset(0f, 9f)) }
+            up()
+        }
+        draw(500)
+        assertTrue("A downward swipe scrolls back toward the top without dismissing", position() < after)
+        assertEquals(0, sheetCloses)
+    }
+
+    @Test fun firstSlowSwipeScrollsInlineLyricsWhileOpeningAndDoesNotDismissPlayer() {
+        show(reduce = false, touchShield = true, longLyrics = true)
+        control(R.string.immersive_player_lyrics).performClick()
+        draw(180)
+        val lyricsTag = hasTestTag("fullBleedInlineLyrics")
+        val scroll = rule.onNode(
+            (lyricsTag or hasAnyAncestor(lyricsTag)) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+            useUnmergedTree = true,
+        )
+        fun position() = scroll.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        assertEquals(0f, position(), 0.001f)
+        scroll.performTouchInput {
+            down(Offset(width * .45f, height * .78f))
+            repeat(36) { moveBy(Offset(0f, -9f)) }
+            up()
+        }
+        draw(100)
+        val after = position()
+        assertTrue("The first slow swipe should scroll the already loaded lyric lines: $after", after > 0.2f)
+        scroll.performTouchInput {
+            down(Offset(width * .45f, height * .22f))
+            repeat(26) { moveBy(Offset(0f, 9f)) }
+            up()
+        }
+        draw(100)
+        assertTrue("Pulling down should scroll lyrics back toward the top", position() < after)
+        assertEquals(0, sheetCloses)
     }
 
     private fun testSleeve(dark: Boolean = false): String {
