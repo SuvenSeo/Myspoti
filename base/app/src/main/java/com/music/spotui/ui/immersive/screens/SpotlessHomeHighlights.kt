@@ -51,6 +51,7 @@ import com.music.spotui.data.DataSaver
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
 import com.music.spotui.data.entity.HomeSubChips
+import com.music.spotui.data.entity.withLikedFirst
 import com.music.spotui.data.preferences.AppFont
 import com.music.spotui.ui.components.pressHint
 import com.music.spotui.ui.immersive.Immersive
@@ -69,6 +70,10 @@ private val SpotlessHomeInk = Color(0xFF092517)
 internal val HomeTextFont get() = families(AppFont.CAL_SANS).text
 internal fun TextStyle.homeText() = copy(fontFamily = HomeTextFont)
 internal fun TextStyle.homeDisplay() = copy(fontFamily = families(AppFont.CAL_SANS).display)
+
+/** Liked Songs is a music shortcut, so never inject it into Podcasts or Audiobooks. */
+internal fun homeShortcuts(items: List<HomeItem>, likedName: String, facetParent: String): List<HomeItem> =
+    (if (facetParent.isEmpty() || facetParent == "music-chip") items.withLikedFirst(likedName) else items).take(6)
 
 internal data class HomeHighlights(
     val front: List<HomeItem>,

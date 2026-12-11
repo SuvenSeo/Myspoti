@@ -72,7 +72,6 @@ import com.music.spotui.data.api.Api
 import com.music.spotui.data.entity.HomeFeedModel
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
-import com.music.spotui.data.entity.withLikedFirst
 import com.music.spotui.data.entity.withoutDj
 import com.music.spotui.data.preferences.getRecentItems
 import com.music.spotui.di.Graph
@@ -186,10 +185,12 @@ fun ImmersiveHomeScreen(navController: NavController) {
     val carousels = if (gridSection != null) sections.drop(1) else sections
     // Liked Songs leads the shortcuts when Spotify's grid does not carry it.
     val likedName = stringResource(R.string.collection_liked_songs_title)
-    val shortcuts = remember(gridSection, likedName) { gridSection?.items?.withLikedFirst(likedName) }
+    val facetParent = com.music.spotui.data.entity.HomeSubChips.parentOf(facet) ?: facet
     // Names are display copy, not fetch identity. A refreshed shortcut may have the same name
     // and a different target, or the same target with a new title.
-    val renderedShortcuts = shortcuts?.take(6)
+    val renderedShortcuts = remember(gridSection, likedName, facetParent) {
+        gridSection?.let { homeShortcuts(it.items, likedName, facetParent) }
+    }
     val highlights = remember(carousels) { homeHighlights(carousels) }
     val shortcutTargets = remember(renderedShortcuts) { homePrefetchTargets(renderedShortcuts.orEmpty()) }
     val prefetchAllowed = !frontRow || !DataSaver.active

@@ -46,6 +46,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/spotless-art"
           python3 ../tools/spotless_home_preview_art.py "$RUNNER_TEMP/spotless-art"
       - name: Render native screenshots and test Android changes
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
         run: |
           export SPOTLESS_HOME_PREVIEW_ART="$RUNNER_TEMP/spotless-art"
           ./gradlew -PrecordScreenshots :app:testDebugUnitTest \

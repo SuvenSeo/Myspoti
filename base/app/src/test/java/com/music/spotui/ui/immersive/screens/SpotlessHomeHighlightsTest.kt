@@ -26,6 +26,12 @@ class SpotlessHomeHighlightsTest {
         assertEquals(emptyList<HomeItem>(), result.albums)
     }
 
+    @Test fun nonMusicShortcutsDoNotInjectLikedSongs() {
+        assertEquals(listOf(show), homeShortcuts(listOf(show), "Liked Songs", "podcasts-chip"))
+        assertEquals(listOf(show), homeShortcuts(listOf(show), "Liked Songs", "audiobooks-chip"))
+        assertEquals("Liked Songs", homeShortcuts(listOf(first), "Liked Songs", "music-chip").first().name)
+    }
+
     @Test fun artistsOnlyFeedIsNotRecastAsAlbumArtwork() {
         val shelf = HomeSection("Artists", listOf(artist))
         assertEquals(HomeHighlights(emptyList(), emptyList(), listOf(shelf)), homeHighlights(listOf(shelf)))
