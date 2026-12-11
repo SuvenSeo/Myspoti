@@ -73,7 +73,7 @@ jobs:
           grep -qx "## $VERSION" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## $VERSION' section"; exit 1; }
 
       - name: Unit tests, every module
-        run: ./gradlew unitTests
+        run: ./gradlew unitTests --continue
 
       - name: Signing key
         env:

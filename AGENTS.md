@@ -8,7 +8,8 @@ person or coding assistant, changing the code. The licence notice at the end sti
 - `base/` is the Gradle project. `app` is the Android app; `host-android` the playback service and media session;
   `api-spotify` and `host-cdp` the Spotify Web Player bridge; `extensions` and `extensions-cli` the extension runtime;
   `engine` (Kotlin Multiplatform), `catalog`, `pass`, `automix`, `handoff`, `api` shared logic; `desktop` and
-  `engine-desktop` the desktop app.
+  `engine-desktop` the desktop app (`desktop` is out of date with `api-spotify` and does not compile; it is not
+  part of the Android release or of `unitTests`).
 - The app's screens are under `base/app/src/main/java/com/music/spotui/ui/`. The Immersive design lives in
   `ui/immersive/`; shared building blocks are in `ui/components/`.
 - `extensions/` holds first-party extensions (Lossless FLAC). `tools/` holds device QA scripts. `docs/` holds design notes.

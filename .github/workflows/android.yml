@@ -32,7 +32,7 @@ jobs:
 
       # Every module's unit tests (the unitTests task in base/build.gradle.kts).
       - name: Unit tests
-        run: ./gradlew unitTests
+        run: ./gradlew unitTests --continue
 
       - name: Tool scripts
         working-directory: .
