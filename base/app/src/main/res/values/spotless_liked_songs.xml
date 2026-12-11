@@ -1,0 +1,5 @@
+<resources>
+    <string name="liked_sleeve_label">Liked Songs album covers</string>
+    <string name="liked_sleeve_position">Cover %1$d of %2$d</string>
+    <string name="liked_sleeve_next_cover">Bring next cover forward</string>
+</resources>
