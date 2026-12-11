@@ -227,8 +227,6 @@ internal fun InstallPrompt() {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.extensions_prompt_by, authorLine(m.author, p.origin?.repo), m.version, m.id), color = LookMuted, fontSize = 12.sp)
-                Text(stringResource(R.string.extensions_prompt_source, if (p.source == "file") stringResource(R.string.extensions_prompt_source_file) else p.source),
-                    color = LookMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 // Where it came from, and how much that listing vouches for it (never instead of the tick below).
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                     TrustPill(ExtensionStore.trustOfSource(p.source, m.id))
@@ -240,7 +238,19 @@ internal fun InstallPrompt() {
                     PromptHeader(R.string.extension_changelog)
                     Text(m.changelog, color = LookText, fontSize = 13.sp)
                 }
-                Text(stringResource(R.string.extensions_prompt_sha, p.pkg.sha256.take(16) + "…"), color = LookMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 6.dp))
+                // Where the file came from and its hash: for whoever checks, folded so they don't
+                // stand between the reader and what the extension may do.
+                var details by remember(p) { mutableStateOf(false) }
+                Text(
+                    stringResource(R.string.extension_details) + if (details) "  ▴" else "  ▾",
+                    color = LookMuted, fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 8.dp).toggleable(details, role = Role.Button) { details = it },
+                )
+                if (details) {
+                    Text(stringResource(R.string.extensions_prompt_source, if (p.source == "file") stringResource(R.string.extensions_prompt_source_file) else p.source),
+                        color = LookMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    Text(stringResource(R.string.extensions_prompt_sha, p.pkg.sha256.take(16) + "…"), color = LookMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 4.dp))
+                }
                 when {
                     plan is InstallPlan.NotNewer -> Text(stringResource(R.string.extensions_prompt_not_newer, plan.installed.version), color = Warning, modifier = Modifier.padding(top = 10.dp))
                     silentUpdate -> Text(stringResource(R.string.extensions_prompt_update_same_rights, (plan as InstallPlan.Update).from.version, m.version), color = LookText, modifier = Modifier.padding(top = 10.dp))
@@ -258,8 +268,14 @@ internal fun InstallPrompt() {
         },
         confirmButton = {
             if (plan !is InstallPlan.NotNewer) {
+                val immersive = com.music.spotui.ui.navigation.isImmersive()
                 TextButton(
                     enabled = !askRisk || risk,
+                    // Immersive: the install is the primary action, an accent pill once the tick is set.
+                    colors = if (immersive) androidx.compose.material3.ButtonDefaults.textButtonColors(
+                        containerColor = com.music.spotui.ui.immersive.Immersive.Accent,
+                        contentColor = com.music.spotui.ui.immersive.Immersive.OnAccent,
+                    ) else androidx.compose.material3.ButtonDefaults.textButtonColors(),
                     onClick = {
                         pending.value = null
                         val choice = keepNew.toMap()
@@ -269,7 +285,12 @@ internal fun InstallPrompt() {
                             runCatching { Extensions.install(p.zip, p.pkg, Grants.keys(m), p.source, clashes, { choice[it] != false }, noticeAccepted = true, origin = p.origin) }.onFailure { toastError(ctx, it) }
                         }
                     },
-                ) { Text(stringResource(if (plan is InstallPlan.Fresh) R.string.extensions_install else R.string.extensions_update), color = AppAccent) }
+                ) {
+                    Text(
+                        stringResource(if (plan is InstallPlan.Fresh) R.string.extensions_install else R.string.extensions_update),
+                        color = if (immersive) androidx.compose.ui.graphics.Color.Unspecified else AppAccent,
+                    )
+                }
             }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.extensions_cancel), color = LookText) } },

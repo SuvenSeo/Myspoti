@@ -22,7 +22,7 @@
     <string name="settings_player_palette_positional">Layout</string>
     <string name="settings_player_palette_positional_detail">Cover layout: each blob starts in the corner of the cover its colour comes from</string>
     <string name="settings_player_context_wash">Playlist colours in the player</string>
-    <string name="settings_player_context_wash_detail">blends the colours of the page you played from into the player\'s background</string>
+    <string name="settings_player_context_wash_detail">Blends the colours of the page you played from into the player\'s background</string>
 
     <string name="notif_action_play">Play</string>
     <string name="notif_action_pause">Pause</string>

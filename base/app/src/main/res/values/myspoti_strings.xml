@@ -632,7 +632,7 @@
     <string name="settings_hide_dj_title">Hide the DJ</string>
     <string name="settings_hide_dj_detail">Removes Spotify\'s DJ from Home</string>
     <string name="settings_player_modes_title">Shuffle and repeat in the player</string>
-    <string name="settings_player_modes_detail">Off, the player\'s capsule holds only the devices button, as in 2.1.0</string>
+    <string name="settings_player_modes_detail">When off, the player\'s capsule holds only the devices button.</string>
     <string name="settings_player_lyrics_card_title">Lyrics preview in the player</string>
     <string name="settings_player_lyrics_card_detail">The lyrics card under the player. Off, a flick up on the cover still opens the lyrics.</string>
     <string name="settings_player_source_title">Source and quality in the player</string>
