@@ -10,6 +10,7 @@ enum class SourceFailure(val label: String) {
     COOLDOWN("source is temporarily cooling down"),
     TIMEOUT("source did not respond in time"),
     TEMPORARY("source temporarily unreachable"),
+    UNVERIFIED("source did not verify a playable stream"),
     SIGN_IN("source requires sign-in"),
     NO_FLAC("no FLAC was reported"),
     INVALID_RESPONSE("source returned an unusable response");
@@ -25,7 +26,12 @@ enum class SourceFailure(val label: String) {
             "quality-unavailable", "quality_unavailable" -> NO_FLAC
             "sign-in" -> SIGN_IN
             "rate-limited" -> COOLDOWN
-            "network" -> if (detail?.contains("timeout", true) == true || detail?.contains("timed out", true) == true) TIMEOUT else TEMPORARY
+            "unverified" -> UNVERIFIED
+            "network" -> when {
+                detail?.startsWith("Unverified:", ignoreCase = true) == true -> UNVERIFIED
+                detail?.contains("timeout", true) == true || detail?.contains("timed out", true) == true -> TIMEOUT
+                else -> TEMPORARY
+            }
             "server-down" -> TEMPORARY
             "skipped" -> when {
                 detail?.startsWith("inactive:", true) == true -> INACTIVE
@@ -40,7 +46,7 @@ enum class SourceFailure(val label: String) {
             failures.isEmpty() -> INACTIVE
             failures.all { it == NO_MATCH } -> NO_MATCH
             failures.all { it == NO_MATCH || it == NO_FLAC } -> NO_FLAC
-            else -> listOf(SIGN_IN, COOLDOWN, TIMEOUT, TEMPORARY, INVALID_RESPONSE, STARTING, INACTIVE)
+            else -> listOf(SIGN_IN, COOLDOWN, TIMEOUT, TEMPORARY, UNVERIFIED, INVALID_RESPONSE, STARTING, INACTIVE)
                 .firstOrNull { it in failures } ?: TEMPORARY
         }
     }

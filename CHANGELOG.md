@@ -2,6 +2,10 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## Unreleased
+
+- **Lossless playback:** Background lookups no longer put FLAC sources into cooldown after short timeouts. An unverified response is shown separately from a network outage or a confirmed miss. Explicit provider wait instructions are still honored.
+
 ## 14.0.5
 
 - **Liked Songs:** The regular playlist layout on a near-black background. Up to three covers from your liked albums fan out on entry. Tap or swipe the stack to bring another cover forward without changing playback. Motion follows Android accessibility settings.

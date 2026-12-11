@@ -1652,7 +1652,7 @@ object SongPlayer {
         /** The song plays from it, from where it was (or already did). */
         PLAYING,
         /** It does not have the song (or cannot answer now): the song goes on where it played, the order is the one before. */
-        MISSING, STARTING, INACTIVE, COOLDOWN, TIMEOUT, TEMPORARY, SIGN_IN, NO_FLAC, INVALID_RESPONSE,
+        MISSING, STARTING, INACTIVE, COOLDOWN, TIMEOUT, TEMPORARY, UNVERIFIED, SIGN_IN, NO_FLAC, INVALID_RESPONSE,
         /** A stream was offered to the player; it has not necessarily opened yet. */
         PREPARING, SUPERSEDED,
         /** The song goes on as it plays (its download, another device, a cast, the song changed): the songs after it come from it. */
@@ -1730,6 +1730,7 @@ object SongPlayer {
                         com.music.spotui.extensions.SourceFailure.COOLDOWN -> SourceSwitch.COOLDOWN
                         com.music.spotui.extensions.SourceFailure.TIMEOUT -> SourceSwitch.TIMEOUT
                         com.music.spotui.extensions.SourceFailure.TEMPORARY -> SourceSwitch.TEMPORARY
+                        com.music.spotui.extensions.SourceFailure.UNVERIFIED -> SourceSwitch.UNVERIFIED
                         com.music.spotui.extensions.SourceFailure.SIGN_IN -> SourceSwitch.SIGN_IN
                         com.music.spotui.extensions.SourceFailure.NO_FLAC -> SourceSwitch.NO_FLAC
                         com.music.spotui.extensions.SourceFailure.INVALID_RESPONSE -> SourceSwitch.INVALID_RESPONSE

@@ -988,7 +988,7 @@ object Extensions {
             val budget = if (strict && !ahead && timeoutMs >= AUDIO_MS) HookBudgets.PATIENT_FLAC_AUDIO else timeoutMs
             val input = AudioQuery.toJson(withIsrc, ahead, again = refreshRefusedUrl, requireFlac = requireFlac, patientFlac = budget > AUDIO_MS,
                 parallelFlac = LosslessRoutePolicy.isCanonical(id) && com.music.spotui.data.preferences.StrictLosslessPref.parallelOn)
-            val a = ask(id, rt, Hook.AUDIO_SOURCE, input, budget, AudioStream::parse)
+            val a = ask(id, rt, Hook.AUDIO_SOURCE, input, budget, speculative = ahead, parse = AudioStream::parse)
             val accepted = a.value?.takeIf { LosslessRoutePolicy.accept(LosslessRoutePolicy.requiresFlac(strict, id), it) }
             val rejected = a.value != null && accepted == null
             answers[id] = PlayAttempt.Ask(id, if (rejected) "skipped" else a.outcome.key, a.ms,
@@ -1046,7 +1046,7 @@ object Extensions {
         val budget = if (requireFlac) HookBudgets.PATIENT_FLAC_AUDIO else AUDIO_MS
         val a = kotlinx.coroutines.withTimeoutOrNull(budget + 1_000) {
             ask(id, rt, Hook.AUDIO_SOURCE, AudioQuery.toJson(info, false, requireFlac = requireFlac, patientFlac = budget > AUDIO_MS,
-                parallelFlac = LosslessRoutePolicy.isCanonical(id) && com.music.spotui.data.preferences.StrictLosslessPref.parallelOn), budget, AudioStream::parse)
+                parallelFlac = LosslessRoutePolicy.isCanonical(id) && com.music.spotui.data.preferences.StrictLosslessPref.parallelOn), budget, parse = AudioStream::parse)
         }
         if (a == null) {
             attempts.update(attempt) { it.copy(asked = listOf(PlayAttempt.Ask(id, "network", budget, detail = SourceFailure.TIMEOUT.label)), fallback = "the current source continues") }
@@ -1145,17 +1145,20 @@ object Extensions {
     private class Answer<T>(val value: T?, val outcome: Outcome, val ms: Long)
 
     private suspend fun <T : Any> callHook(id: String, rt: ExtensionRuntime, hook: Hook, input: String, timeoutMs: Long, parse: (String) -> T?): T? =
-        ask(id, rt, hook, input, timeoutMs, parse).value
+        ask(id, rt, hook, input, timeoutMs, parse = parse).value
 
     /**
      * Calls [hook] of [id] and classifies how it ended ([Outcome]). A source hook's outcome is
      * logged and may set the source aside ([cooldown]) or ask the user to sign in ([signIns]).
      */
-    private suspend fun <T : Any> ask(id: String, rt: ExtensionRuntime, hook: Hook, input: String, timeoutMs: Long, parse: (String) -> T?): Answer<T> {
+    private suspend fun <T : Any> ask(
+        id: String, rt: ExtensionRuntime, hook: Hook, input: String, timeoutMs: Long, speculative: Boolean = false,
+        parse: (String) -> T?,
+    ): Answer<T> {
         val t0 = System.currentTimeMillis()
         val (value, outcome) = runInterruptible(Dispatchers.IO) { callNow(id, rt, hook, input, timeoutMs, parse) }
         val ms = System.currentTimeMillis() - t0
-        if (hook in Outcome.HOOKS) noted(id, hook, outcome, ms)
+        if (hook in Outcome.HOOKS) noted(id, hook, outcome, ms, speculative)
         return Answer(value, outcome, ms)
     }
 
@@ -1201,9 +1204,9 @@ object Extensions {
     }
 
     /** Logs [o] of [id]'s [hook] call; sets the source aside or asks for a sign-in when it says so. */
-    private fun noted(id: String, hook: Hook, o: Outcome, ms: Long) {
-        log(id, "${hook.key}: ${o.describe()} ($ms ms)")
-        cooldown.note(id, o)?.let { log(id, "set aside for ${it / 1000} s (${o.key}): not asked meanwhile") }
+    private fun noted(id: String, hook: Hook, o: Outcome, ms: Long, speculative: Boolean = false) {
+        log(id, "${hook.key}${if (speculative) " (ahead)" else ""}: ${o.describe()} ($ms ms)")
+        cooldown.note(id, o, speculative)?.let { log(id, "set aside for ${it / 1000} s (${o.key}): not asked meanwhile") }
         when (o) {
             is Outcome.SignIn -> signInNeeded(id, o.detail)
             Outcome.Found -> if (id in _signIns.value) dismissSignIn(id)

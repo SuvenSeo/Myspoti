@@ -196,6 +196,8 @@ object ExtensionAudio {
      * offline or with the data saver on. A song asked a moment ago is not asked again.
      */
     suspend fun warm(songs: List<SongsModel>) {
+        // Opening a page must not start a batch of short requests ahead of a manual FLAC tap.
+        if (com.music.spotui.data.preferences.StrictLosslessPref.on) return
         if (!Extensions.hasAudioSource() || com.music.spotui.data.DataSaver.active || !OfflineStore.isOnline(com.music.spotui.di.Graph.app)) return
         if (com.music.spotui.di.SongPlayer.activeDevice.value != null) return
         val count = if (com.music.spotui.data.DataSaver.metered) 1 else 3
@@ -210,7 +212,7 @@ object ExtensionAudio {
                 if (!warming.add(s.spotifyTrackId)) return@forEach
                 try {
                     val a = withContext(Dispatchers.IO) {
-                        Extensions.audio(Extensions.trackInfo(s.spotifyTrackId, s.title, s.singer, s.album, s.durationMs.toLong(), s.coverUri), timeoutMs = Extensions.PICK_AUDIO_MS)
+                        Extensions.audio(Extensions.trackInfo(s.spotifyTrackId, s.title, s.singer, s.album, s.durationMs.toLong(), s.coverUri), timeoutMs = Extensions.PICK_AUDIO_MS, ahead = true)
                     } ?: return@forEach
                     keep(s.spotifyTrackId, a)
                     a.manifest?.let { m ->
