@@ -16,6 +16,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 - **Downloads:** When Android ends the app's background download time, downloads pause with a notice instead of crashing, and carry on when you open the app.
 - **Extensions:** Player commands from extensions wait their turn behind your own taps, so they no longer cross each other.
 - **Faster pages:** Spotify responses are read off the main thread, so pages scroll and open more smoothly while loading.
+- **Hi-Res stays Hi-Res:** 24-bit FLAC and WAV songs play with every bit kept, instead of being cut to 16 bits, and the equalizer, loudness, AutoMix, the vocal fader, crossfeed and spatial still work on them. While Skip silences is on, songs play as before.
 
 ## 13.0.1
 

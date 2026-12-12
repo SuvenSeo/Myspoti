@@ -105,6 +105,9 @@ object LocalPlayer {
     /** Each player's loudness stage, likewise: it follows the song that player has (see [followLoudness]). */
     private val loudnessStages = java.util.WeakHashMap<ExoPlayer, LoudnessProcessor>()
     private var lastLoudnessStage: LoudnessProcessor? = null
+    /** Each player's Hi-Res sink, likewise: it tells what the song playing reaches the speaker as. */
+    private val hiResSinks = java.util.WeakHashMap<ExoPlayer, com.music.spotui.audio.HiResSink>()
+    private var lastHiResSink: com.music.spotui.audio.HiResSink? = null
     /** The song whose analysis this player last asked for itself (an extension's or a phone file, AutoMix off). */
     private var loudnessAsked = ""
 
@@ -130,7 +133,7 @@ object LocalPlayer {
         .build()
         // The speed and the silence skipping of the settings (the fading-out copy too: both are heard).
         .also(::tune)
-        .also { p -> lastSegueStage?.let { segueStages[p] = it }; lastLoudnessStage?.let { loudnessStages[p] = it } }
+        .also { p -> lastSegueStage?.let { segueStages[p] = it }; lastLoudnessStage?.let { loudnessStages[p] = it }; lastHiResSink?.let { hiResSinks[p] = it } }
 
     /**
      * The default renderers, with the equalizer and the spatial stage after it in the audio chain
@@ -144,6 +147,16 @@ object LocalPlayer {
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private open class AudioRenderers : androidx.media3.exoplayer.DefaultRenderersFactory(Graph.app) {
+        init {
+            // Hi-Res stays Hi-Res: decoders hand over float and the sink writes float, every bit
+            // of a 24-bit song kept (see HiResSink, which runs the stages below on float audio).
+            setEnableAudioFloatOutput(true)
+            // The speed is the AudioTrack's own (set while it plays, at once and without a break),
+            // not the sink's Sonic, which drains and starts over at each change (a click, heard on
+            // some phones), is heard only after the whole buffer, and doesn't run on float audio.
+            setEnableAudioTrackPlaybackParams(true)
+        }
+
         override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink {
             val builder = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
@@ -152,20 +165,22 @@ object LocalPlayer {
             lastSegueStage = stage
             val loudness = LoudnessProcessor()
             lastLoudnessStage = loudness
-            return com.music.spotui.automix.SegueSink(builder.setAudioProcessors(arrayOf(stage, loudness, EqualizerProcessor(), com.music.spotui.audio.karaoke.VocalFaderProcessor(), CrossfeedProcessor(), SpatialProcessor())).build(), stage)
+            val stages = arrayOf<androidx.media3.common.audio.AudioProcessor>(stage, loudness, EqualizerProcessor(),
+                com.music.spotui.audio.karaoke.VocalFaderProcessor(), CrossfeedProcessor(), SpatialProcessor())
+            // Silence skipping shortens the audio, which the float way can't: while it is on,
+            // songs take the 16-bit way, with its stages run in the sink's own chain.
+            val hiRes = com.music.spotui.audio.HiResSink(builder.setAudioProcessors(stages).build(), stages) {
+                !com.music.spotui.data.preferences.EqualizerPref.skipSilence
+            }
+            lastHiResSink = hiRes
+            return com.music.spotui.automix.SegueSink(hiRes, stage)
         }
     }
     private object Renderers : AudioRenderers()
 
-    /**
-     * An AutoMix deck's renderers: its speed is the AudioTrack's own (set while it plays, at once and
-     * without a break), not the sink's Sonic, which drains and starts over at each change (a click,
-     * heard on some phones) and is heard only after the whole buffer.
-     */
+    /** An AutoMix deck's renderers: the same as the player's (its speed, too, is the AudioTrack's). */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    private object DeckRenderers : AudioRenderers() {
-        init { setEnableAudioTrackPlaybackParams(true) }
-    }
+    private object DeckRenderers : AudioRenderers()
 
     private fun tune(p: ExoPlayer) {
         val pref = com.music.spotui.data.preferences.EqualizerPref
@@ -180,6 +195,10 @@ object LocalPlayer {
         mix?.lastSpeed = 0f
         log("speed ${rate()}×, skip silences ${if (com.music.spotui.data.preferences.EqualizerPref.skipSilence) "on" else "off"}")
     }
+
+    /** How the song playing reaches the speaker (its encoding, rate and whether as float), null when unknown. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun outputPath(): com.music.spotui.audio.HiResSink.Path? = exo?.let { hiResSinks[it]?.path }
 
     /** The speed the local player plays at (the settings', 1 by default). */
     fun rate(): Float = com.music.spotui.data.preferences.EqualizerPref.speed
