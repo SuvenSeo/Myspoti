@@ -21,6 +21,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 - **Predictive back:** On Android 13 and later, the back swipe previews where it goes. The Immersive player sinks toward the mini player as you swipe and springs back if you change your mind, pages slide back as you swipe, and going home shows the home screen behind the app.
 - **Faster network:** The app's own requests (updates, lyrics notes, radio, scrobbling, music videos, covers in the notification) share one set of warm connections instead of each opening its own, and small answers like the release list and radio directory are kept on disk for a quick reload.
 - **Bit-perfect USB:** On Android 14 and later, a new switch in Settings > Playback sends songs from your files, downloads and extensions to a USB DAC exactly as the file holds them, past Android's mixer, whenever every effect is off and the DAC takes the song's format. The row says what it is doing, and warns that the DAC then sets the volume.
+- **Lossless badge:** The Immersive player shows Lossless, Hi-Res or Bit-perfect beside the title when every bit of the file reaches the output. A tap shows the file, how the player decodes it and where it goes.
 
 ## 13.0.1
 
