@@ -49,6 +49,8 @@ android {
     lint {
         baseline = file("lint-baseline.xml")
         abortOnError = true
+        textReport = true
+        textOutput = file("stdout")
         checkReleaseBuilds = false
     }
     testOptions {
