@@ -25,6 +25,8 @@
     <!-- Android 16+ live updates (the lyric line): the notification is promoted only with it. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Bit-perfect USB asks Android to hand a USB DAC the song as the file holds it (a normal permission, granted at install). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
