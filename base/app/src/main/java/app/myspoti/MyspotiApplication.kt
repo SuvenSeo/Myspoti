@@ -44,6 +44,8 @@ import kotlinx.coroutines.launch
 class MyspotiApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Before any request: the shared client's disk cache lives under the app's cache folder.
+        app.myspoti.host.android.SharedHttp.install(this)
         // Debug builds only: log disk and network work on the main thread, and leaked closeables.
         if (app.myspoti.engine.BuildConfig.DEBUG) {
             android.os.StrictMode.setThreadPolicy(

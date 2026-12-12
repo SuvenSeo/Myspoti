@@ -23,7 +23,7 @@ object LastFm {
     data class Session(val user: String, val key: String)
 
     private val http by lazy {
-        okhttp3.OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
+        app.myspoti.host.android.SharedHttp.base.newBuilder().callTimeout(20, TimeUnit.SECONDS).build()
     }
 
     /** api_sig: md5 of the parameters sorted by name, name and value concatenated, then the secret. */

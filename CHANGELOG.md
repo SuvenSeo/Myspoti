@@ -19,6 +19,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 - **Hi-Res stays Hi-Res:** 24-bit FLAC and WAV songs play with every bit kept, instead of being cut to 16 bits, and the equalizer, loudness, AutoMix, the vocal fader, crossfeed and spatial still work on them. While Skip silences is on, songs play as before.
 - **One kind of message:** In the Immersive look, messages like Added to queue or Couldn't play this song appear as one glass card above the player instead of system toasts. A message is not repeated, errors come first, TalkBack reads them, and Undo sits on the card. Swipe down to dismiss.
 - **Predictive back:** On Android 13 and later, the back swipe previews where it goes. The Immersive player sinks toward the mini player as you swipe and springs back if you change your mind, pages slide back as you swipe, and going home shows the home screen behind the app.
+- **Faster network:** The app's own requests (updates, lyrics notes, radio, scrobbling, music videos, covers in the notification) share one set of warm connections instead of each opening its own, and small answers like the release list and radio directory are kept on disk for a quick reload.
 
 ## 13.0.1
 
