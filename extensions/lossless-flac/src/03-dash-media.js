@@ -165,11 +165,11 @@
         if (Object.prototype.hasOwnProperty.call(extraHeaders, k)) h[k] = extraHeaders[k];
       }
     }
-    var r = httpGet(url, h, timeoutMs || 4500);
+    var r = httpGet(url, h, timeoutMs || 4500, 42);
     var canonicalUrl = '';
     if (r.status === 308 && knownMigrationTarget && headerValue(r.headers, 'location') === knownMigrationTarget) {
       if (!hasTime(2200)) return null;
-      r = httpGet(knownMigrationTarget, h, timeoutMs || 4500);
+      r = httpGet(knownMigrationTarget, h, timeoutMs || 4500, 42);
       canonicalUrl = knownMigrationTarget;
     }
     if (r.status !== 200 && r.status !== 206) return null;

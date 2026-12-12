@@ -788,7 +788,9 @@
         }
       }
     } else {
-      sr = httpGet(searchUrl, { 'Accept': 'application/json' }, 2800);
+      // Real catalog replies can take 4+ seconds. Preserve the short prefetch/download
+      // budgets; a foreground FLAC request explicitly opts in to waiting.
+      sr = httpGet(searchUrl, { 'Accept': 'application/json' }, track.patientFlac && !forDownload ? 9500 : 2800);
     }
 
     var rawSongs = (sr && sr.ok && sr.json && sr.json.result && Array.isArray(sr.json.result.songs))
@@ -817,7 +819,12 @@
       }
     }
 
-    if (!topCandidates.length) return null;
+    if (!topCandidates.length) {
+      if (sr && sr.ok && sr.json && sr.json.result && Array.isArray(sr.json.result.songs)) {
+        noteLookupSignal('catalog-no-verified-match');
+      }
+      return null;
+    }
 
     var wantLossy = wantTier === 'HIGH' || wantTier === 'small';
     var brParam = wantLossy ? '320' : '999';

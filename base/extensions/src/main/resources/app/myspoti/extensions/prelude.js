@@ -25,7 +25,7 @@
         headers = Object.assign({ 'Content-Type': 'application/json' }, headers);
       }
     }
-    return { url: r.url, method: r.method || 'GET', headers: headers, body: body == null ? undefined : body, timeout: r.timeout };
+    return { url: r.url, method: r.method || 'GET', headers: headers, body: body == null ? undefined : body, timeout: r.timeout, responsePrefixBytes: r.responsePrefixBytes };
   }
 
   function request(r) { return response(parse(host.http(JSON.stringify(shape(r))))); }

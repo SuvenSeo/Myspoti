@@ -165,6 +165,8 @@ data class HttpRequest(
     val body: String? = null,
     /** Milliseconds; capped by the sandbox. */
     val timeout: Int = 15_000,
+    /** Only for a matching initial GET range. Read at most this prefix if the server sends more. */
+    val responsePrefixBytes: Int? = null,
 )
 
 @Serializable
@@ -200,6 +202,9 @@ object BasicHttp {
             method == "DELETE" -> null
             else -> ByteArray(0).toRequestBody(null)
         }
+        val prefix = request.responsePrefixBytes?.takeIf {
+            it in 1..4096 && method == "GET" && headers["Range"] == "bytes=0-${it - 1}"
+        }
         val call = client.newBuilder()
             .connectTimeout(timeout, TimeUnit.MILLISECONDS).readTimeout(timeout, TimeUnit.MILLISECONDS).callTimeout(timeout * 2, TimeUnit.MILLISECONDS)
             .build()
@@ -208,8 +213,10 @@ object BasicHttp {
             val out = ByteArrayOutputStream()
             r.body.source().let { src ->
                 val buf = ByteArray(16 * 1024)
-                while (true) {
-                    val n = src.read(buf)
+                val limit = prefix.takeIf { r.code == 200 || r.code == 206 }
+                while (limit == null || out.size() < limit) {
+                    val wanted = if (limit == null) buf.size else minOf(buf.size, limit - out.size())
+                    val n = src.read(buf, 0, wanted)
                     if (n < 0) break
                     out.write(buf, 0, n)
                     if (out.size() > MAX_BODY) throw IllegalStateException("response larger than ${MAX_BODY / 1024 / 1024} MB")

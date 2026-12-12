@@ -288,7 +288,7 @@
       }
     }
 
-    if (!picked) return null;
+    if (!picked) { noteLookupSignal('catalog-no-verified-match'); return null; }
     if (!track.isrc && picked.isrc) {
       track.isrc = picked.isrc;
       memCatalogCache[isrcCacheKey] = picked.isrc;
@@ -302,7 +302,7 @@
     var migrationTarget = catalog !== base ? catalog + '/track/' + enc(picked.id) : '';
     var probed = probeAudioStream(streamUrl, null, probeWait, migrationTarget);
     if (probed && probed.canonicalUrl) streamUrl = probed.canonicalUrl;
-    if (!probed) return null;
+    if (!probed) { noteLookupSignal('media-probe-failed'); return null; }
 
     clearCooldown(coolKey);
     var durSec = picked.durationSec || Math.round((track.durationMs || 0) / 1000) || 200;

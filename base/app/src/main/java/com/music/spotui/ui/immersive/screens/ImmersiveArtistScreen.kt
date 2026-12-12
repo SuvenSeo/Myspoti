@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -64,6 +65,7 @@ import com.music.spotui.data.api.Response
 import com.music.spotui.data.entity.AlbumsModel
 import com.music.spotui.data.entity.ArtistOverviewModel
 import com.music.spotui.data.entity.SongsModel
+import com.music.spotui.data.preferences.ArtistLikedSongsPref
 import com.music.spotui.di.Graph
 import com.music.spotui.di.Palette
 import com.music.spotui.di.SongPlayer
@@ -87,6 +89,17 @@ import com.music.spotui.ui.navigation.albumRoute
 import com.music.spotui.ui.navigation.artistRoute
 import com.music.spotui.ui.navigation.likedByArtistRoute
 import com.music.spotui.ui.viewmodel.ArtistViewModel
+
+internal fun LazyListScope.artistLikedSongsItem(visible: Boolean, count: Int, artist: String, onClick: () -> Unit) {
+    if (!visible || count <= 0) return
+    item(key = "liked-by-artist") {
+        ArtistLikedRow(
+            title = stringResource(R.string.artist_liked_songs),
+            subtitle = pluralStringResource(R.plurals.artist_liked_songs_count, count, count, artist),
+            onClick = onClick,
+        )
+    }
+}
 
 private const val MAX_ARTIST_SONGS = 10
 private const val SONGS_PER_COLUMN = 4
@@ -258,9 +271,10 @@ private fun ArtistOverviewContent(
         following = "spotify:artist:${overview.id}" in res
     }
     // The user's liked songs by this artist: from the session cache, else loaded once in the background.
-    var likedByArtist by remember(overview.id) { mutableStateOf<List<SongsModel>>(emptyList()) }
-    LaunchedEffect(overview.id) {
-        // Loaded once per session, shared by every artist page, after this page is shown.
+    val showLikedSongs = ArtistLikedSongsPref.on
+    var likedByArtist by remember(overview.id, showLikedSongs) { mutableStateOf<List<SongsModel>>(emptyList()) }
+    if (showLikedSongs) LaunchedEffect(overview.id, displayName) {
+        // Loaded only when requested, once per session across artist pages.
         val all = com.music.spotui.data.api.Api.LikedCache.tracks
             ?: run { kotlinx.coroutines.delay(800); com.music.spotui.data.api.Api.LikedCache.loadOnce().await() }
             ?: return@LaunchedEffect
@@ -394,13 +408,8 @@ private fun ArtistOverviewContent(
                 }
             }
 
-            // Liked songs by this artist.
-            if (likedByArtist.isNotEmpty()) item(key = "liked-by-artist") {
-                ArtistLikedRow(
-                    title = stringResource(R.string.artist_liked_songs),
-                    subtitle = pluralStringResource(R.plurals.artist_liked_songs_count, likedByArtist.size, likedByArtist.size, displayName),
-                    onClick = { navController.navigate(likedByArtistRoute(overview.id, displayName)) },
-                )
+            artistLikedSongsItem(showLikedSongs, likedByArtist.size, displayName) {
+                navController.navigate(likedByArtistRoute(overview.id, displayName))
             }
 
             // The latest release, pulled out as a card of its own.

@@ -1113,6 +1113,18 @@ internal fun PreviousHomeLayoutRow() {
     )
 }
 
+@Composable
+private fun ArtistLikedSongsRow() {
+    val ctx = LocalContext.current
+    val setting = com.music.spotui.data.preferences.ArtistLikedSongsPref
+    ImmersiveSwitchRow(
+        stringResource(R.string.settings_artist_liked_songs_title),
+        checked = setting.on,
+        onChecked = { setting.set(ctx, it) },
+        detail = stringResource(R.string.settings_artist_liked_songs_detail),
+    )
+}
+
 // ---------------------------------------------------------------- Display
 
 @Composable
@@ -1151,6 +1163,9 @@ private fun DisplayPage(open: (SettingsPage) -> Unit, back: () -> Unit) {
         if (look == com.music.spotui.data.preferences.Look.IMMERSIVE) {
             immersiveGroup("home-screen", headerRes = R.string.settings_home_screen_section) {
                 row { PreviousHomeLayoutRow() }
+            }
+            immersiveGroup("artist-pages", headerRes = R.string.settings_artist_pages_section) {
+                row { ArtistLikedSongsRow() }
             }
         }
         immersiveGroup("display") {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.4
+
+- Patient FLAC playback gives the catalog longer to answer while keeping background lookups short.
+- Strict playback no longer spends time on known lossy-only lanes. Logs separate catalog matching, media-probe failures, timeouts and HTTP refusals without recording request details.
+- Spotless 14.0.7 can test a small audio prefix even when a server ignores the Range header. Source availability is not guaranteed.
+
 ## 1.2.3
 
 - Add opt-in parallel foreground FLAC resolution and diagnostics for the providers tried. No new network permissions.

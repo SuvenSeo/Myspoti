@@ -61,6 +61,7 @@ internal object SettingsSearch {
         SettingsEntry(R.string.settings_system_font_title, R.string.settings_system_font_detail, "Display"),
         SettingsEntry(R.string.settings_transparency_title, R.string.settings_transparency_detail, "Display"),
         SettingsEntry(R.string.settings_previous_home_layout_title, R.string.settings_previous_home_layout_detail, "Display"),
+        SettingsEntry(R.string.settings_artist_liked_songs_title, R.string.settings_artist_liked_songs_detail, "Display"),
         SettingsEntry(R.string.settings_bubbly_motion_title, R.string.settings_bubbly_motion_detail, "Display"),
         SettingsEntry(R.string.settings_show_all_title, R.string.settings_show_all_detail, "Root"),
         SettingsEntry(R.string.settings_amoled_theme, R.string.settings_amoled_theme_subtitle, "Display"),

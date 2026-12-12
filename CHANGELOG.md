@@ -2,6 +2,12 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 14.0.7
+
+- **Artist pages:** The Liked Songs row is hidden by default. Restore it under Settings → Display → Artist pages. Your main Liked Songs library and player controls are unchanged.
+- **FLAC lookup:** Fixed a probe that could reject valid FLAC if a server sent more than the requested sample. The optional Lossless FLAC 1.2.4 extension allows more time for foreground catalog lookups, skips lossy-only sources in strict mode, and reports more specific lookup failures. Install its ZIP from this release in Settings → Extensions → Install from file. No new catalog is included; live FLAC for individual songs remains unverified.
+- **In-app update:** Same app ID and signing key as 14.0.6; no reinstall needed.
+
 ## 14.0.6
 
 - **Lossless reliability:** Background lookups no longer put the FLAC source in cooldown after short timeouts. The player distinguishes an unverified result from a network failure or a confirmed miss, still honors a provider’s rate limits, and keeps quick repeat taps from restarting a lookup.

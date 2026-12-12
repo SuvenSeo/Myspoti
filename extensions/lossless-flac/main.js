@@ -306,9 +306,10 @@
     return h;
   }
 
-  function httpCall(method, url, body, headers, timeoutMs) {
+  function httpCall(method, url, body, headers, timeoutMs, prefixBytes) {
     var wait = clampTimeout(timeoutMs || 5000);
     if (!wait) {
+      noteLookupSignal('budget-exhausted');
       return { status: 0, ok: false, text: '', json: null, headers: {}, error: 'budget exhausted', retryAfter: 0 };
     }
     try {
@@ -317,10 +318,27 @@
         method: method || 'GET',
         headers: buildHeaders(headers),
         body: body === undefined || body === null ? undefined : body,
-        timeout: wait
+        timeout: wait,
+        responsePrefixBytes: prefixBytes
       });
-      return shapeHttpReply(resp);
+      var reply = shapeHttpReply(resp);
+      if (lookupSignals) {
+        var status = Number(reply.status);
+        if (status === 401 || status === 403) noteLookupSignal('http-' + status);
+        else if (status === 429) noteLookupSignal('rate-limited');
+        else if (status === 408 || status === 504) noteLookupSignal('http-timeout');
+        else if (status >= 500 && status <= 599) noteLookupSignal('upstream-' + status);
+        else if (status === 404 || status === 410) noteLookupSignal('endpoint-' + status);
+        else if (!status) noteLookupSignal('transport-error');
+        else if (status >= 200 && status < 300) noteLookupSignal('http-response');
+        else noteLookupSignal('other-http-response');
+      }
+      return reply;
     } catch (e) {
+      var message = String(e && e.message ? e.message : e);
+      noteLookupSignal(/the data saver is on/i.test(message) ? 'app-data-saver' :
+        /not in this extension.s network hosts/i.test(message) ? 'host-policy-refusal' :
+        /timeout|timed out/i.test(message) ? 'transport-timeout' : 'transport-error');
       return {
         status: 0,
         ok: false,
@@ -333,8 +351,8 @@
     }
   }
 
-  function httpGet(url, headers, timeoutMs) {
-    return httpCall('GET', url, undefined, headers, timeoutMs);
+  function httpGet(url, headers, timeoutMs, prefixBytes) {
+    return httpCall('GET', url, undefined, headers, timeoutMs, prefixBytes);
   }
 
   function httpPost(url, body, headers, timeoutMs) {
@@ -1514,11 +1532,11 @@
         if (Object.prototype.hasOwnProperty.call(extraHeaders, k)) h[k] = extraHeaders[k];
       }
     }
-    var r = httpGet(url, h, timeoutMs || 4500);
+    var r = httpGet(url, h, timeoutMs || 4500, 42);
     var canonicalUrl = '';
     if (r.status === 308 && knownMigrationTarget && headerValue(r.headers, 'location') === knownMigrationTarget) {
       if (!hasTime(2200)) return null;
-      r = httpGet(knownMigrationTarget, h, timeoutMs || 4500);
+      r = httpGet(knownMigrationTarget, h, timeoutMs || 4500, 42);
       canonicalUrl = knownMigrationTarget;
     }
     if (r.status !== 200 && r.status !== 206) return null;
@@ -2242,7 +2260,7 @@
       }
     }
 
-    if (!picked) return null;
+    if (!picked) { noteLookupSignal('catalog-no-verified-match'); return null; }
     if (!track.isrc && picked.isrc) {
       track.isrc = picked.isrc;
       memCatalogCache[isrcCacheKey] = picked.isrc;
@@ -2256,7 +2274,7 @@
     var migrationTarget = catalog !== base ? catalog + '/track/' + enc(picked.id) : '';
     var probed = probeAudioStream(streamUrl, null, probeWait, migrationTarget);
     if (probed && probed.canonicalUrl) streamUrl = probed.canonicalUrl;
-    if (!probed) return null;
+    if (!probed) { noteLookupSignal('media-probe-failed'); return null; }
 
     clearCooldown(coolKey);
     var durSec = picked.durationSec || Math.round((track.durationMs || 0) / 1000) || 200;
@@ -3509,7 +3527,9 @@
         }
       }
     } else {
-      sr = httpGet(searchUrl, { 'Accept': 'application/json' }, 2800);
+      // Real catalog replies can take 4+ seconds. Preserve the short prefetch/download
+      // budgets; a foreground FLAC request explicitly opts in to waiting.
+      sr = httpGet(searchUrl, { 'Accept': 'application/json' }, track.patientFlac && !forDownload ? 9500 : 2800);
     }
 
     var rawSongs = (sr && sr.ok && sr.json && sr.json.result && Array.isArray(sr.json.result.songs))
@@ -3538,7 +3558,12 @@
       }
     }
 
-    if (!topCandidates.length) return null;
+    if (!topCandidates.length) {
+      if (sr && sr.ok && sr.json && sr.json.result && Array.isArray(sr.json.result.songs)) {
+        noteLookupSignal('catalog-no-verified-match');
+      }
+      return null;
+    }
 
     var wantLossy = wantTier === 'HIGH' || wantTier === 'small';
     var brParam = wantLossy ? '320' : '999';
@@ -3622,6 +3647,29 @@
     'youtube': resolveYoutubeSource
   };
 
+  // One synchronous resolver per JS scope. Race children have isolated scopes.
+  // Only emit fixed labels and numeric HTTP status codes; no URLs, headers, bodies or tokens.
+  var lookupSignals = null;
+  function noteLookupSignal(signal) {
+    if (lookupSignals && lookupSignals.length < 12 && lookupSignals.indexOf(signal) < 0) lookupSignals.push(signal);
+  }
+  function inspectLane(callback) {
+    var previous = lookupSignals;
+    var signals = lookupSignals = [];
+    try { return { media: callback(), signals: signals, errored: false }; }
+    catch (_) { return { media: null, signals: signals, errored: true }; }
+    finally { lookupSignals = previous; }
+  }
+  function playableFlacLane(code) {
+    return Object.prototype.hasOwnProperty.call(AUDIO_DISPATCH, code) &&
+      code !== 'jiosaavn' && code !== 'youtube';
+  }
+  function laneMiss(evidence) {
+    if (evidence.errored) return 'provider-error';
+    if (!evidence.signals.length) return 'no-request-or-unreported';
+    return evidence.signals.filter(function (s) { return s !== 'http-response'; }).join('+') || 'response-unusable';
+  }
+
   function safeNotify(msg) {
     try {
       myspoti.notify(String(msg).substring(0, 190));
@@ -3682,7 +3730,7 @@
     return format === 'flac' || format === 'dash-flac' || format === 'm4a' || format === 'mp3' || format === 'webm';
   }
 
-  function resolveAudioCandidates(rawTrack, wantTier, forDownload, maxCount, skipCode, traceOut, evidence) {
+  function resolveAudioCandidates(rawTrack, wantTier, forDownload, maxCount, skipCode, traceOut, evidence, requireFlac) {
     var track = normalizeTrackInput(rawTrack);
     if (!track.title) return [];
 
@@ -3691,6 +3739,9 @@
     if (track.patientFlac && settingStr('audio_priority', DEFAULT_AUDIO_ORDER) === DEFAULT_AUDIO_ORDER) {
       order = ['tidal'].concat(order.filter(function (code) { return code !== 'tidal'; }));
     }
+    if (requireFlac) order = order.filter(function (code, i, all) {
+      return playableFlacLane(code) && all.indexOf(code) === i;
+    });
     var wantLossless = wantTier !== 'HIGH' && wantTier !== 'small';
     var results = [];
     var fallbackLossy = [];
@@ -3716,15 +3767,10 @@
       }
 
       if (evidence) evidence.attempted++;
-      var media = null;
       var tStart = Date.now();
-      try {
-        media = fn(track, wantTier, forDownload);
-      } catch (e) {
-        media = null;
-        if (evidence) evidence.errors++;
-        if (traceOut) traceOut.push(code + ':err');
-      }
+      var inspected = inspectLane(function () { return fn(track, wantTier, forDownload); });
+      var media = inspected.media;
+      if (inspected.errored && evidence) evidence.errors++;
       var dt = Date.now() - tStart;
       if (media && media.outcome === 'not-found') {
         if (evidence) evidence.misses++;
@@ -3734,7 +3780,7 @@
       if (evidence && !hasTime(1)) evidence.budget = true;
 
       if (!media) {
-        if (traceOut && dt >= 40) traceOut.push(code + ':0(' + dt + 'ms)');
+        if (traceOut) traceOut.push(code + ':' + laneMiss(inspected) + '(' + dt + 'ms)');
         continue;
       }
 
@@ -3770,18 +3816,17 @@
   }
 
   function parallelFlacSource(input, track, lane) {
-    return withBudget(10000, false, function () {
+    return withBudget(20000, false, function () {
       var tier = settingStr('preferred_quality', 'HI_RES_LOSSLESS');
       if (tier === 'HIGH') tier = 'LOSSLESS';
       track.patientFlac = true;
-      var media = null;
       var t0 = Date.now();
-      try { media = AUDIO_DISPATCH[lane](track, tier, false); }
-      catch (_) { log('parallel FLAC ' + lane + ': provider error'); return null; }
+      var inspected = inspectLane(function () { return AUDIO_DISPATCH[lane](track, tier, false); });
+      var media = inspected.media;
       var nativeFlac = media && (media.format === 'flac' || media.format === 'dash-flac');
       var stream = nativeFlac ? toStreamSource(media, track) : null;
       log('parallel FLAC ' + lane + ': ' + (stream ? 'verified descriptor' :
-        (!media ? 'no playable response' : media.outcome === 'not-found' ? 'no match' : 'no verified FLAC')) +
+        (!media ? laneMiss(inspected) : media.outcome === 'not-found' ? 'no match' : 'no verified FLAC')) +
         ' (' + (Date.now() - t0) + 'ms)');
       if (!stream) return null;
       stream._raceProvider = lane;
@@ -3823,8 +3868,7 @@
       if (parallel) {
         var order = effectiveAudioOrder().filter(function (code, index, list) {
           // These two only provide lossy audio. Never race them for a strict FLAC request.
-          return Object.prototype.hasOwnProperty.call(AUDIO_DISPATCH, code) &&
-            code !== 'jiosaavn' && code !== 'youtube' && list.indexOf(code) === index;
+          return playableFlacLane(code) && list.indexOf(code) === index;
         });
         var lane = input.source;
         if (lane) return order.indexOf(lane) >= 0 ? parallelFlacSource(input, track, lane) : null;
@@ -3860,13 +3904,13 @@
 
       var trace = [];
       var evidence = { budget: false, errors: 0, skipped: false, misses: 0, attempted: 0 };
-      var candidates = resolveAudioCandidates(track, wantTier, false, 1, skipCode, trace, evidence);
+      var candidates = resolveAudioCandidates(track, wantTier, false, 1, skipCode, trace, evidence, requireFlac);
       var media = candidates[0];
       var elapsed = Date.now() - t0;
       var label = (track.artist ? (track.artist + ' - ') : '') + track.title;
 
       if (!media) {
-        var missSummary = label + ' [' + (trace.length ? trace.join(', ') : 'nessuna fonte attiva') + ']';
+        var missSummary = label + ' [' + (trace.length ? trace.join(', ') : 'no eligible sources') + ']';
         if (!isAhead) appendDiag('audio-miss', missSummary);
         log('audio-miss (' + elapsed + 'ms): ' + missSummary);
         return audioMiss(evidence);

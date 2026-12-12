@@ -504,6 +504,20 @@ object SongPipPref {
     }
 }
 
+/** Artist-page shortcut only. The Liked Songs library and its routes are unchanged. */
+object ArtistLikedSongsPref {
+    private const val KEY = "show_artist_liked_songs"
+    var on by androidx.compose.runtime.mutableStateOf(read(com.music.spotui.di.Graph.app))
+        private set
+
+    internal fun read(context: Context): Boolean = prefs(context).getBoolean(KEY, false)
+
+    fun set(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY, value).apply()
+        on = value
+    }
+}
+
 /** Opt in to the pre-14 Immersive Home; existing installs keep the current layout. */
 object PreviousHomeLayoutPref {
     private const val KEY = "previous_home_layout"
