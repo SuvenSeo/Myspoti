@@ -2,6 +2,16 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 14.1.0
+
+- **Hi-Res stays Hi-Res:** 24-bit FLAC and WAV songs play with every bit kept, instead of being cut to 16 bits, and the equalizer, loudness, AutoMix, the vocal fader, crossfeed and spatial still work on them. While Skip silences is on, songs play as before.
+- **One kind of message:** In the Immersive look, messages like Added to queue or Couldn't play this song appear as one glass card above the player instead of system toasts. A message is not repeated, errors come first, TalkBack reads them, and Undo sits on the card. Swipe down to dismiss.
+- **Predictive back:** On Android 13 and later, the back swipe previews where it goes. The Immersive player sinks toward the mini player as you swipe and springs back if you change your mind, pages slide back as you swipe, and going home shows the home screen behind the app.
+- **Faster network:** The app's own requests (updates, lyrics notes, radio, scrobbling, music videos, covers in the notification) share one set of warm connections instead of each opening its own, and small answers like the release list and radio directory are kept on disk for a quick reload.
+- **Bit-perfect USB:** On Android 14 and later, a new switch in Settings > Playback sends songs from your files, downloads and extensions to a USB DAC exactly as the file holds them, past Android's mixer, whenever every effect is off and the DAC takes the song's format. The row says what it is doing, and warns that the DAC then sets the volume.
+- **Lossless badge:** The Immersive player shows Lossless, Hi-Res or Bit-perfect beside the title when every bit of the file reaches the output. A tap shows the file, how the player decodes it and where it goes.
+- **In-app update:** Same app ID and signing key as 14.0.7; no reinstall needed.
+
 ## 14.0.7
 
 - **Artist pages:** The Liked Songs row is hidden by default. Restore it under Settings → Display → Artist pages. Your main Liked Songs library and player controls are unchanged.

@@ -298,6 +298,12 @@ fun QueueUndoBar() {
     val done = QueueUndo.last
     LaunchedEffect(done) {
         val d = done ?: return@LaunchedEffect
+        // The Immersive look says it on its own card, with the same Undo.
+        if (com.music.spotui.ui.feedback.Feedback.cardsOn) {
+            com.music.spotui.ui.feedback.Feedback.show(context, d.message, action = com.music.spotui.ui.feedback.Feedback.Action(context.getString(R.string.undo)) { d.undo() })
+            if (QueueUndo.last === d) QueueUndo.last = null
+            return@LaunchedEffect
+        }
         val chosen = host.showSnackbar(
             message = d.message,
             actionLabel = context.getString(R.string.undo),

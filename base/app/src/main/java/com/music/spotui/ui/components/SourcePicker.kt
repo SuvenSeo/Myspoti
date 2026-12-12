@@ -102,7 +102,7 @@ fun SourcePicker(modifier: Modifier = Modifier) {
                     SongPlayer.SourceSwitch.INVALID_RESPONSE -> ctx.getString(R.string.source_pick_invalid, name)
                     SongPlayer.SourceSwitch.NEXT_SONG -> ctx.getString(R.string.source_pick_next, name)
                     SongPlayer.SourceSwitch.PLAYING, SongPlayer.SourceSwitch.PREPARING, SongPlayer.SourceSwitch.SUPERSEDED -> null
-                }?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() }
+                }?.let { com.music.spotui.ui.feedback.Feedback.show(ctx, it, long = true) }
             }
         }
     }

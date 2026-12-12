@@ -108,14 +108,14 @@ fun RadioPage(navController: NavController) {
                 match ?: popular.firstOrNull().takeIf { allowPopularFallback }
             } catch (_: java.io.IOException) {
                 if (!allowPopularFallback) {
-                    Toast.makeText(context, R.string.live_radio_error, Toast.LENGTH_SHORT).show()
+                    com.music.spotui.ui.feedback.Feedback.show(context, R.string.live_radio_error)
                     return@launch
                 }
                 popular.firstOrNull().takeIf { allowPopularFallback }
             }
             if (station != null) RadioPlayer.play(station)
             else if (query.isNotBlank() && !allowPopularFallback) {
-                Toast.makeText(context, context.getString(R.string.radio_artist_no_match, query), Toast.LENGTH_SHORT).show()
+                com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.radio_artist_no_match, query))
             }
         }
     }

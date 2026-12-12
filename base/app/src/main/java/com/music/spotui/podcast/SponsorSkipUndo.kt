@@ -35,6 +35,13 @@ fun SponsorSkipUndo() {
             SponsorSegments.INTERACTION -> R.string.sponsorblock_cat_interaction
             else -> R.string.sponsorblock_cat_sponsor
         })
+        // The Immersive look says it on its own card, with the same Undo.
+        if (com.music.spotui.ui.feedback.Feedback.cardsOn) {
+            com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.sponsorblock_skipped, what),
+                action = com.music.spotui.ui.feedback.Feedback.Action(context.getString(R.string.undo)) { SponsorSkip.undo(s) })
+            if (SponsorSkip.justSkipped === s) SponsorSkip.justSkipped = null
+            return@LaunchedEffect
+        }
         val chosen = host.showSnackbar(
             message = context.getString(R.string.sponsorblock_skipped, what),
             actionLabel = context.getString(R.string.undo),
