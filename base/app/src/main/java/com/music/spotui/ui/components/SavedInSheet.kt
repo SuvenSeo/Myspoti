@@ -271,7 +271,7 @@ fun SavedInSheet(
                                         saved -> context.getString(R.string.removed_from, pl.name)
                                         else -> context.getString(R.string.local_added_to, pl.name)
                                     }
-                                    android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+                                    com.music.spotui.ui.feedback.Feedback.show(context, text)
                                 }
                             }
                             if (saved) SpotifySync.removeTrackFromPlaylist(context, pl.id, song.spotifyTrackId, done)

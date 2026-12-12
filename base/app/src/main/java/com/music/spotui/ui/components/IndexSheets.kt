@@ -224,7 +224,7 @@ fun ContentFilterRows() {
         modifier = Modifier.fillMaxWidth().clickable {
             ListenHistory.clear()
             LibraryIndex.clearPlays()
-            android.widget.Toast.makeText(ctx, ctx.getString(R.string.history_clear_done), android.widget.Toast.LENGTH_SHORT).show()
+            com.music.spotui.ui.feedback.Feedback.show(ctx, ctx.getString(R.string.history_clear_done))
         }.padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         Icon(Icons.Outlined.Sell, contentDescription = null, tint = LookMuted, modifier = Modifier.size(22.dp))

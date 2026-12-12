@@ -44,6 +44,8 @@ import kotlinx.coroutines.launch
 class MyspotiApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Before any request: the shared client's disk cache lives under the app's cache folder.
+        app.myspoti.host.android.SharedHttp.install(this)
         // Debug builds only: log disk and network work on the main thread, and leaked closeables.
         if (app.myspoti.engine.BuildConfig.DEBUG) {
             android.os.StrictMode.setThreadPolicy(
@@ -59,6 +61,8 @@ class MyspotiApplication : Application() {
         // Spotify session (hidden Web Player + API), caches, downloads, data saver.
         Graph.init(this)
         SongPlayer.attachEngine(Graph.currentSongState)
+        // Bit-perfect USB follows the DAC and the effects from launch (Android 14 and later).
+        com.music.spotui.audio.BitPerfect.install(this)
         // The launcher's long-press shortcuts, published for what the last session left.
         com.music.spotui.shortcuts.HomeShortcuts.refresh(this)
         // Headphones or Bluetooth gone: pause rather than play on the speaker.

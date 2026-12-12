@@ -125,7 +125,7 @@ internal class TrackTapper(private val scope: CoroutineScope, private val contex
             delay(UNAVAILABLE_CHECK_MS)
             val playing = SongPlayer.nowPlaying.value.uri
             if (song.spotifyTrackId.isNotBlank() && !playing.endsWith(song.spotifyTrackId)) {
-                Toast.makeText(context, R.string.track_unavailable_region, Toast.LENGTH_LONG).show()
+                com.music.spotui.ui.feedback.Feedback.show(context, R.string.track_unavailable_region, long = true)
             }
         }
     }
@@ -178,7 +178,7 @@ internal fun ImmersiveSwipeToQueue(song: SongsModel, content: @Composable () -> 
                         onDragEnd = {
                             if (armed && song.spotifyTrackId.isNotBlank()) {
                                 SongPlayer.addToQueue(song.spotifyTrackId)
-                                Toast.makeText(context, context.getString(R.string.snackbar_added_to_queue), Toast.LENGTH_SHORT).show()
+                                com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.snackbar_added_to_queue))
                             }
                             armed = false
                             scope.launch { offset.animateTo(0f, spring()) }

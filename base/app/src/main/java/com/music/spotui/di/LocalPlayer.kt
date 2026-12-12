@@ -105,9 +105,15 @@ object LocalPlayer {
     /** Each player's loudness stage, likewise: it follows the song that player has (see [followLoudness]). */
     private val loudnessStages = java.util.WeakHashMap<ExoPlayer, LoudnessProcessor>()
     private var lastLoudnessStage: LoudnessProcessor? = null
+    /** Each player's Hi-Res sink, likewise: it tells what the song playing reaches the speaker as. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private val hiResSinks = java.util.WeakHashMap<ExoPlayer, com.music.spotui.audio.HiResSink>()
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private var lastHiResSink: com.music.spotui.audio.HiResSink? = null
     /** The song whose analysis this player last asked for itself (an extension's or a phone file, AutoMix off). */
     private var loudnessAsked = ""
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun build(main: Boolean, deck: Boolean = false): ExoPlayer = ExoPlayer.Builder(Graph.app, if (deck) DeckRenderers else Renderers)
         // Explicit load control, tuned for music that skips often: a larger
         // minimum buffer than the default, a smaller buffer to resume after
@@ -130,7 +136,7 @@ object LocalPlayer {
         .build()
         // The speed and the silence skipping of the settings (the fading-out copy too: both are heard).
         .also(::tune)
-        .also { p -> lastSegueStage?.let { segueStages[p] = it }; lastLoudnessStage?.let { loudnessStages[p] = it } }
+        .also { p -> lastSegueStage?.let { segueStages[p] = it }; lastLoudnessStage?.let { loudnessStages[p] = it }; lastHiResSink?.let { hiResSinks[p] = it } }
 
     /**
      * The default renderers, with the equalizer and the spatial stage after it in the audio chain
@@ -144,6 +150,16 @@ object LocalPlayer {
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private open class AudioRenderers : androidx.media3.exoplayer.DefaultRenderersFactory(Graph.app) {
+        init {
+            // Hi-Res stays Hi-Res: decoders hand over float and the sink writes float, every bit
+            // of a 24-bit song kept (see HiResSink, which runs the stages below on float audio).
+            setEnableAudioFloatOutput(true)
+            // The speed is the AudioTrack's own (set while it plays, at once and without a break),
+            // not the sink's Sonic, which drains and starts over at each change (a click, heard on
+            // some phones), is heard only after the whole buffer, and doesn't run on float audio.
+            setEnableAudioTrackPlaybackParams(true)
+        }
+
         override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink {
             val builder = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
@@ -152,20 +168,22 @@ object LocalPlayer {
             lastSegueStage = stage
             val loudness = LoudnessProcessor()
             lastLoudnessStage = loudness
-            return com.music.spotui.automix.SegueSink(builder.setAudioProcessors(arrayOf(stage, loudness, EqualizerProcessor(), com.music.spotui.audio.karaoke.VocalFaderProcessor(), CrossfeedProcessor(), SpatialProcessor())).build(), stage)
+            val stages = arrayOf<androidx.media3.common.audio.AudioProcessor>(stage, loudness, EqualizerProcessor(),
+                com.music.spotui.audio.karaoke.VocalFaderProcessor(), CrossfeedProcessor(), SpatialProcessor())
+            // Silence skipping shortens the audio, which the float way can't: while it is on,
+            // songs take the 16-bit way, with its stages run in the sink's own chain.
+            val hiRes = com.music.spotui.audio.HiResSink(builder.setAudioProcessors(stages).build(), stages) {
+                !com.music.spotui.data.preferences.EqualizerPref.skipSilence
+            }
+            lastHiResSink = hiRes
+            return com.music.spotui.automix.SegueSink(hiRes, stage)
         }
     }
     private object Renderers : AudioRenderers()
 
-    /**
-     * An AutoMix deck's renderers: its speed is the AudioTrack's own (set while it plays, at once and
-     * without a break), not the sink's Sonic, which drains and starts over at each change (a click,
-     * heard on some phones) and is heard only after the whole buffer.
-     */
+    /** An AutoMix deck's renderers: the same as the player's (its speed, too, is the AudioTrack's). */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    private object DeckRenderers : AudioRenderers() {
-        init { setEnableAudioTrackPlaybackParams(true) }
-    }
+    private object DeckRenderers : AudioRenderers()
 
     private fun tune(p: ExoPlayer) {
         val pref = com.music.spotui.data.preferences.EqualizerPref
@@ -180,6 +198,10 @@ object LocalPlayer {
         mix?.lastSpeed = 0f
         log("speed ${rate()}×, skip silences ${if (com.music.spotui.data.preferences.EqualizerPref.skipSilence) "on" else "off"}")
     }
+
+    /** How the song playing reaches the speaker (its encoding, rate and whether as float), null when unknown. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun outputPath(): com.music.spotui.audio.HiResSink.Path? = exo?.let { hiResSinks[it]?.path }
 
     /** The speed the local player plays at (the settings', 1 by default). */
     fun rate(): Float = com.music.spotui.data.preferences.EqualizerPref.speed
@@ -448,7 +470,7 @@ object LocalPlayer {
 
     private fun pauseUnavailableLossless(p: ExoPlayer) {
         p.pause()
-        android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.strict_lossless_unavailable), android.widget.Toast.LENGTH_LONG).show()
+        com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.strict_lossless_unavailable), long = true)
     }
 
     private fun finishStreamError(p: ExoPlayer, t: LocalTrack, item: android.net.Uri) {
@@ -456,8 +478,7 @@ object LocalPlayer {
         val selected = com.music.spotui.extensions.Extensions.sessionSource.value
         val announce = com.music.spotui.extensions.LosslessRoutePolicy.requiresFlac(preferred, selected)
         if (SongPlayer.playUnavailableOnSpotify(t, p.currentPosition)) {
-            if (announce) android.widget.Toast.makeText(Graph.app,
-                app.myspoti.engine.R.string.source_flac_playback_failed_fallback, android.widget.Toast.LENGTH_LONG).show()
+            if (announce) com.music.spotui.ui.feedback.Feedback.show(Graph.app, app.myspoti.engine.R.string.source_flac_playback_failed_fallback, long = true)
             return
         }
         if (announce) {
@@ -468,14 +489,14 @@ object LocalPlayer {
         when (errors.failed(item.toString(), p.hasNextMediaItem())) {
             StreamErrors.Step.SKIP -> {
                 log("skipped ${t.title}: no extension had it and Spotify cannot play it now")
-                android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable_skipped, t.title), android.widget.Toast.LENGTH_SHORT).show()
+                com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable_skipped, t.title))
                 p.seekToNextMediaItem()
                 p.prepare()
             }
             else -> {
                 p.pause()
                 log("stopped on ${t.title}: it cannot be played, and the songs after it failed too or none follows")
-                android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), android.widget.Toast.LENGTH_LONG).show()
+                com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), long = true)
             }
         }
     }
@@ -642,12 +663,12 @@ object LocalPlayer {
         when (errors.failed(uri.toString(), p.hasNextMediaItem())) {
             StreamErrors.Step.SKIP -> {
                 log("skipped ${t.title}: its file is gone")
-                android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable_skipped, t.title), android.widget.Toast.LENGTH_SHORT).show()
+                com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable_skipped, t.title))
                 p.seekToNextMediaItem(); p.prepare(); p.play()
             }
             else -> {
                 log("stopped on ${t.title}: its file is gone, and the songs after it failed too or none follows")
-                android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), android.widget.Toast.LENGTH_LONG).show()
+                com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), long = true)
             }
         }
     }
@@ -2463,14 +2484,14 @@ object LocalPlayer {
 
     /** A station that cannot play and has no other address: the message every unavailable song gets, once. */
     private fun radioUnavailable(t: LocalTrack) {
-        android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), android.widget.Toast.LENGTH_LONG).show()
+        com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), long = true)
     }
 
     private fun reconnectRadio(p: ExoPlayer, t: LocalTrack) {
         if (radioRetries >= RADIO_TRIES) {
             radioRetries = 0
             log("${t.title}: gave up reconnecting after repeated failures")
-            android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), android.widget.Toast.LENGTH_LONG).show()
+            com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), long = true)
             return
         }
         radioRetries++

@@ -488,6 +488,23 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
                     chevron = true, onClick = { navController.navigate(Routes.Equalizer.route) },
                 )
             }
+            // Bit-perfect USB (Android 14 and later): what it does, then where it stands now.
+            if (!essentials && com.music.spotui.audio.BitPerfect.supported()) row {
+                val bp = com.music.spotui.audio.BitPerfect
+                ImmersiveSwitchRow(
+                    stringResource(R.string.bit_perfect_title),
+                    checked = bp.on,
+                    onChecked = { bp.set(ctx, it) },
+                    detail = when (val st = bp.state) {
+                        com.music.spotui.audio.BitPerfect.State.Off -> stringResource(R.string.bit_perfect_detail)
+                        com.music.spotui.audio.BitPerfect.State.NoDac -> stringResource(R.string.bit_perfect_no_dac)
+                        com.music.spotui.audio.BitPerfect.State.EffectsOn -> stringResource(R.string.bit_perfect_effects)
+                        com.music.spotui.audio.BitPerfect.State.Ready -> stringResource(R.string.bit_perfect_ready)
+                        is com.music.spotui.audio.BitPerfect.State.Playing -> stringResource(R.string.bit_perfect_playing, st.bits, bp.khz(st.sampleRate))
+                        is com.music.spotui.audio.BitPerfect.State.NotThisSong -> stringResource(R.string.bit_perfect_not_this, st.bits, bp.khz(st.sampleRate))
+                    },
+                )
+            }
         }
         // What keeps the music going and what the headset buttons do.
         immersiveGroup("controls", headerRes = R.string.settings_section_controls) {
@@ -921,7 +938,7 @@ private fun StoragePage(back: () -> Unit) {
                             storage.clearCaches(ctx)
                             clearing = false
                             refresh++
-                            android.widget.Toast.makeText(ctx, ctx.getString(R.string.settings_storage_cleared), android.widget.Toast.LENGTH_SHORT).show()
+                            com.music.spotui.ui.feedback.Feedback.show(ctx, ctx.getString(R.string.settings_storage_cleared))
                         }
                     },
                 )
@@ -1562,7 +1579,7 @@ private fun AppPage(navController: NavController, open: (SettingsPage) -> Unit, 
                     stringResource(R.string.restart_player_title), detail = stringResource(R.string.restart_player_detail),
                     onClick = {
                         app.myspoti.host.android.MyspotiRuntime.host.reload()
-                        android.widget.Toast.makeText(ctx, ctx.getString(R.string.restart_player_done), android.widget.Toast.LENGTH_SHORT).show()
+                        com.music.spotui.ui.feedback.Feedback.show(ctx, ctx.getString(R.string.restart_player_done))
                     },
                 )
             }
@@ -1572,7 +1589,7 @@ private fun AppPage(navController: NavController, open: (SettingsPage) -> Unit, 
                     onClick = {
                         val file = runCatching { app.myspoti.host.android.Logbook.export(ctx) }.getOrNull()
                         if (file != null) shareDiagnosticReport(ctx, file)
-                        else android.widget.Toast.makeText(ctx, ctx.getString(R.string.diagnostic_export_failed), android.widget.Toast.LENGTH_SHORT).show()
+                        else com.music.spotui.ui.feedback.Feedback.show(ctx, ctx.getString(R.string.diagnostic_export_failed))
                     },
                 )
             }
