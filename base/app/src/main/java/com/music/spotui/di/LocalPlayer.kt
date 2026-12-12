@@ -467,7 +467,7 @@ object LocalPlayer {
 
     private fun pauseUnavailableLossless(p: ExoPlayer) {
         p.pause()
-        android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.strict_lossless_unavailable), android.widget.Toast.LENGTH_LONG).show()
+        com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.strict_lossless_unavailable), long = true)
     }
 
     private fun finishStreamError(p: ExoPlayer, t: LocalTrack, item: android.net.Uri) {
@@ -475,8 +475,7 @@ object LocalPlayer {
         val selected = com.music.spotui.extensions.Extensions.sessionSource.value
         val announce = com.music.spotui.extensions.LosslessRoutePolicy.requiresFlac(preferred, selected)
         if (SongPlayer.playUnavailableOnSpotify(t, p.currentPosition)) {
-            if (announce) android.widget.Toast.makeText(Graph.app,
-                app.myspoti.engine.R.string.source_flac_playback_failed_fallback, android.widget.Toast.LENGTH_LONG).show()
+            if (announce) com.music.spotui.ui.feedback.Feedback.show(Graph.app, app.myspoti.engine.R.string.source_flac_playback_failed_fallback, long = true)
             return
         }
         if (announce) {
@@ -487,14 +486,14 @@ object LocalPlayer {
         when (errors.failed(item.toString(), p.hasNextMediaItem())) {
             StreamErrors.Step.SKIP -> {
                 log("skipped ${t.title}: no extension had it and Spotify cannot play it now")
-                android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable_skipped, t.title), android.widget.Toast.LENGTH_SHORT).show()
+                com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable_skipped, t.title))
                 p.seekToNextMediaItem()
                 p.prepare()
             }
             else -> {
                 p.pause()
                 log("stopped on ${t.title}: it cannot be played, and the songs after it failed too or none follows")
-                android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), android.widget.Toast.LENGTH_LONG).show()
+                com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), long = true)
             }
         }
     }
@@ -661,12 +660,12 @@ object LocalPlayer {
         when (errors.failed(uri.toString(), p.hasNextMediaItem())) {
             StreamErrors.Step.SKIP -> {
                 log("skipped ${t.title}: its file is gone")
-                android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable_skipped, t.title), android.widget.Toast.LENGTH_SHORT).show()
+                com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable_skipped, t.title))
                 p.seekToNextMediaItem(); p.prepare(); p.play()
             }
             else -> {
                 log("stopped on ${t.title}: its file is gone, and the songs after it failed too or none follows")
-                android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), android.widget.Toast.LENGTH_LONG).show()
+                com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), long = true)
             }
         }
     }
@@ -2482,14 +2481,14 @@ object LocalPlayer {
 
     /** A station that cannot play and has no other address: the message every unavailable song gets, once. */
     private fun radioUnavailable(t: LocalTrack) {
-        android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), android.widget.Toast.LENGTH_LONG).show()
+        com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), long = true)
     }
 
     private fun reconnectRadio(p: ExoPlayer, t: LocalTrack) {
         if (radioRetries >= RADIO_TRIES) {
             radioRetries = 0
             log("${t.title}: gave up reconnecting after repeated failures")
-            android.widget.Toast.makeText(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), android.widget.Toast.LENGTH_LONG).show()
+            com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), long = true)
             return
         }
         radioRetries++

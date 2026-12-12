@@ -77,7 +77,7 @@ fun ImmersivePlaylistDoctorScreen(navController: NavController) {
     var busy by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
-    fun say(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    fun say(text: String) = com.music.spotui.ui.feedback.Feedback.show(context, text)
 
     LaunchedEffect(generation) {
         loading = true

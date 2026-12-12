@@ -17,6 +17,7 @@ Each release on GitHub shows its section below. The app shows it too when it off
 - **Extensions:** Player commands from extensions wait their turn behind your own taps, so they no longer cross each other.
 - **Faster pages:** Spotify responses are read off the main thread, so pages scroll and open more smoothly while loading.
 - **Hi-Res stays Hi-Res:** 24-bit FLAC and WAV songs play with every bit kept, instead of being cut to 16 bits, and the equalizer, loudness, AutoMix, the vocal fader, crossfeed and spatial still work on them. While Skip silences is on, songs play as before.
+- **One kind of message:** In the Immersive look, messages like Added to queue or Couldn't play this song appear as one glass card above the player instead of system toasts. A message is not repeated, errors come first, TalkBack reads them, and Undo sits on the card. Swipe down to dismiss.
 
 ## 13.0.1
 

@@ -226,11 +226,11 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
                     SmartShuffle.on.value != null && SmartShuffle.on.value == ctx -> { SmartShuffle.on.value = null; vm.updateShuffleState(false) }
                     vm.shuffleState.value && SmartShuffle.canPlay(ctx) -> {
                         SmartShuffle.on.value = ctx
-                        Toast.makeText(context, context.getString(R.string.smart_shuffle_on), Toast.LENGTH_SHORT).show()
+                        com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.smart_shuffle_on))
                         smartScope.launch {
                             if (!SmartShuffle.startFor(ctx, SongPlayer.currentTrackId)) {
                                 SmartShuffle.on.value = null
-                                Toast.makeText(context, context.getString(R.string.page_load_failed), Toast.LENGTH_SHORT).show()
+                                com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.page_load_failed))
                             }
                         }
                     }
@@ -241,7 +241,7 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
             toggleLike = {
                 val on = !vm.likeState.value
                 vm.updateLikeState(on)
-                if (on) Toast.makeText(context, context.getString(R.string.immersive_player_added_to_liked), Toast.LENGTH_SHORT).show()
+                if (on) com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.immersive_player_added_to_liked))
             },
             openAlbum = {
                 com.music.spotui.ui.screens.openNowPlayingAlbum(vm, vm.currentSongSinger.value, smartScope) { navController.navigate(it) }
