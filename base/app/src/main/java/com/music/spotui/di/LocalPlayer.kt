@@ -106,11 +106,14 @@ object LocalPlayer {
     private val loudnessStages = java.util.WeakHashMap<ExoPlayer, LoudnessProcessor>()
     private var lastLoudnessStage: LoudnessProcessor? = null
     /** Each player's Hi-Res sink, likewise: it tells what the song playing reaches the speaker as. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private val hiResSinks = java.util.WeakHashMap<ExoPlayer, com.music.spotui.audio.HiResSink>()
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private var lastHiResSink: com.music.spotui.audio.HiResSink? = null
     /** The song whose analysis this player last asked for itself (an extension's or a phone file, AutoMix off). */
     private var loudnessAsked = ""
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun build(main: Boolean, deck: Boolean = false): ExoPlayer = ExoPlayer.Builder(Graph.app, if (deck) DeckRenderers else Renderers)
         // Explicit load control, tuned for music that skips often: a larger
         // minimum buffer than the default, a smaller buffer to resume after

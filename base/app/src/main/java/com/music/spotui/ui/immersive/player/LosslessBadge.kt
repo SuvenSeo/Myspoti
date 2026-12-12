@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
  * is shown only when every bit of the file reaches the output: never for a lossy stream, Spotify,
  * or a Hi-Res song cut to 16 bits (while Skip silences is on).
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object LosslessPath {
     enum class Level { LOSSLESS, HI_RES, BIT_PERFECT }
 
@@ -86,6 +87,7 @@ object LosslessPath {
 }
 
 /** The song's reading, read again every second while the player shows it (a song's path is set as it starts). */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun rememberLosslessReading(): LosslessPath.Reading? {
     val reading by produceState<LosslessPath.Reading?>(null) {
@@ -130,6 +132,7 @@ internal fun LosslessBadge(onClick: () -> Unit) {
 }
 
 /** What the badge means for this song: the file, the player, the output, in three plain lines. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun LosslessSheet(onDismiss: () -> Unit) {
     val reading = rememberLosslessReading()

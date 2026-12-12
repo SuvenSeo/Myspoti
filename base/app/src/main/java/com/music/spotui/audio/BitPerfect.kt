@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
  * In bit-perfect playback Android leaves the volume to the DAC: its own control, or full volume
  * when it has none. The settings row says so before it is turned on.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object BitPerfect : HiResSink.OutputPolicy {
     /** What the settings row shows. */
     sealed interface State {

@@ -228,6 +228,7 @@ class HiResSink(
 }
 
 /** Sample conversions for [HiResSink], kept apart so the unit tests reach them without a player. */
+@UnstableApi
 object PcmConvert {
     /** Reads one little-endian sample of [encoding] (float, 24 or 32-bit integer) as a float in [-1, 1). */
     fun toFloat(input: ByteBuffer, encoding: Int): Float = when (encoding) {
