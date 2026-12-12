@@ -14,6 +14,7 @@ import com.music.spotui.radio.RadioBrowserApi
 import com.music.spotui.radio.RadioPlayer
 import com.music.spotui.data.preferences.CrossfadePref
 import com.music.spotui.data.preferences.GaplessPref
+import com.music.spotui.data.preferences.StrictLosslessPref
 import com.music.spotui.cast.CastPlayback
 import com.music.spotui.automix.MixPreparation
 import app.myspoti.automix.TransitionPolicy
@@ -50,6 +51,7 @@ object LocalPlayer {
     private var listUri: String = ""
     private var exo: ExoPlayer? = null
     private val errors = StreamErrors()
+    private val flacQueue = FlacQueueSkip<LocalTrack>()
     private val losslessRecovery = com.music.spotui.extensions.LosslessRoutePolicy.Recovery()
     private var streamRetry: kotlinx.coroutines.Job? = null
     /** The decoder may be intentionally paused while a replacement source is pending. */
@@ -62,12 +64,14 @@ object LocalPlayer {
         streamSteady?.let(handler::removeCallbacks); streamSteady = null
     }
 
-    private fun invalidateStreamRetry() {
+    private fun invalidateStreamRetry(clearQueueIntent: Boolean = true) {
+        if (clearQueueIntent) flacQueue.reset()
         errors.invalidate()
         cancelStreamWork()
     }
 
     private fun resetStreamErrors() {
+        flacQueue.reset()
         errors.reset()
         losslessRecovery.reset()
         cancelStreamWork()
@@ -80,7 +84,10 @@ object LocalPlayer {
         val item = p.currentMediaItem
         // A short successful read between failures must not reset the failure streak.
         streamSteady = Runnable {
-            if (exo === p && errors.accepts(generation) && p.currentMediaItem === item && p.isPlaying) errors.played()
+            if (exo === p && errors.accepts(generation) && p.currentMediaItem === item && p.isPlaying) {
+                errors.played()
+                flacQueue.reset() // An interruption mid-song is not a failed start.
+            }
         }.also { handler.postDelayed(it, STREAM_STEADY_MS) }
     }
 
@@ -293,7 +300,11 @@ object LocalPlayer {
             // A pause (or a lost focus) during a fade stops the fading-out song too.
             outgoing?.playWhenReady = playWhenReady
             // A level ramp stops with the music, at the level the songs are heard at.
-            if (!playWhenReady && exo === p) invalidateStreamRetry()
+            // pause() clears the user's intent directly. Our own FLAC error pause must stay
+            // distinguishable so a later Next can start the next track without an extra Play.
+            if (!playWhenReady && exo === p) invalidateStreamRetry(
+                clearQueueIntent = reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
+            )
             if (!playWhenReady) cancelLevel()
             if (!playWhenReady) mixPaused()
             if (playWhenReady && CastPlayback.active) { p.pause(); CastPlayback.play() }
@@ -326,6 +337,7 @@ object LocalPlayer {
         // starts at once instead of waiting for the extension when this one ends.
         // The last one starting asks what goes on after it (see continueIfLast).
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            if (exo === p) flacQueue.transition(current(), reason, StrictLosslessPref.skipUnavailable)
             if (exo === p && reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                 cancelStreamWork()
                 errors.newItem()
@@ -479,6 +491,15 @@ object LocalPlayer {
         com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.strict_lossless_unavailable), long = true)
     }
 
+    /** Only a physical successor already in this music queue, never wrap or start song radio. */
+    private fun nextMusic(p: ExoPlayer, from: LocalTrack): LocalTrack? {
+        if (exo !== p || !active.value || CastPlayback.active || current() !== from ||
+            from.isRadio || from.speech || from in radioSongs) return null
+        val next = p.nextMediaItemIndex
+        if (next != p.currentMediaItemIndex + 1) return null
+        return tracks.getOrNull(next)?.takeUnless { it.isRadio || it.speech || it in radioSongs }
+    }
+
     private fun finishStreamError(p: ExoPlayer, t: LocalTrack, item: android.net.Uri) {
         val preferred = com.music.spotui.data.preferences.StrictLosslessPref.on
         val selected = com.music.spotui.extensions.Extensions.sessionSource.value
@@ -488,8 +509,19 @@ object LocalPlayer {
             return
         }
         if (announce) {
+            val mayAdvance = StrictLosslessPref.skipUnavailable && p.playWhenReady && !t.isRadio && !t.speech
+            if (mayAdvance && flacQueue.claim(t, nextMusic(p, t), repeat, p.playWhenReady)) {
+                log("skipped ${t.title}: FLAC did not start; moving to the next queue entry")
+                com.music.spotui.ui.feedback.Feedback.show(Graph.app,
+                    Graph.app.getString(app.myspoti.engine.R.string.song_unavailable_skipped, t.title))
+                endFade()
+                p.seekToNextMediaItem()
+                p.prepare()
+                return
+            }
             log("stopped on ${t.title}: FLAC did not start; queue kept")
             pauseUnavailableLossless(p)
+            if (mayAdvance) flacQueue.stoppedOn(t)
             return
         }
         when (errors.failed(item.toString(), p.hasNextMediaItem())) {
@@ -1330,6 +1362,7 @@ object LocalPlayer {
         d.setAudioAttributes(audioAttributes, !mirrorActive); d.setHandleAudioBecomingNoisy(true)
         mainListener = listenerFor(d).also(d::addListener)
         exo = d
+        flacQueue.reset() // A deck only takes over once the new song is already playing.
         cancelStreamWork()
         errors.newItem()
         watchSteadyPlayback(d)
@@ -1674,7 +1707,11 @@ object LocalPlayer {
                     // Both songs overlap: the setting's length, never more than half the song.
                     TransitionPolicy.Kind.OVERLAP -> if (CrossfadeRamp.shouldStart(CrossfadePref.seconds, length, p.currentPosition)) {
                         val fade = minOf(CrossfadeRamp.fadeMs(CrossfadePref.seconds, length), left)
-                        beginFade(p, fade, { it.seekToNextMediaItem() })
+                        beginFade(p, fade, { main ->
+                            if (StrictLosslessPref.skipUnavailable)
+                                tracks.getOrNull(main.nextMediaItemIndex)?.let(flacQueue::expectNext)
+                            main.seekToNextMediaItem()
+                        })
                     }
                     // One stream at a time: down over what is left of this song, up into the next.
                     TransitionPolicy.Kind.LEVEL -> if (left in 1..TransitionPolicy.MIXED_FORMAT_FADE_MS) armLevel(p, left)
@@ -1966,6 +2003,7 @@ object LocalPlayer {
         if (CastPlayback.active) CastPlayback.pause() else exo?.pause()
     }
     fun next() {
+        val resumeMiss = StrictLosslessPref.skipUnavailable && flacQueue.resumeOnNext(current())
         cancelPrefetch()
         invalidateStreamRetry()
         // In the first half of a crossfade the main player is on the next song already, while the
@@ -1976,6 +2014,22 @@ object LocalPlayer {
             com.music.spotui.extensions.Extensions.skipAsked("forward")
             log("skip during the crossfade: the song coming in plays")
             return endFade()
+        }
+        // A speculative AutoMix deck can be cancelled before a missing source reaches the
+        // main error listener. Only for this opt-in, send Next directly to the real queue.
+        val main = exo
+        if (StrictLosslessPref.skipUnavailable && main != null && (main.playWhenReady || resumeMiss)) {
+            val target = current()?.let { nextMusic(main, it) }
+            if (target != null && (resumeMiss || target.uri.scheme == com.music.spotui.extensions.ExtensionAudio.SCHEME)) {
+                endFade()
+                cancelOnce("next")
+                com.music.spotui.extensions.Extensions.skipAsked("forward")
+                flacQueue.expectNext(target)
+                main.seekToNextMediaItem()
+                if (main.playbackState == Player.STATE_IDLE) main.prepare()
+                if (resumeMiss) main.play()
+                return
+            }
         }
         if (mixOnSkip()) {
             cancelOnce("next")

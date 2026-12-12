@@ -45,6 +45,8 @@
     <string name="source_pick_unverified" tools:ignore="MissingTranslation">%1$s did not verify a playable stream. Try again or choose a different source.</string>
     <string name="flac_only_title" tools:ignore="MissingTranslation">FLAC only</string>
     <string name="flac_only_detail" tools:ignore="MissingTranslation">Play music only when FLAC is available. Never fall back to Spotify.</string>
+    <string name="flac_skip_unavailable_title" tools:ignore="MissingTranslation">Skip unavailable tracks</string>
+    <string name="flac_skip_unavailable_detail" tools:ignore="MissingTranslation">Skip up to two songs in a row if FLAC won’t start in the queue.</string>
     <string name="flac_only_offline" tools:ignore="MissingTranslation">You’re offline. Try a FLAC file saved on this phone.</string>
     <string name="flac_only_failed" tools:ignore="MissingTranslation">FLAC could not start: %1$s. Spotify was not used.</string>
     <string name="flac_only_spotify_blocked" tools:ignore="MissingTranslation">Spotify is disabled for music in FLAC-only mode.</string>
@@ -78,4 +80,7 @@
     <string name="lossless_sheet_output_mixer" tools:ignore="MissingTranslation">Android’s mixer can change the sample rate for your speaker or headphones.</string>
     <string name="lossless_sheet_effects" tools:ignore="MissingTranslation">An effect you turned on, like the equalizer, changes the sound on purpose.</string>
     <string name="feedback_dismiss" tools:ignore="MissingTranslation">Dismiss</string>
+    <string name="spotless_update_title" tools:ignore="MissingTranslation">What’s new</string>
+    <string name="spotless_update_now" tools:ignore="MissingTranslation">Update now</string>
+    <string name="spotless_update_failed" tools:ignore="MissingTranslation">Spotless couldn’t finish the update.</string>
 </resources>

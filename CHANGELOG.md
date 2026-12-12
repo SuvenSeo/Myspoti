@@ -2,6 +2,14 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## Unreleased
+
+## 14.1.2
+
+- **Glass update popup:** Future update prompts show release notes in a glass sheet with Cal Sans, the download size when known, and real download progress.
+- **FLAC-only queue:** Turn on Skip unavailable tracks in Settings → Playback → FLAC only to skip up to two queued songs in a row that fail to start. It’s off by default and never switches to Spotify.
+- **In-app update:** Same app ID and signing key as 14.1.1. No reinstall needed.
+
 ## 14.1.1
 
 - **Lossless FLAC 1.2.5:** Playback → Sources offers the verified newer extension and leaves your source order alone. Track matching keeps Tamil and Hindi text intact, and the extension reports the FLAC format it can verify rather than guessing from bitrate. Update the extension separately in Sources (or install the 1.2.5 ZIP from file if it was sideloaded). This improves lookup; it does not add a catalog or guarantee a stream for every song.

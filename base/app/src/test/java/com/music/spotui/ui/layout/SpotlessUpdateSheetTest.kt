@@ -1,0 +1,172 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+package com.music.spotui.ui.layout
+
+import android.content.Context
+import android.text.format.Formatter
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import app.myspoti.engine.BuildConfig
+import app.myspoti.engine.R
+import app.myspoti.extensions.ProtectedSurface
+import app.myspoti.extensions.SurfaceGuard
+import com.music.spotui.UpdatePrompt
+import com.music.spotui.data.api.AppUpdater
+import com.music.spotui.data.api.UpdateChecker
+import com.music.spotui.data.preferences.AutoUpdateCheckPref
+import com.music.spotui.data.preferences.Look
+import com.music.spotui.ui.immersive.sheets.SpotlessUpdateSheet
+import com.music.spotui.ui.immersive.shell.immersiveHazeSource
+import com.music.spotui.ui.look.LocalLook
+import com.music.spotui.updateRelease
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "en-rUS-w390dp-h844dp-xhdpi", application = app.myspoti.MyspotiApplication::class)
+class SpotlessUpdateSheetTest {
+    @get:Rule val rule = createComposeRule()
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val release = UpdateChecker.Release(
+        "99.2.3", "https://example.invalid/releases/99.2.3",
+        "• Playback: Skipped songs stay skipped.\n• FLAC only: Skip unavailable tracks.\n• Library search: Search scrolls into view.",
+        "https://example.invalid/arm.apk", apkBytes = 45_001_229L,
+    )
+
+    @After fun reset() {
+        updateRelease.value = null
+        AppUpdater.reset()
+        AutoUpdateCheckPref.set(app, true)
+    }
+
+    private fun open(release: UpdateChecker.Release) {
+        AutoUpdateCheckPref.set(app, false)
+        updateRelease.value = release
+        rule.setContent {
+            CompositionLocalProvider(LocalLook provides Look.IMMERSIVE) {
+                LayoutChecks.host {
+                    Box(Modifier.fillMaxSize().immersiveHazeSource())
+                    UpdatePrompt()
+                }
+            }
+        }
+    }
+
+    @Test fun entryUsesDeviceMetadataAndKeepsPermissionAndDismissalGuards() {
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(false)
+        open(release)
+        val title = app.getString(R.string.spotless_update_title)
+        rule.onNodeWithText(title).assertIsDisplayed()
+        rule.onNodeWithText(BuildConfig.VERSION_NAME, substring = true).assertIsDisplayed()
+        rule.onNodeWithText(release.version, substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Playback").assertIsDisplayed()
+        rule.onNodeWithText("Library search").assertIsDisplayed()
+        assertTrue(ProtectedSurface.UPDATE in SurfaceGuard.app.state.value)
+        rule.onNodeWithText(Formatter.formatShortFileSize(app, release.apkBytes), substring = true)
+            .assertIsDisplayed().performClick()
+        rule.onNodeWithText(app.getString(R.string.update_allow)).assertIsDisplayed()
+        assertEquals(AppUpdater.State.NeedsPermission, AppUpdater.state.value)
+        rule.onNodeWithText(app.getString(R.string.age_assurance_intro_cta_not_now)).performClick()
+        rule.onNodeWithText(title).assertDoesNotExist()
+        assertNull(updateRelease.value)
+        assertEquals(AppUpdater.State.Idle, AppUpdater.state.value)
+        assertEquals(release.version, app.getSharedPreferences("updates", Context.MODE_PRIVATE).getString("dismissed", null))
+        assertFalse(ProtectedSurface.UPDATE in SurfaceGuard.app.state.value)
+    }
+
+    @Test fun noApkOpensTheReleasePageWithoutClaimingADownloadSize() {
+        open(release.copy(apkUrl = "", notes = ""))
+        rule.onNodeWithText(app.getString(R.string.spotless_update_now)).assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        assertEquals(release.pageUrl, shadowOf(app).nextStartedActivity.dataString)
+        assertNull(updateRelease.value)
+    }
+
+    @Test fun busyShowsTheTransferInsteadOfActionsAndFailureHasASafeRetry() {
+        val state = mutableStateOf<AppUpdater.State>(AppUpdater.State.Downloading(10_000L, 40_000L))
+        var retried = false
+        rule.setContent {
+            SpotlessUpdateSheet(release, state.value, onUpdate = { retried = true }, onLater = {})
+        }
+        rule.onNodeWithText(AppUpdater.statusText(app, state.value)!!).assertIsDisplayed()
+        rule.onNodeWithText(app.getString(R.string.age_assurance_intro_cta_not_now)).assertDoesNotExist()
+        rule.onNodeWithText(app.getString(R.string.spotless_update_now), substring = true).assertDoesNotExist()
+        rule.runOnIdle { state.value = AppUpdater.State.Failed("private exception text") }
+        rule.onNodeWithText("private exception text", substring = true).assertDoesNotExist()
+        rule.onNodeWithText(app.getString(R.string.spotless_update_failed)).assertIsDisplayed()
+        rule.onNodeWithText(app.getString(R.string.update_retry)).performClick()
+        rule.runOnIdle { assertTrue(retried) }
+    }
+
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "en-rUS-w390dp-h844dp-xhdpi", application = app.myspoti.MyspotiApplication::class)
+class LargeFontUpdateSheetTest {
+    // Apply Android's real configuration before the activity and the sheet's separate window are created.
+    @get:Rule(order = 0) val largeText = object : ExternalResource() {
+        override fun before() = RuntimeEnvironment.setFontScale(2f)
+        override fun after() = RuntimeEnvironment.setFontScale(1f)
+    }
+    @get:Rule(order = 1) val rule = createComposeRule()
+
+    @Test fun longNotesAndLargeTextStillReachBothActions() {
+        val app = RuntimeEnvironment.getApplication()
+        val long = UpdateChecker.Release("99.2.3", "https://example.invalid/release",
+            (1..24).joinToString("\n") { "• Item $it: Longer notes for this release." },
+            apkUrl = "https://example.invalid/arm.apk", apkBytes = 45_001_229L)
+        var updates = 0
+        var dismissals = 0
+        rule.setContent {
+            SpotlessUpdateSheet(long, AppUpdater.State.Idle, onUpdate = { updates++ }, onLater = { dismissals++ })
+        }
+        val scroll = rule.onNode(hasScrollAction())
+        scroll.performScrollToNode(hasText("Item 24"))
+        rule.onNodeWithText("Item 24").assertIsDisplayed()
+        for (id in listOf(R.string.spotless_update_now, R.string.age_assurance_intro_cta_not_now)) {
+            val label = app.getString(id)
+            if (rule.onAllNodes(hasText(label, substring = true)).fetchSemanticsNodes().isEmpty()) {
+                scroll.performScrollToNode(hasText(label, substring = true))
+            }
+            val button = rule.onNodeWithText(label, substring = true)
+            button.assertIsDisplayed().assertHasClickAction()
+            button.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                val results = mutableListOf<TextLayoutResult>()
+                assertTrue(getLayout(results))
+                val layout = results.single()
+                assertEquals(2f, layout.layoutInput.density.fontScale, .001f)
+                assertFalse(layout.didOverflowWidth)
+                assertFalse(layout.isLineEllipsized(layout.lineCount - 1))
+            }
+            button.performClick()
+        }
+        rule.runOnIdle { assertEquals(1, updates); assertEquals(1, dismissals) }
+    }
+}

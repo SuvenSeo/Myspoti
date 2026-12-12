@@ -59,7 +59,6 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
     // "See the extensions" in the dialog a download shows when no download extension is installed.
     LaunchedEffect(Unit) { com.music.spotui.ui.components.DownloadAsk.openRoute.collect { r -> runCatching { navController.navigateSingleTop(r) } } }
 
-    UpdatePrompt()
     SupportPrompt()
     // The playlists at the top of the library, fetched ahead on Wi-Fi (see PagePrefetch).
     LaunchedEffect(Unit) { com.music.spotui.data.api.PagePrefetch.start() }
@@ -141,6 +140,8 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
         com.music.spotui.ui.immersive.shell.LocalImmersiveFrostPage provides if (frostPage) glassPage else null,
         com.music.spotui.ui.immersive.shell.LocalImmersiveChrome provides if (immersive) chrome else null,
     ) {
+    // The Immersive update sheet samples the same page as the other glass surfaces.
+    UpdatePrompt()
     // Large windows (tablets, foldables, DeX): each look's tabs in a rail at the side (Classic's
     // MainNavigationRail, Immersive's ImmersiveNavRail); phones keep the bottom bars.
     val large = com.music.spotui.ui.components.windowSize().large
@@ -331,7 +332,7 @@ private fun SupportDialog(supporter: Boolean, onSupport: () -> Unit, onSponsor: 
  * known. "Later" hides it; Settings > About offers the update again.
  */
 @Composable
-private fun UpdatePrompt() {
+internal fun UpdatePrompt() {
     val context = androidx.compose.ui.platform.LocalContext.current
     var release by updateRelease
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -357,7 +358,7 @@ private fun UpdatePrompt() {
     val start = { updater.update(context, r) }
     // Back from the "Install unknown apps" page with the switch on: carry on by itself.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    androidx.compose.runtime.DisposableEffect(lifecycle) {
+    androidx.compose.runtime.DisposableEffect(lifecycle, r) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME &&
                 updater.state.value == com.music.spotui.data.api.AppUpdater.State.NeedsPermission &&
@@ -367,35 +368,35 @@ private fun UpdatePrompt() {
         onDispose { lifecycle.removeObserver(observer) }
     }
     val dismiss = { updater.reset(); com.music.spotui.data.api.UpdateChecker.dismiss(context, r); release = null }
-    val res = context.resources
-    val status = updater.statusText(context, state)
-    val busy = state.busy
-    UpdateDialog(
-        version = r.version,
-        notes = r.notes,
-        status = status,
-        progress = state.indicator,
-        button = res.getString(when (state) {
-            com.music.spotui.data.api.AppUpdater.State.NeedsPermission -> app.myspoti.engine.R.string.update_allow
-            is com.music.spotui.data.api.AppUpdater.State.Failed -> app.myspoti.engine.R.string.update_retry
-            else -> app.myspoti.engine.R.string.version_sunsetting_dialog_cta_update
-        }),
-        onUpdate = {
-            when {
-                busy -> Unit
-                // A release without an APK: its page, as before.
-                r.apkUrl.isBlank() -> {
-                    release = null
-                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(r.pageUrl))
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
-                state == com.music.spotui.data.api.AppUpdater.State.NeedsPermission && !updater.canInstall(context) ->
-                    updater.openInstallSettings(context)
-                else -> start()
+    val onUpdate: () -> Unit = {
+        when {
+            updater.state.value.busy -> Unit
+            // A release without an APK: its page, as before.
+            r.apkUrl.isBlank() -> {
+                release = null
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(r.pageUrl))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-        },
-        onLater = { if (!busy) dismiss() },
-    )
+            state == com.music.spotui.data.api.AppUpdater.State.NeedsPermission && !updater.canInstall(context) ->
+                updater.openInstallSettings(context)
+            else -> start()
+        }
+    }
+    val onLater: () -> Unit = { if (!updater.state.value.busy) dismiss() }
+    if (com.music.spotui.ui.navigation.isImmersive()) {
+        com.music.spotui.ui.immersive.sheets.SpotlessUpdateSheet(r, state, onUpdate, onLater)
+    } else {
+        UpdateDialog(
+            version = r.version, notes = r.notes, status = updater.statusText(context, state),
+            progress = state.indicator,
+            button = androidx.compose.ui.res.stringResource(when (state) {
+                com.music.spotui.data.api.AppUpdater.State.NeedsPermission -> app.myspoti.engine.R.string.update_allow
+                is com.music.spotui.data.api.AppUpdater.State.Failed -> app.myspoti.engine.R.string.update_retry
+                else -> app.myspoti.engine.R.string.version_sunsetting_dialog_cta_update
+            }),
+            onUpdate = onUpdate, onLater = onLater,
+        )
+    }
 }
 
 /** The update card, in the app's own style (dark sheet, green pill), not a system dialog. */

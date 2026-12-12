@@ -18,7 +18,11 @@ import java.util.concurrent.TimeUnit
 object UpdateChecker {
     /** [apkUrl]: the release's signed APK; blank when the release has none (then its page opens). */
     /** [apkSha256]: the APK's SHA-256 as GitHub reports it for the release asset, empty when it reports none. */
-    data class Release(val version: String, val pageUrl: String, val notes: String = "", val apkUrl: String = "", val apkSha256: String = "")
+    data class Release(
+        val version: String, val pageUrl: String, val notes: String = "", val apkUrl: String = "", val apkSha256: String = "",
+        // Display hint only: the download still verifies the actual bytes, digest and package signature.
+        val apkBytes: Long = 0L,
+    )
 
     /** Launch / resume check: not more often than this (releases can come several a day). */
     const val INTERVAL_MS = 3_600_000L
@@ -99,6 +103,7 @@ object UpdateChecker {
                 .putString("version", result.release?.version).putString("url", result.release?.pageUrl)
                 .putString("notes", result.release?.notes).putString("apk", result.release?.apkUrl)
                 .putString("apk_sha256", result.release?.apkSha256)
+                .putLong("apk_bytes", result.release?.apkBytes ?: 0L)
         }
         e.apply()
     }
@@ -122,7 +127,7 @@ object UpdateChecker {
             // Betas and releases are two apps (different package names, one cannot update the
             // other): each one is offered its own channel only.
             Fetch.Ok(list.filter { !it.optBoolean("draft") && (!isBeta || it.optBoolean("prerelease")) }
-                .map { val apk = apkAsset(it); Release(it.getString("tag_name").removePrefix("v"), it.getString("html_url"), cleanNotes(it.optString("body")), apk, assetSha256(it, apk)) }
+                .map { releaseOf(it, isBeta, deviceAbis) }
                 .reduceOrNull { best, next -> if (isNewer(next.version, best.version)) next else best })
         }
     } catch (e: Exception) { Fetch.Err(false) }
@@ -136,8 +141,17 @@ object UpdateChecker {
         val version = prefs.getString("version", null) ?: return null
         val url = prefs.getString("url", null) ?: return null
         if (!manual && prefs.getString("dismissed", null) == version) return null
-        return Release(version, url, prefs.getString("notes", null).orEmpty(), prefs.getString("apk", null).orEmpty(), prefs.getString("apk_sha256", null).orEmpty())
+        return Release(version, url, prefs.getString("notes", null).orEmpty(), prefs.getString("apk", null).orEmpty(),
+            prefs.getString("apk_sha256", null).orEmpty(), prefs.getLong("apk_bytes", 0L))
             .takeIf { isNewer(version, BuildConfig.VERSION_NAME) }
+    }
+
+    /** The size must belong to this device’s selected APK, not the first asset or the universal build. */
+    internal fun releaseOf(json: JSONObject, beta: Boolean, abis: List<String>): Release {
+        val url = apkAsset(json, beta, abis)
+        val bytes = assetAt(json, url)?.optLong("size", 0L) ?: 0L
+        return Release(json.getString("tag_name").removePrefix("v"), json.getString("html_url"),
+            cleanNotes(json.optString("body")), url, assetSha256(json, url), bytes.coerceAtLeast(0L))
     }
 
     /** The APK names of each channel: the 3.x app, and the 2.x betas it still reads. */
@@ -208,11 +222,15 @@ object UpdateChecker {
      * release predates asset digests. The download is checked against it before it is installed.
      */
     internal fun assetSha256(release: JSONObject, url: String): String {
-        if (url.isEmpty()) return ""
-        val assets = release.optJSONArray("assets") ?: return ""
-        val digest = (0 until assets.length()).map { assets.getJSONObject(it) }
-            .firstOrNull { it.optString("browser_download_url") == url }?.optString("digest").orEmpty()
+        val digest = assetAt(release, url)?.optString("digest").orEmpty()
         return digest.removePrefix("sha256:").lowercase().takeIf { digest.startsWith("sha256:") && it.length == 64 }.orEmpty()
+    }
+
+    private fun assetAt(release: JSONObject, url: String): JSONObject? {
+        if (url.isEmpty()) return null
+        val assets = release.optJSONArray("assets") ?: return null
+        return (0 until assets.length()).asSequence().map { assets.getJSONObject(it) }
+            .firstOrNull { it.optString("browser_download_url") == url }
     }
 
     /**

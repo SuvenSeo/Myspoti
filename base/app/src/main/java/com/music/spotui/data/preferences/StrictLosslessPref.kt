@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 object StrictLosslessPref {
     private const val KEY = "strict_lossless"
     private const val ONLY_KEY = "flac_only"
+    private const val SKIP_KEY = "flac_only_skip_unavailable"
     private fun prefs(c: Context) = c.getSharedPreferences("myspoti_prefs", Context.MODE_PRIVATE)
 
     private const val PARALLEL_KEY = "experimental_parallel_flac"
@@ -27,6 +28,10 @@ object StrictLosslessPref {
     private var checked by mutableStateOf(false)
     @Volatile private var only = false
     private var onlyChecked by mutableStateOf(false)
+    var skipUnavailableEnabled by mutableStateOf(false)
+        private set
+    /** A saved switch is inert whenever FLAC only is off. The local player reads this on Main. */
+    val skipUnavailable: Boolean get() = only && skipUnavailableEnabled
     val onlyOn: Boolean get() = only
     val onlyEnabled: Boolean get() = onlyChecked
     val on: Boolean get() = strict || only
@@ -37,6 +42,7 @@ object StrictLosslessPref {
         checked = strict
         only = prefs(c).getBoolean(ONLY_KEY, false)
         onlyChecked = only
+        skipUnavailableEnabled = prefs(c).getBoolean(SKIP_KEY, false)
         parallel = prefs(c).getBoolean(PARALLEL_KEY, false)
         parallelChecked = parallel
     }
@@ -46,6 +52,11 @@ object StrictLosslessPref {
         checked = enabled
         prefs(c).edit().putBoolean(KEY, enabled).apply()
         if (!on) applyStreamingQuality(c)
+    }
+
+    fun setSkipUnavailable(c: Context, enabled: Boolean) {
+        skipUnavailableEnabled = enabled
+        prefs(c).edit().putBoolean(SKIP_KEY, enabled).apply()
     }
 
     fun setOnly(c: Context, enabled: Boolean) {

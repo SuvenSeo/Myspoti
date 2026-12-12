@@ -368,6 +368,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sourcesLink(action: a
 @Composable
 private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> Unit, back: () -> Unit) {
     val ctx = LocalContext.current
+    val flacOnly = com.music.spotui.data.preferences.StrictLosslessPref.onlyEnabled
     val wifi = getStreamingQuality(ctx, false)
     val cell = getStreamingQuality(ctx, true)
     val label = { q: StreamingQuality -> StreamingChoices.first { it.first == q }.second }
@@ -446,8 +447,16 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
                 ImmersiveSwitchRow(
                     stringResource(R.string.flac_only_title),
                     detail = stringResource(R.string.flac_only_detail),
-                    checked = com.music.spotui.data.preferences.StrictLosslessPref.onlyEnabled,
+                    checked = flacOnly,
                     onChecked = { com.music.spotui.data.preferences.StrictLosslessPref.setOnly(ctx, it) },
+                )
+            }
+            if (flacOnly) row {
+                ImmersiveSwitchRow(
+                    stringResource(R.string.flac_skip_unavailable_title),
+                    detail = stringResource(R.string.flac_skip_unavailable_detail),
+                    checked = com.music.spotui.data.preferences.StrictLosslessPref.skipUnavailableEnabled,
+                    onChecked = { com.music.spotui.data.preferences.StrictLosslessPref.setSkipUnavailable(ctx, it) },
                 )
             }
             if (!essentials) row {

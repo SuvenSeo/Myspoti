@@ -1,0 +1,234 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+package com.music.spotui.ui.immersive.sheets
+
+import android.text.format.Formatter
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.myspoti.engine.BuildConfig
+import app.myspoti.engine.R
+import com.music.spotui.data.api.AppUpdater
+import com.music.spotui.data.api.UpdateChecker
+import com.music.spotui.data.preferences.AppFont
+import com.music.spotui.ui.immersive.Immersive
+import com.music.spotui.ui.immersive.components.immersiveClickable
+import com.music.spotui.ui.immersive.screens.SpotlessHomeGreen
+import com.music.spotui.ui.immersive.shell.GlassHold
+import com.music.spotui.ui.immersive.shell.immersiveGlassSurface
+import com.music.spotui.ui.theme.families
+
+private val updateFont get() = families(AppFont.CAL_SANS)
+private val sheetCorners = RoundedCornerShape(topStart = 35.dp, topEnd = 35.dp)
+
+internal data class UpdateNote(val title: String, val detail: String)
+
+/** The release feed has already stripped Markdown. Retain plain lines, lists and notes without headings too. */
+internal fun updateNotes(notes: String): List<UpdateNote> = notes.lineSequence().mapNotNull { raw ->
+    val line = raw.trim().removePrefix("• ").removePrefix("- ").trim()
+    if (line.isEmpty()) return@mapNotNull null
+    val colon = line.indexOf(": ")
+    if (colon in 1..55) UpdateNote(line.take(colon), line.drop(colon + 2).trim())
+    else UpdateNote("", line)
+}.toList()
+
+/** Same page recording and press behaviour as the Immersive chrome, but anchored flush to the bottom. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SpotlessUpdateSheet(
+    release: UpdateChecker.Release, state: AppUpdater.State, onUpdate: () -> Unit, onLater: () -> Unit,
+) {
+    val busy by rememberUpdatedState(state.busy)
+    val sheet = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden || !busy },
+    )
+    DisposableEffect(Unit) {
+        GlassHold.enter()
+        onDispose { GlassHold.exit() }
+    }
+    val rows = remember(release.notes) { updateNotes(release.notes) }
+    ModalBottomSheet(
+        sheetState = sheet, sheetMaxWidth = 490.dp, shape = sheetCorners,
+        sheetGesturesEnabled = !busy, onDismissRequest = onLater,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !busy, shouldDismissOnClickOutside = false),
+        containerColor = Color.Transparent, scrimColor = Color.Black.copy(alpha = .52f),
+        dragHandle = null, contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+    ) {
+        val neutral = Immersive.Raised
+        val edge = lerp(neutral, Immersive.Text, .09f)
+        val foot = lerp(neutral, Immersive.Scrim, .38f)
+        BoxWithConstraints(
+            Modifier.fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .immersiveGlassSurface(sheetCorners, tint = Immersive.Scrim.copy(alpha = .43f))
+                .background(Brush.verticalGradient(0f to edge.copy(alpha = .58f),
+                    .38f to neutral.copy(alpha = .65f), 1f to foot.copy(alpha = .84f)))
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                .padding(top = 10.dp, bottom = 14.dp),
+        ) {
+            val narrow = maxWidth <= 360.dp
+            // Keep the actions visible on phones. In a short window or at large text sizes let
+            // everything scroll together instead of squeezing the heading and notes out of view.
+            val scrollActions = maxHeight < 380.dp || LocalDensity.current.fontScale > 1.4f
+            Column(Modifier.fillMaxWidth().padding(horizontal = if (narrow) 20.dp else 24.dp)) {
+                Box(Modifier.align(Alignment.CenterHorizontally).size(38.dp, 4.dp)
+                    .background(Immersive.Text.copy(alpha = .26f), CircleShape))
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    item { UpdateHeading(release.version, narrow) }
+                    itemsIndexed(rows) { index, note -> UpdateRow(note, index > 0, narrow) }
+                    if (scrollActions) item { UpdateActions(release, state, onUpdate, onLater) }
+                }
+                if (!scrollActions) UpdateActions(release, state, onUpdate, onLater)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateHeading(version: String, narrow: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.myspoti_brand_tile), contentDescription = null, modifier = Modifier.size(56.dp))
+        Column(Modifier.padding(start = 16.dp)) {
+            Text(stringResource(R.string.spotless_update_title), fontFamily = updateFont.display,
+                fontWeight = FontWeight.SemiBold, fontSize = if (narrow) 30.sp else 34.sp,
+                lineHeight = 37.sp, letterSpacing = (-.3).sp, color = Immersive.Text,
+                modifier = Modifier.semantics { heading() })
+            Text(buildAnnotatedString {
+                append(stringResource(R.string.app_name))
+                append(" ${BuildConfig.VERSION_NAME}  →  ")
+                withStyle(SpanStyle(color = Immersive.Text, fontWeight = FontWeight.Bold)) { append(version) }
+            }, Modifier.padding(top = 4.dp), color = Immersive.Text.copy(alpha = .72f),
+                fontFamily = updateFont.text, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp)
+        }
+    }
+}
+
+@Composable
+private fun UpdateRow(note: UpdateNote, divider: Boolean, narrow: Boolean) {
+    val label = note.title.ifEmpty { note.detail.take(40) }.lowercase()
+    val icon = when {
+        "flac" in label || "lossless" in label || "audio" in label -> Icons.Outlined.GraphicEq
+        "search" in label -> Icons.Outlined.Search
+        "library" in label -> Icons.Outlined.LibraryMusic
+        "play" in label || "skip" in label || "queue" in label -> Icons.Outlined.Replay
+        "update" in label || "install" in label -> Icons.Outlined.SystemUpdate
+        else -> Icons.Outlined.Tune
+    }
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        Box(Modifier.padding(top = 21.dp).size(if (narrow) 34.dp else 44.dp, 28.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = Immersive.inkOf(SpotlessHomeGreen), modifier = Modifier.size(28.dp))
+        }
+        Column(Modifier.padding(start = 9.dp).weight(1f)) {
+            if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(Immersive.Separator))
+            Column(Modifier.padding(vertical = 18.dp)) {
+                if (note.title.isNotEmpty()) Text(note.title, color = Immersive.Text,
+                    fontFamily = updateFont.text, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                    lineHeight = 21.sp, letterSpacing = (-.37).sp, modifier = Modifier.padding(bottom = 4.dp))
+                Text(note.detail, color = Immersive.Text.copy(alpha = .72f), fontFamily = updateFont.text,
+                    fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = (-.12).sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateActions(
+    release: UpdateChecker.Release, state: AppUpdater.State, onUpdate: () -> Unit, onLater: () -> Unit,
+) {
+    val context = LocalContext.current
+    val status = if (state is AppUpdater.State.Failed) stringResource(R.string.spotless_update_failed)
+        else AppUpdater.statusText(context, state)
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (status != null) Text(status, Modifier.padding(bottom = 12.dp).semantics {
+            if (state !is AppUpdater.State.Downloading) liveRegion = LiveRegionMode.Polite
+        }, fontFamily = updateFont.text, fontSize = 14.sp, lineHeight = 20.sp,
+            color = Immersive.Text, textAlign = TextAlign.Center)
+        state.indicator?.let { progress ->
+            val bar = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
+            val track = Immersive.Text.copy(alpha = .15f)
+            if (progress < 0) LinearProgressIndicator(modifier = bar, color = SpotlessHomeGreen, trackColor = track)
+            else LinearProgressIndicator(progress = { progress }, modifier = bar, color = SpotlessHomeGreen,
+                trackColor = track, drawStopIndicator = {})
+        }
+        if (state.busy) return@Column
+        val label = stringResource(when (state) {
+            AppUpdater.State.NeedsPermission -> R.string.update_allow
+            is AppUpdater.State.Failed -> R.string.update_retry
+            else -> R.string.spotless_update_now
+        })
+        val size = if (state == AppUpdater.State.Idle && release.apkUrl.isNotBlank() && release.apkBytes > 0)
+            Formatter.formatShortFileSize(context, release.apkBytes) else null
+        Text(buildAnnotatedString {
+            append(label)
+            if (size != null) withStyle(SpanStyle(fontSize = 14.sp, color = Color.Black.copy(alpha = .75f))) {
+                append("  ·  $size")
+            }
+        }, Modifier.fillMaxWidth().immersiveClickable(onClick = onUpdate).background(SpotlessHomeGreen, CircleShape)
+            .heightIn(min = 55.dp).padding(horizontal = 14.dp, vertical = 16.dp),
+            textAlign = TextAlign.Center, fontFamily = updateFont.text, fontSize = 16.sp,
+            fontWeight = FontWeight.Bold, lineHeight = 23.sp, color = Color.Black)
+        Text(stringResource(R.string.age_assurance_intro_cta_not_now),
+            Modifier.fillMaxWidth().padding(top = 5.dp).immersiveClickable(onClick = onLater)
+                .heightIn(min = 49.dp).padding(vertical = 14.dp),
+            textAlign = TextAlign.Center, color = Immersive.Text.copy(alpha = .86f),
+            fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = updateFont.text)
+    }
+}
