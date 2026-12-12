@@ -174,6 +174,13 @@ fun ImmersiveEqualizerScreen(navController: NavController) {
                 )
             }
         }
+        immersiveGroup("compatible_output") {
+            row {
+                ImmersiveSwitchRow(stringResource(R.string.equalizer_compatible_output), checked = pref.compatibleOutput,
+                    onChecked = { pref.setCompatibleOutput(ctx, it) },
+                    detail = stringResource(R.string.equalizer_compatible_output_detail))
+            }
+        }
         immersiveGroup("silences") {
             row {
                 ImmersiveSwitchRow(stringResource(R.string.equalizer_skip_silence), checked = pref.skipSilence,

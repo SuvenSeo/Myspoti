@@ -131,6 +131,21 @@ class HiResSinkTest {
         override fun prepare(encoding: Int, sampleRate: Int, channels: Int): Boolean { asked += encoding; return encoding in takes }
     }
 
+    @Test fun compatibleOutputKeepsSilenceAndNeverSwitchesToFloatWithUsbRequested() {
+        val r = Recorder()
+        val policy = Armed(setOf(C.ENCODING_PCM_16BIT, C.ENCODING_PCM_FLOAT))
+        val sink = HiResSink(r.sink, emptyArray<AudioProcessor>(), policy) {
+            com.music.spotui.data.preferences.LocalAudioCompatibility.allowFloat(compatibleOutput = true, skipSilence = false)
+        }
+        sink.configure(format(C.ENCODING_PCM_FLOAT), 0, null)
+        assertTrue(sink.handleBuffer(floats(0f, 1f / 8_388_608f, 0.5f, 0f), 0, 1))
+        assertEquals(listOf<Short>(0, 0, 16384, 0), r.shorts)
+        assertEquals(C.ENCODING_PCM_16BIT, r.configured?.pcmEncoding)
+        assertFalse(sink.path!!.floatOut)
+        assertFalse(sink.path!!.bitPerfect)
+        assertTrue(policy.asked.isEmpty())
+    }
+
     @Test fun armedSixteenBitSongsGoOutAsSixteenBitExactly() {
         val r = Recorder(); val policy = Armed(setOf(C.ENCODING_PCM_16BIT))
         val sink = HiResSink(r.sink, emptyArray<AudioProcessor>(), policy) { true }

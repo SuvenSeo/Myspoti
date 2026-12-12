@@ -83,4 +83,6 @@
     <string name="spotless_update_title" tools:ignore="MissingTranslation">What’s new</string>
     <string name="spotless_update_now" tools:ignore="MissingTranslation">Update now</string>
     <string name="spotless_update_failed" tools:ignore="MissingTranslation">Spotless couldn’t finish the update.</string>
+    <string name="equalizer_compatible_output" tools:ignore="MissingTranslation">Compatible audio output</string>
+    <string name="equalizer_compatible_output_detail" tools:ignore="MissingTranslation">Use 16-bit output for local playback. Keeps FLAC as the source. Restart Spotless after changing this.</string>
 </resources>

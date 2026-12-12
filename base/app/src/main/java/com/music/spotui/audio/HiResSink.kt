@@ -97,11 +97,11 @@ class HiResSink(
         val armed = policy.armed
         mode = when {
             !handled -> Mode.PASS
+            // The compatibility and silence-skipping paths must not reopen as float, even if
+            // the user left the USB bit-perfect request on.
+            !allowFloat() -> Mode.TO_16
             armed && enc == C.ENCODING_PCM_FLOAT -> Mode.PROBE_16
-            allowFloat() -> Mode.FLOAT_EFFECTS
-            // Without float, the sink behind would still write 24 and 32-bit audio as float and
-            // skip the stages: it gets 16 bits, as before, and runs them itself.
-            else -> Mode.TO_16
+            else -> Mode.FLOAT_EFFECTS
         }
         sourceEncoding = enc
         // The stages are the sink chain's while this sink doesn't run them: their next float use

@@ -182,7 +182,8 @@ object LocalPlayer {
             // Silence skipping shortens the audio, which the float way can't: while it is on,
             // songs take the 16-bit way, with its stages run in the sink's own chain.
             val hiRes = com.music.spotui.audio.HiResSink(builder.setAudioProcessors(stages).build(), stages) {
-                !com.music.spotui.data.preferences.EqualizerPref.skipSilence
+                val pref = com.music.spotui.data.preferences.EqualizerPref
+                com.music.spotui.data.preferences.LocalAudioCompatibility.allowFloat(pref.compatibleOutputForSession, pref.skipSilence)
             }
             lastHiResSink = hiRes
             return com.music.spotui.automix.SegueSink(hiRes, stage)
@@ -196,7 +197,9 @@ object LocalPlayer {
 
     private fun tune(p: ExoPlayer) {
         val pref = com.music.spotui.data.preferences.EqualizerPref
-        if (p.playbackParameters.speed != pref.speed) p.playbackParameters = androidx.media3.common.PlaybackParameters(pref.speed)
+        // A beat-matched deck can still have shifted pitch even at the requested speed.
+        val requested = androidx.media3.common.PlaybackParameters(pref.speed)
+        if (p.playbackParameters != requested) p.playbackParameters = requested
         if (p.skipSilenceEnabled != pref.skipSilence) p.skipSilenceEnabled = pref.skipSilence
     }
 
@@ -319,7 +322,9 @@ object LocalPlayer {
         // The queue grew or shrank: a queue of one song repeated loops it as repeat one does.
         override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = applyRepeat(p)
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            log("isPlaying $isPlaying at ${p.currentPosition} ms")
+            val params: androidx.media3.common.PlaybackParameters? = p.playbackParameters
+            log("isPlaying $isPlaying at ${p.currentPosition} ms, speed=${params?.speed}× pitch=${params?.pitch}, " +
+                "compatible output=${com.music.spotui.data.preferences.EqualizerPref.compatibleOutputForSession}, silence-skip=${p.skipSilenceEnabled}")
             if (exo === p) watchSteadyPlayback(p)
             if (isPlaying) { tick.run(); if (exo === p) prefetchNext(p) }
             // A station that plays on for a while has its reconnect tries back (see reconnectRadio).
@@ -1507,7 +1512,14 @@ object LocalPlayer {
     fun autoMixChanged(on: Boolean) {
         val p = exo ?: return
         if (on && deckEq == null && com.music.spotui.automix.AutoMix.djEq) deckEq = com.music.spotui.automix.DeckEq.attach(p.audioSessionId)
-        if (!on) { cancelMix("AutoMix off"); planned = null; updateCue() }
+        if (!on) {
+            // An already audible mix is not handled by cancelMix (it only drops a prepared deck).
+            // End that overlap and restore native pitch and gain before playing the current song on.
+            val run = mix
+            if (run != null && run.state >= MixState.MIXING) endFade() else cancelMix("AutoMix off")
+            planned = null
+            updateCue()
+        }
         if (p.isPlaying) { handler.removeCallbacks(tick); handler.post(tick) }
     }
 

@@ -7,6 +7,8 @@ Each release on GitHub shows its section below. The app shows it too when it off
 ## 14.1.3
 
 - **Sharper player covers:** Apple, Deezer and MusicBrainz artwork lookups run together. Spotless chooses the largest matching cover it can check, with the original artwork as an immediate fallback.
+- **FLAC playback compatibility:** Use standard 16-bit output on Galaxy S24 FE (SM-S721B) on Android 17 to address fast or distorted audio. It keeps FLAC as the source and works with Skip silences off. Other phones can opt in under Playback → Equalizer.
+- **AutoMix:** Turning AutoMix off during a transition ends the mix and restores the selected speed and normal pitch.
 - **In-app update:** Same app ID and signing key as 14.1.2. No reinstall needed.
 
 ## 14.1.2
