@@ -133,6 +133,7 @@ internal fun LosslessBadge(onClick: () -> Unit) {
 
 /** What the badge means for this song: the file, the player, the output, in three plain lines. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun LosslessSheet(onDismiss: () -> Unit) {
     val reading = rememberLosslessReading()
