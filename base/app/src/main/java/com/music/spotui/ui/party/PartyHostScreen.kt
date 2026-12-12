@@ -313,17 +313,17 @@ private fun JoinByScan() {
                 task.addOnSuccessListener { code ->
                     val page = PartyJoin.page(code.rawValue)
                     if (page == null) {
-                        android.widget.Toast.makeText(context, context.getString(R.string.party_scan_failed), android.widget.Toast.LENGTH_SHORT).show()
+                        com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.party_scan_failed))
                     } else {
                         val open = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(page))
                             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                         runCatching { context.startActivity(open) }
                     }
                 }.addOnFailureListener {
-                    android.widget.Toast.makeText(context, context.getString(R.string.party_scan_unavailable), android.widget.Toast.LENGTH_LONG).show()
+                    com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.party_scan_unavailable), long = true)
                 }
             }.onFailure {
-                android.widget.Toast.makeText(context, context.getString(R.string.party_scan_unavailable), android.widget.Toast.LENGTH_LONG).show()
+                com.music.spotui.ui.feedback.Feedback.show(context, context.getString(R.string.party_scan_unavailable), long = true)
             }
         }
     }

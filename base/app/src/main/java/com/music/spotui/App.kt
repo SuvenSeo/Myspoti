@@ -183,6 +183,9 @@ fun App(showLaunchIntro: Boolean = false, onLaunchIntroFinished: () -> Unit = {}
         com.music.spotui.ui.components.QueueUndoBar()
         // A sponsor read skipped in a podcast (SponsorBlock), and its Undo.
         com.music.spotui.podcast.SponsorSkipUndo()
+        // The app's messages ("Added to queue", "Couldn't load" and their Undo or Retry) as one
+        // glass card in the Immersive look; elsewhere they stay the system's toasts (see Feedback).
+        if (immersive) com.music.spotui.ui.feedback.ImmersiveFeedbackHost()
         if (drawIntro) com.music.spotui.ui.immersive.launch.EmeraldLaunch(onFinished = { introFinished.value() })
     }
     }

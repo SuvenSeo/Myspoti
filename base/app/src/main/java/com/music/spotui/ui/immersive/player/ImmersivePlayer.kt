@@ -947,6 +947,7 @@ private fun RowScope.PlayerCredits(
     // instead of moving them.
     val sourceLabel = com.music.spotui.ui.components.playingSourceLabel()
     val lossless = com.music.spotui.ui.components.playingSourceLossless()
+    var showLossless by remember { mutableStateOf(false) }
     val sourceShown = com.music.spotui.data.preferences.PlayerSourceLinePref.shown
     val hasSource = sourceLabel.isNotBlank() && !state.adPlaying
     val sourceAlpha by animateFloatAsState(if (hasSource) 1f else 0f, tween(250), label = "sourceLine")
@@ -994,7 +995,10 @@ private fun RowScope.PlayerCredits(
                     )
                 }
             }
+            // Lossless, Hi-Res or Bit-perfect, only when every bit of the file reaches the output.
+            if (!state.adPlaying) LosslessBadge(onClick = { showLossless = true })
         }
+        if (showLossless) LosslessSheet(onDismiss = { showLossless = false })
         if (!state.adPlaying) {
             // The sleeve keeps a slightly brighter link than its separators; isolate the link
             // colour read so it cannot recompose the title, source badge, or credit layout.
