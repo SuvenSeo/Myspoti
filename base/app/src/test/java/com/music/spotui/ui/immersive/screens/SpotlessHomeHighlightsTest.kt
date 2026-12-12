@@ -1,5 +1,6 @@
 package com.music.spotui.ui.immersive.screens
 
+import com.music.spotui.data.api.Api
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
 import org.junit.Assert.assertEquals
@@ -30,6 +31,17 @@ class SpotlessHomeHighlightsTest {
         assertEquals(listOf(show), homeShortcuts(listOf(show), "Liked Songs", "podcasts-chip"))
         assertEquals(listOf(show), homeShortcuts(listOf(show), "Liked Songs", "audiobooks-chip"))
         assertEquals("Liked Songs", homeShortcuts(listOf(first), "Liked Songs", "music-chip").first().name)
+    }
+
+    @Test fun likedIsPinnedOnceBeforeTruncationAndKeepsTheServerArtwork() {
+        val liked = HomeItem.Playlist("Liked Songs", "saved.jpg", "", Api.HomeCache.LIKED_SONGS_ID)
+        val items = List(8) { first.copy(id = "id-$it") }
+        for (facet in listOf("", "music-chip")) {
+            for (slot in 0..8) {
+                val grid = items.take(slot) + liked + items.drop(slot) + liked
+                assertEquals(listOf(liked) + items.take(5), homeShortcuts(grid, "Liked Songs", facet))
+            }
+        }
     }
 
     @Test fun artistsOnlyFeedIsNotRecastAsAlbumArtwork() {

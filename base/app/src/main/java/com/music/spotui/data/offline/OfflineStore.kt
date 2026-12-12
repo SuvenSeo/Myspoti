@@ -14,6 +14,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+/** The download writer records verified FLAC with its .flac suffix; episodes are exempt. */
+internal fun allowsDownloadedTrackInFlacOnly(file: String, episode: Boolean): Boolean =
+    episode || file.endsWith(".flac", ignoreCase = true)
+
 /** A song kept for offline listening, in the app's private storage. */
 data class OfflineTrack(
     val trackId: String,
@@ -289,6 +293,12 @@ object OfflineStore {
         if (loaded) return tracks.containsKey(trackId)
         return presentIn(listOf(trackId), audioNames()).isNotEmpty()
     }
+
+    /** A lossy saved song must not intercept a FLAC-only lookup. Media3 still verifies the codec. */
+    fun isPlayableDownload(trackId: String, flacOnly: Boolean): Boolean =
+        isDownloaded(trackId) && (!flacOnly || tracks[trackId]?.let {
+            allowsDownloadedTrackInFlacOnly(it.file, it.isEpisode)
+        } == true)
 
     /** How long the folder's listing stands, before the index has been read. */
     private const val NAMES_TTL_MS = 1_000L

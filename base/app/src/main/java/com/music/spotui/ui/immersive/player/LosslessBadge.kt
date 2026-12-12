@@ -2,6 +2,8 @@
 package com.music.spotui.ui.immersive.player
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -27,15 +30,17 @@ import androidx.media3.common.Format
 import app.myspoti.engine.R
 import com.music.spotui.audio.BitPerfect
 import com.music.spotui.audio.HiResSink
+import com.music.spotui.di.LocalPlayer
+import com.music.spotui.di.SongPlayer
+import com.music.spotui.ui.components.currentLocalInput
 import com.music.spotui.ui.immersive.Immersive
 import com.music.spotui.ui.immersive.components.immersiveClickable
 import com.music.spotui.ui.immersive.sheets.ImmersiveGlassSheet
 import kotlinx.coroutines.delay
 
 /**
- * How far the local player keeps a lossless song lossless, from the file to the output. A badge
- * is shown only when every bit of the file reaches the output: never for a lossy stream, Spotify,
- * or a Hi-Res song cut to 16 bits (while Skip silences is on).
+ * Decoder input and the path selected by the local player. A USB mixer preference
+ * is a request, not confirmation of the output hardware's active route.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object LosslessPath {
@@ -46,9 +51,11 @@ object LosslessPath {
 
     /** The song playing now, or null when no badge is due (read on the main thread). */
     fun read(): Reading? {
-        if (com.music.spotui.di.SongPlayer.routing || !com.music.spotui.di.LocalPlayer.active.value) return null
-        val format = com.music.spotui.di.LocalPlayer.audioFormat() ?: return null
-        return of(format.sampleMimeType, format.pcmEncoding, format.sampleRate, com.music.spotui.di.LocalPlayer.outputPath())
+        val format = currentLocalInput() ?: return null
+        val path = LocalPlayer.outputPath() ?: return null
+        if (format.sampleRate > 0 && format.sampleRate != path.sampleRate) return null
+        if (path.bitPerfect && BitPerfect.state !is BitPerfect.State.Playing) return null
+        return of(format.sampleMimeType, format.pcmEncoding, format.sampleRate, path)
     }
 
     /** The rule itself, kept apart for the unit tests. */
@@ -57,6 +64,7 @@ object LosslessPath {
         val codec = codecOf(mime) ?: return null
         val bits = bitsOf(pcmEncoding)
         val rate = if (sampleRate != Format.NO_VALUE) sampleRate else path.sampleRate
+        if (rate <= 0) return null
         val hiRes = (bits ?: 16) > 16 || rate > 48_000
         // Finer than 16 bits but out as 16: cut, so no badge.
         if ((bits ?: 16) > 16 && !path.floatOut && !path.bitPerfect) return null
@@ -69,11 +77,11 @@ object LosslessPath {
     }
 
     private fun codecOf(mime: String?): String? {
-        val m = mime.orEmpty().lowercase()
-        return when {
-            "flac" in m -> "FLAC"
-            "alac" in m -> "ALAC"
-            m == "audio/raw" || "wav" in m -> "WAV"
+        return when (mime.orEmpty().substringBefore(';').trim().lowercase()) {
+            "audio/flac", "audio/x-flac" -> "FLAC"
+            "audio/alac", "audio/x-alac" -> "ALAC"
+            "audio/wav", "audio/x-wav" -> "WAV"
+            "audio/raw" -> "PCM"
             else -> null
         }
     }
@@ -90,13 +98,18 @@ object LosslessPath {
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun rememberLosslessReading(): LosslessPath.Reading? {
-    val reading by produceState<LosslessPath.Reading?>(null) {
-        while (true) {
-            value = LosslessPath.read()
-            delay(1_000L)
+    if (!LocalPlayer.active.value || SongPlayer.routing || SongPlayer.isBuffering ||
+        !com.music.spotui.di.Graph.currentSongState.playingState.value) return null
+    // Discard the previous value immediately on skip, before the next poll.
+    return key(SongPlayer.nowPlaying.value.uri) {
+        val reading by produceState<LosslessPath.Reading?>(null) {
+            while (true) {
+                value = LosslessPath.read()
+                delay(1_000L)
+            }
         }
+        reading
     }
-    return reading
 }
 
 @Composable
@@ -109,7 +122,7 @@ private fun levelLabel(level: LosslessPath.Level): String = stringResource(
 )
 
 /**
- * The player's lossless badge, beside the song's title: Lossless, Hi-Res or Bit-perfect, in the
+ * The player's lossless badge, beside the song's title: input quality or a USB request, in the
  * accent. A tap opens [LosslessSheet]. Nothing at all while no badge is due.
  */
 @Composable
@@ -138,7 +151,7 @@ internal fun LosslessBadge(onClick: () -> Unit) {
 internal fun LosslessSheet(onDismiss: () -> Unit) {
     val reading = rememberLosslessReading()
     ImmersiveGlassSheet(onDismiss = onDismiss) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
             if (reading == null) {
                 Text(stringResource(R.string.lossless_sheet_none), style = Immersive.Body, color = Immersive.TextSecondary)
                 return@Column

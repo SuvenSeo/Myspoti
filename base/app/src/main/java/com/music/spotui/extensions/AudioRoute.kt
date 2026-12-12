@@ -33,14 +33,26 @@ object AudioRoute {
     }
 
     /**
-     * The local player's queue: the playable songs with a Spotify id, once each, in order, and
-     * where the picked one is in it (it is kept even when marked unplayable: it was picked).
+     * A playlist can deliberately repeat a song. Match its row before filtering so that a
+     * second occurrence still starts at the right place, even if another row was unavailable.
+     * A detached pick from an older cache may only have the song id.
      */
     fun queue(songs: List<SongsModel>, picked: SongsModel): Pair<List<SongsModel>, Int> {
-        val list = songs.filter { it.spotifyTrackId.isNotBlank() && (it.playable || it.spotifyTrackId == picked.spotifyTrackId) }
-            .distinctBy { it.spotifyTrackId }
-            .ifEmpty { listOf(picked) }
-        return list to list.indexOfFirst { it.spotifyTrackId == picked.spotifyTrackId }.coerceAtLeast(0)
+        val selected = songs.indexOfFirst { it === picked }.takeIf { it >= 0 }
+            ?: picked.rowUid.takeIf { it.isNotBlank() }?.let { uid ->
+                songs.indexOfFirst { it.rowUid == uid && it.spotifyTrackId == picked.spotifyTrackId }.takeIf { it >= 0 }
+            }
+            ?: songs.indexOf(picked).takeIf { it >= 0 }
+            ?: songs.indexOfFirst { it.spotifyTrackId == picked.spotifyTrackId }.takeIf { it >= 0 }
+            ?: return listOf(picked) to 0
+        var at = 0
+        val list = buildList {
+            songs.forEachIndexed { index, song ->
+                if (index == selected) at = size
+                if (index == selected || (song.spotifyTrackId.isNotBlank() && song.playable)) add(song)
+            }
+        }
+        return list to at
     }
 
     /**

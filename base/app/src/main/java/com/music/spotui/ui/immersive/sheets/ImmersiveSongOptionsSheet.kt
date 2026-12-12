@@ -377,10 +377,8 @@ internal fun ImmersiveSongOptionsSheetCore(
                 stringResource(R.string.context_menu_sleep_timer),
                 tinted = SongPlayer.sleepEndsAt.value != null,
             ) { showSleep = true }
-            // The player's source line and capsule are turned off: their sheets are here instead.
-            if (!com.music.spotui.data.preferences.PlayerSourceLinePref.shown) {
-                ImmersiveSheetRow(Icons.Rounded.GraphicEq, stringResource(R.string.quality_sheet_title)) { showQuality = true }
-            }
+            // A stable way to reach the picker during a lookup, after a failure, or with the source line hidden.
+            ImmersiveSheetRow(Icons.Rounded.GraphicEq, stringResource(R.string.quality_sheet_title)) { showQuality = true }
             if (!com.music.spotui.data.preferences.PlayerCapsulePref.shown) {
                 ImmersiveSheetRow(Icons.Rounded.Devices, stringResource(R.string.listen_on)) { showDevices = true }
             }

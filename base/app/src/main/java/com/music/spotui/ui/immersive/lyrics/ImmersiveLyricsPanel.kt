@@ -214,9 +214,10 @@ fun ImmersiveLyricsPanel(modifier: Modifier = Modifier, contentPadding: PaddingV
             }
         }
         is LyricsViewModel.State.Loaded -> {
-            // A new track, or new lyrics for it, starts the list over: its scroll position and
-            // handover state belong to the lines they were made for.
-            key(trackKey, System.identityHashCode(current.lyrics)) {
+            // A later provider, timing correction or romanization can replace the lyrics
+            // object while someone is reading. Keep the browse state for this track only.
+            // Karaoke's timing editor still belongs to its exact set of lines.
+            key(trackKey, if (KaraokePref.on) System.identityHashCode(current.lyrics) else null) {
                 Box(modifier) {
                     val canKaraoke = current.lyrics.synced && current.lyrics.lines.any { it.timeMs > 0L }
                     // The translation the song options sheet turned on, line for line with the source's.
@@ -561,7 +562,7 @@ private fun LyricsList(
     var placed by remember { mutableStateOf(false) }
     // A newer line replaces an unfinished automatic scroll. Only a user's browsing gesture
     // should suspend following, not our own animation.
-    LaunchedEffect(focusLine, browsing, selecting, reduceMotion) {
+    LaunchedEffect(rows, focusLine, browsing, selecting, reduceMotion) {
         if (isSynced && !browsing && !selecting && focusLine >= 0 && focusLine in rows.indices) {
             snapshotFlow { listState.layoutInfo.viewportSize.height }.first { it > 0 }
             val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusLine }
@@ -608,7 +609,8 @@ private fun LyricsList(
         ),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        itemsIndexed(rows) { index, row ->
+        // Keep the same source line anchored if synced lyrics insert an intro gap.
+        itemsIndexed(rows, key = { _, row -> row.sourceIndex }) { index, row ->
             PanelRow(
                 index = index,
                 row = row,

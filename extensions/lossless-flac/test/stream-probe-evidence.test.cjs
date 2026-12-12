@@ -16,7 +16,7 @@ function setup({code=200, error=null, tracks=true, priority='tidal', strict=true
         trackId:'123',title:track.title,artistNames:[track.artist],duration:track.durationMs,isrc:track.isrc
       }]:[]})};
       if (error) throw new Error(error);
-      return {status:code,ok:code===200,headers:{'content-type':'application/octet-stream','content-length':'9000000'},body:code===200?'fLaC':'secret-body-marker'};
+      return {status:code,ok:code===200,headers:{'content-type':'application/octet-stream','content-length':'9000000'},body:code===200?require('./fixture-prefix.js'):'secret-body-marker'};
     }}
   }});
   return {logs,calls,hooks,lookup:opts=>hooks['audio-source']({...track,requireFlac:strict,...opts})};

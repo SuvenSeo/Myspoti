@@ -2,17 +2,18 @@
   // ── Source 4: DEEZER (`DeezerInstances.kt`) ─────────────────────────────────
 
   function resolveDeezerCatalogTrack(track, forDownload) {
-    var cacheKey = 'deezer:' + (track.uri || track.id || (track.artist + '::' + track.title)) + (forDownload ? ':dl' : ':st');
+    var cacheKey = 'deezer:' + (track.uri || track.id || (track.artist + '::' + track.title)) + ':' + track.requestedIsrc + (forDownload ? ':dl' : ':st');
     if (memCatalogCache[cacheKey]) return memCatalogCache[cacheKey];
 
     // 1. Exact ISRC lookup on Deezer public API
     if (track.isrc && hasTime(1800)) {
       var rIsrc = httpGet('https://api.deezer.com/2.0/track/isrc:' + enc(track.isrc), null, 2800);
-      if (rIsrc.ok && rIsrc.json && rIsrc.json.id && !rIsrc.json.error) {
+      if (rIsrc.ok && rIsrc.json && rIsrc.json.id && !rIsrc.json.error &&
+          normalizedIsrc(rIsrc.json.isrc) === normalizedIsrc(track.isrc)) {
         var exact = {
           id: String(rIsrc.json.id),
-          isrc: String(rIsrc.json.isrc || track.isrc).toUpperCase(),
-          isrcMatched: true
+          isrc: normalizedIsrc(rIsrc.json.isrc),
+          isrcMatched: matchesRequestedIsrc(track, rIsrc.json.isrc)
         };
         memCatalogCache[cacheKey] = exact;
         return exact;
@@ -41,7 +42,7 @@
       var res = {
         id: picked.id,
         isrc: picked.isrc || track.isrc || '',
-        isrcMatched: !!(track.isrc && picked.isrc === track.isrc)
+        isrcMatched: matchesRequestedIsrc(track, picked.isrc)
       };
       memCatalogCache[cacheKey] = res;
       return res;
@@ -87,9 +88,8 @@
               return {
                 format: probedIndirect.format,
                 url: String(indirectUrl),
-                bitDepth: probedIndirect.format === 'flac' ? 16 : undefined,
-                sampleRate: 44100,
-                kbps: probedIndirect.format === 'flac' ? undefined : 320,
+                bitDepth: probedIndirect.bitDepth,
+                sampleRate: probedIndirect.sampleRate,
                 provider: 'Deezer',
                 isrcMatched: cat.isrcMatched
               };
@@ -100,16 +100,16 @@
 
         var body = r.text || '';
         var fmt = '';
-        if (body.indexOf('fLaC') === 0 || ct.indexOf('flac') >= 0) fmt = 'flac';
+        var streamInfo = flacStreamInfo(body);
+        if (streamInfo) fmt = 'flac';
         else if (body.indexOf('ID3') === 0 || ct.indexOf('mpeg') >= 0 || ct.indexOf('mp3') >= 0) fmt = 'mp3';
         if (fmt) {
           clearCooldown('deezer_inst:' + base.toLowerCase());
           return {
             format: fmt,
             url: target,
-            bitDepth: fmt === 'flac' ? 16 : undefined,
-            sampleRate: 44100,
-            kbps: fmt === 'flac' ? undefined : 320,
+            bitDepth: streamInfo ? streamInfo.bitDepth : undefined,
+            sampleRate: streamInfo ? streamInfo.sampleRate : undefined,
             provider: 'Deezer',
             isrcMatched: cat.isrcMatched
           };
@@ -196,11 +196,10 @@
       if (!hasTime(1500)) break;
       var cand = urlCandidates[ui];
       var saavnProbed = probeAudioStream(cand.url, null, 3200);
-      if (saavnProbed) {
+      if (saavnProbed && saavnProbed.format === 'm4a') {
         return {
           format: 'm4a',
           url: cand.url,
-          sampleRate: 44100,
           kbps: cand.kbps,
           sizeHint: saavnProbed.totalBytes || undefined,
           provider: 'JioSaavn',
@@ -296,7 +295,7 @@
           { prefix: 'M500', ext: '.mp3', format: 'mp3', kbps: 128 }
         ]
       : [
-          { prefix: 'F000', ext: '.flac', format: 'flac', bitDepth: 16 },
+          { prefix: 'F000', ext: '.flac', format: 'flac' },
           { prefix: 'M800', ext: '.mp3', format: 'mp3', kbps: 320 },
           { prefix: 'C400', ext: '.m4a', format: 'm4a', kbps: 192 },
           { prefix: 'M500', ext: '.mp3', format: 'mp3', kbps: 128 }
@@ -346,11 +345,11 @@
       var qqProbed = probeAudioStream(fullUrl, null, 3000);
       if (!qqProbed) continue;
       return {
-        format: tier.format,
+        format: qqProbed.format,
         url: fullUrl,
-        bitDepth: tier.bitDepth,
-        sampleRate: 44100,
-        kbps: tier.kbps,
+        bitDepth: qqProbed.bitDepth,
+        sampleRate: qqProbed.sampleRate,
+        kbps: qqProbed.format === tier.format ? tier.kbps : undefined,
         sizeHint: qqProbed.totalBytes || undefined,
         provider: 'QQ Music',
         isrcMatched: false
@@ -398,6 +397,7 @@
         var d = r.json.data || r.json;
         // Skip CENC-encrypted streams (`decryption_key` non-empty) since Myspoti plays plain audio
         if (d.decryption_key || d.decryptionKey) continue;
+        if (track.requestedIsrc && normalizedIsrc(d.isrc) && !matchesRequestedIsrc(track, d.isrc)) continue;
         var sUrl = d.stream_url || d.streamUrl || d.url || '';
         if (!sUrl || !/^https?:\/\//i.test(sUrl)) continue;
         var probed = probeAudioStream(sUrl);
@@ -406,11 +406,10 @@
         return {
           format: probed.format,
           url: String(sUrl),
-          bitDepth: probed.format === 'flac' ? Number(d.bit_depth || 24) : undefined,
-          sampleRate: Number(d.sample_rate || 44100),
-          kbps: probed.format === 'flac' ? undefined : 256,
+          bitDepth: probed.format === 'flac' ? (probed.bitDepth || Number(d.bit_depth) || undefined) : undefined,
+          sampleRate: probed.sampleRate || Number(d.sample_rate) || undefined,
           provider: 'Amazon Music',
-          isrcMatched: !!(track.isrc && d.isrc && String(d.isrc).toUpperCase() === track.isrc)
+          isrcMatched: matchesRequestedIsrc(track, d.isrc)
         };
       }
       markCooldown('amazon_inst:' + base.toLowerCase(), SOFT_COOLDOWN_MS, 'unavailable');
@@ -467,7 +466,7 @@
   }
 
   function resolveYoutubeVideoId(track, forDownload) {
-    var cacheKey = 'ytvid:' + (track.uri || track.id || (track.artist + '::' + track.title)) + (forDownload ? ':dl' : ':st');
+    var cacheKey = 'ytvid:' + (track.uri || track.id || (track.artist + '::' + track.title)) + ':' + track.requestedIsrc + (forDownload ? ':dl' : ':st');
     if (memCatalogCache[cacheKey]) return memCatalogCache[cacheKey];
     if (!hasTime(1600)) return '';
 
@@ -613,13 +612,13 @@
       if (audioFmts[0] && audioFmts[0].url && hasTime(1400)) {
         var chosen = audioFmts[0];
         var probed = probeAudioStream(String(chosen.url), null, 2800);
-        if (probed) {
+        if (probed && (probed.format === 'm4a' || (probed.format === 'webm' && !forDownload))) {
           clearCooldown('provider:yt_innertube');
           var isWebm = probed.format === 'webm' && !forDownload;
           return {
             format: isWebm ? 'webm' : 'm4a',
             url: String(chosen.url),
-            sampleRate: parseInt(String(chosen.audioSampleRate || '44100'), 10) || 44100,
+            sampleRate: parseInt(String(chosen.audioSampleRate || ''), 10) || undefined,
             kbps: Math.round(Number(chosen.bitrate || 128000) / 1000) || 128,
             sizeHint: parseInt(String(chosen.contentLength || probed.totalBytes || '0'), 10) || undefined,
             provider: 'YouTube Music',
@@ -675,12 +674,11 @@
       });
       if (m4aStreams[0] && m4aStreams[0].url) {
         var pStream = probeAudioStream(String(m4aStreams[0].url), null, 2800);
-        if (!pStream) continue;
+        if (!pStream || pStream.format !== 'm4a') continue;
         clearCooldown('piped_inst:' + base.toLowerCase());
         return {
           format: 'm4a',
           url: String(m4aStreams[0].url),
-          sampleRate: 44100,
           kbps: Math.round(Number(m4aStreams[0].bitrate || 128000) / 1000) || 128,
           sizeHint: pStream.totalBytes || undefined,
           provider: 'YouTube / Piped',
@@ -716,8 +714,21 @@
       album: (it.al && it.al.name) ? String(it.al.name) : String(it.album || ''),
       durationMs: durMs,
       durationSec: durMs > 0 ? Math.round(durMs / 1000) : 0,
-      isrc: ''
+      isrc: normalizedIsrc(it.isrc)
     };
+  }
+
+  function emptyNeteaseSearch(reply) {
+    if (!reply || !reply.ok || reply.status !== 200 || !reply.json) return false;
+    var data = reply.json;
+    var result = data.result;
+    // Do not turn auth failures, bad payloads, filtered candidates or an empty
+    // list without an explicit success and zero count into catalog absence.
+    return data.code === 200 && !data.error && !data.errors && data.success !== false &&
+      (data.status === undefined || data.status === 200) && result && !result.error &&
+      !result.hasMore && !result.more && !result.next && !data.more && !data.hasMore &&
+      result.songCount === 0 && (result.songs === undefined ||
+        (Array.isArray(result.songs) && result.songs.length === 0));
   }
 
   function rankTopCandidates(track, rawList, mapper, forDownload, limit) {
@@ -820,6 +831,9 @@
     }
 
     if (!topCandidates.length) {
+      if (emptyNeteaseSearch(sr) && (!queries[1] || emptyNeteaseSearch(sr2))) {
+        return { outcome: 'not-found' };
+      }
       if (sr && sr.ok && sr.json && sr.json.result && Array.isArray(sr.json.result.songs)) {
         noteLookupSignal('catalog-no-verified-match');
       }
@@ -871,20 +885,17 @@
       if (fmt !== 'flac' && fmt !== 'mp3' && fmt !== 'm4a') continue;
 
       clearCooldown('provider:netease_gd');
-      var isHiRes = fmt === 'flac' && brKbps >= 1250;
-      var durVerified = !!(track.durationSec > 0 && cand.durationSec > 0 && Math.abs(cand.durationSec - track.durationSec) <= 2);
-
       return {
         format: fmt,
         url: streamUrl,
-        bitDepth: fmt === 'flac' ? (isHiRes ? 24 : 16) : undefined,
-        sampleRate: fmt === 'flac' ? (isHiRes ? 48000 : 44100) : 44100,
-        kbps: fmt === 'flac' ? (brKbps || undefined) : (brKbps || 320),
+        bitDepth: probed.bitDepth,
+        sampleRate: probed.sampleRate,
+        kbps: brKbps || undefined,
         sizeHint: byteSize || probed.totalBytes || undefined,
         durationMs: cand.durationMs || track.durationMs || undefined,
-        provider: isHiRes ? 'NetEase Hi-Res' : 'NetEase Lossless',
+        provider: 'NetEase',
         matchedTrack: cand.artist + ' - ' + cand.title + (cand.album ? (' [' + cand.album + ']') : ''),
-        isrcMatched: !!(track.isrc && durVerified)
+        isrcMatched: matchesRequestedIsrc(track, cand.isrc)
       };
     }
 

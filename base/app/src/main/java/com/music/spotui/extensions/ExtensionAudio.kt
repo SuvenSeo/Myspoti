@@ -202,7 +202,7 @@ object ExtensionAudio {
         if (com.music.spotui.di.SongPlayer.activeDevice.value != null) return
         val count = if (com.music.spotui.data.DataSaver.metered) 1 else 3
         songs.asSequence()
-            .filter { it.spotifyTrackId.isNotBlank() && it.playable && !OfflineStore.isDownloaded(it.spotifyTrackId) }
+            .filter { it.spotifyTrackId.isNotBlank() && it.playable && !playableDownload(it.spotifyTrackId) }
             .filter { known[it.spotifyTrackId]?.fresh != true }
             .take(count).toList()
             .forEach { s ->
@@ -300,6 +300,9 @@ object ExtensionAudio {
         LosslessRoutePolicy.requiresFlac(com.music.spotui.data.preferences.StrictLosslessPref.on, stream.providerId), stream,
     )
 
+    private fun playableDownload(trackId: String): Boolean =
+        OfflineStore.isPlayableDownload(trackId, com.music.spotui.data.preferences.StrictLosslessPref.onlyOn)
+
     private val asking = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<AudioStream?>>()
 
     /**
@@ -318,7 +321,7 @@ object ExtensionAudio {
         if (picked.spotifyTrackId.isBlank()) return false
         // A chosen remote route or explicitly selected Spotify is not an automatic fallback.
         if (!com.music.spotui.data.preferences.StrictLosslessPref.onlyOn && com.music.spotui.di.SongPlayer.activeDevice.value != null) return false
-        if (!OfflineStore.isDownloaded(picked.spotifyTrackId)) {
+        if (!playableDownload(picked.spotifyTrackId)) {
             if (!com.music.spotui.data.preferences.StrictLosslessPref.onlyOn && Extensions.sessionSource.value == SPOTIFY_SOURCE) return false
             if (!Extensions.hasAudioSource()) {
                 if (preferFlac() && !Extensions.starting()) throw FlacLookupBlocked(SourceFailure.INACTIVE)
@@ -330,7 +333,7 @@ object ExtensionAudio {
         // A downloaded song plays from its file whatever the extensions have: asked first, a miss (after
         // up to 13 s) sent a song marked downloaded to Spotify's stream.
         Saved.load()
-        if (!OfflineStore.isDownloaded(picked.spotifyTrackId)) {
+        if (!playableDownload(picked.spotifyTrackId)) {
             // A tap waits [Extensions.PICK_AUDIO_MS] for the extensions, then Spotify plays the song.
             // The outer bound also covers a wait in the extension's queue or for extensions still loading.
             // The ask itself goes on longer: an answer that comes after Spotify started the song
@@ -406,7 +409,7 @@ object ExtensionAudio {
 
     /** The local player's item for [s]: its file when downloaded, else asked to the extensions when it plays. */
     fun localTrack(s: SongsModel): LocalTrack =
-        OfflineStore.tracks[s.spotifyTrackId]?.takeIf { OfflineStore.isDownloaded(s.spotifyTrackId) }?.let(OfflineStore::toLocalTrack) ?: LocalTrack(
+        OfflineStore.tracks[s.spotifyTrackId]?.takeIf { playableDownload(s.spotifyTrackId) }?.let(OfflineStore::toLocalTrack) ?: LocalTrack(
             id = OfflineStore.localIdOf(s.spotifyTrackId), uri = uri(s), title = s.title, artist = s.singer,
             album = s.album, durationMs = s.durationMs.toLong(), artUri = Uri.parse(s.coverUri),
             speech = com.music.spotui.data.offline.episodeKeyOf(s) != null || s.url.startsWith("spotify:episode:"),
@@ -437,7 +440,7 @@ object ExtensionAudio {
      * download, else the extension's stream). False: neither has it, Spotify's queue takes it.
      */
     suspend fun enqueue(trackId: String, next: Boolean): Boolean {
-        val downloaded = OfflineStore.tracks[trackId]?.takeIf { OfflineStore.isDownloaded(trackId) }?.let(OfflineStore::toLocalTrack)
+        val downloaded = OfflineStore.tracks[trackId]?.takeIf { playableDownload(trackId) }?.let(OfflineStore::toLocalTrack)
         val track = downloaded ?: if (Extensions.hasAudioSource()) lookup(trackId)?.let(::localTrack) else null
         track ?: return false
         withContext(Dispatchers.Main) { LocalPlayer.enqueue(track, next) }
@@ -449,7 +452,7 @@ object ExtensionAudio {
      * else the extension's stream; null when neither has it, Spotify's queue takes it then.
      */
     fun queueTrack(s: SongsModel): LocalTrack? =
-        OfflineStore.tracks[s.spotifyTrackId]?.takeIf { OfflineStore.isDownloaded(s.spotifyTrackId) }?.let(OfflineStore::toLocalTrack)
+        OfflineStore.tracks[s.spotifyTrackId]?.takeIf { playableDownload(s.spotifyTrackId) }?.let(OfflineStore::toLocalTrack)
             ?: if (Extensions.hasAudioSource()) localTrack(s) else null
 
     /** The song's title, artists, album and length from Spotify, for a play that knows only its uri. */

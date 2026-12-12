@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import app.myspoti.engine.R
 import com.music.spotui.data.DataSaver
+import com.music.spotui.data.api.Api
 import com.music.spotui.data.entity.HomeItem
 import com.music.spotui.data.entity.HomeSection
 import com.music.spotui.data.entity.HomeSubChips
@@ -74,8 +75,14 @@ internal fun TextStyle.homeText() = copy(fontFamily = HomeTextFont)
 internal fun TextStyle.homeDisplay() = copy(fontFamily = HomeDisplayFont)
 
 /** Liked Songs is a music shortcut, so never inject it into Podcasts or Audiobooks. */
-internal fun homeShortcuts(items: List<HomeItem>, likedName: String, facetParent: String): List<HomeItem> =
-    (if (facetParent.isEmpty() || facetParent == "music-chip") items.withLikedFirst(likedName) else items).take(6)
+internal fun homeShortcuts(items: List<HomeItem>, likedName: String, facetParent: String): List<HomeItem> {
+    if (facetParent.isNotEmpty() && facetParent != "music-chip") return items.take(6)
+    // The default rail fits fewer tiles than the older grid. Pin the real tile before
+    // truncating, preserving its artwork and the relative order of the other shortcuts.
+    val (liked, others) = items.partition { it is HomeItem.Playlist && it.id == Api.HomeCache.LIKED_SONGS_ID }
+    return if (liked.isEmpty()) items.withLikedFirst(likedName).take(6)
+        else listOf(liked.first()) + others.take(5)
+}
 
 internal data class HomeHighlights(
     val front: List<HomeItem>,

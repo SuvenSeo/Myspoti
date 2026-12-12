@@ -486,18 +486,39 @@ private fun OriginalScrubTimes(
     )
 }
 
+/** Keep the control available even while the source is changing. The short caption
+ * describes the decoder input, not a provider's promise or a bit-perfect output. */
+@Composable
+internal fun playerQualityCaption(state: ImmersivePlayerState): String {
+    val uri = com.music.spotui.di.SongPlayer.nowPlaying.value.uri
+    val routing = com.music.spotui.di.SongPlayer.routing
+    if (state.song == null && uri.isBlank() && !routing && !state.buffering) return ""
+    val fallback = stringResource(R.string.quality_sheet_title)
+    if (routing || !state.playing || state.buffering || state.deviceName != null || state.blend != null) return fallback
+    if (!com.music.spotui.di.LocalPlayer.active.value) {
+        return androidx.compose.runtime.key(uri) {
+            com.music.spotui.ui.components.playingSourceLabel()
+        }.ifBlank { fallback }
+    }
+    val format = com.music.spotui.ui.components.currentLocalInput() ?: return fallback
+    val mime = format.sampleMimeType?.takeIf { it.isNotBlank() } ?: return fallback
+    val codec = if (mime == "audio/raw") "PCM" else com.music.spotui.ui.components.codecName(mime)
+    return if (format.sampleRate > 0) stringResource(R.string.lossless_sheet_file, codec, com.music.spotui.audio.BitPerfect.khz(format.sampleRate))
+        else codec
+}
+
 /** The actual playback source and quality, between the two time stamps in Full Bleed. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun FullBleedSourceCaption(onSource: () -> Unit, onSourceLong: () -> Unit) {
-    val label = com.music.spotui.ui.components.playingSourceLabel()
-    val lossless = com.music.spotui.ui.components.playingSourceLossless()
+internal fun FullBleedSourceCaption(state: ImmersivePlayerState, onSource: () -> Unit, onSourceLong: () -> Unit) {
+    val label = playerQualityCaption(state)
     val tint = LocalPlayerTint.current
     Box(
         Modifier.heightIn(min = 28.dp).then(
             if (label.isBlank()) Modifier else Modifier.combinedClickable(
                 interactionSource = remember { MutableInteractionSource() }, indication = null,
-                role = Role.Button, onLongClick = onSourceLong, onClick = onSource,
+                role = Role.Button, onClickLabel = stringResource(R.string.quality_sheet_title),
+                onLongClick = onSourceLong, onClick = onSource,
             ),
         ),
         contentAlignment = Alignment.Center,
@@ -505,7 +526,7 @@ internal fun FullBleedSourceCaption(onSource: () -> Unit, onSourceLong: () -> Un
         if (label.isNotBlank()) Text(
             text = label,
             style = Immersive.Caption,
-            color = ColorProducer { if (lossless) Immersive.AccentInk else tint.value.copy(alpha = 0.72f) },
+            color = ColorProducer { tint.value.copy(alpha = 0.72f) },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

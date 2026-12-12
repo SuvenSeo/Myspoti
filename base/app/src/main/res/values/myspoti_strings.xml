@@ -364,10 +364,10 @@
     <string name="immersive_quality_unverified">Current audio format not verified</string>
     <string name="immersive_quality_output">Playing through: %1$s</string>
     <string name="update_downloading">Downloading… %1$d%%</string>
-    <string name="update_connecting">Connecting to download…</string>
-    <string name="update_download_amount">Downloading… %1$s / %2$s</string>
-    <string name="update_download_unknown">Downloading… %1$s</string>
-    <string name="update_verifying">Verifying update…</string>
+    <string name="update_connecting" tools:ignore="MissingTranslation">Connecting to download…</string>
+    <string name="update_download_amount" tools:ignore="MissingTranslation">Downloading… %1$s / %2$s</string>
+    <string name="update_download_unknown" tools:ignore="MissingTranslation">Downloading… %1$s</string>
+    <string name="update_verifying" tools:ignore="MissingTranslation">Verifying update…</string>
     <string name="update_installing">Installing…</string>
     <string name="update_needs_permission">To update, allow Spotless to install apps, then come back here.</string>
     <string name="update_allow">Allow</string>
@@ -841,8 +841,8 @@
     <string name="settings_font_manrope">Manrope</string>
     <string name="settings_font_inter">Inter</string>
     <string name="settings_font_cal_sans">Cal Sans</string>
-    <string name="settings_font_spotless">Spotless</string>
-    <string name="settings_font_spotless_sample">Cal Sans titles · Plus Jakarta Sans body</string>
+    <string name="settings_font_spotless" tools:ignore="MissingTranslation">Spotless</string>
+    <string name="settings_font_spotless_sample" tools:ignore="MissingTranslation">Cal Sans titles · Plus Jakarta Sans body</string>
     <string name="settings_font_google_sans_flex">Google Sans Flex</string>
     <string name="settings_font_sample">The quick brown fox jumps over the lazy dog</string>
     <string name="settings_font_footer">Cal Sans, Google Sans Flex and Inter have Latin letters only: Cyrillic and Greek text falls back to your phone\'s font. Manrope has all three.</string>
@@ -983,10 +983,10 @@
     <string name="player_broken_title">Playback isn\'t working right now</string>
     <string name="player_broken_detail">Spotify changed its web player, and Spotless can\'t start playback until it is updated. Browsing still works.</string>
     <string name="player_broken_dismiss">Not now</string>
-    <string name="settings_home_screen_section">Home screen</string>
-    <string name="settings_previous_home_layout_title">Use previous Home layout</string>
-    <string name="settings_previous_home_layout_detail">Restores the pre-14.0 layout.</string>
-    <string name="settings_artist_pages_section">Artist pages</string>
-    <string name="settings_artist_liked_songs_title">Show Liked Songs on artist pages</string>
-    <string name="settings_artist_liked_songs_detail">Shows your liked tracks by that artist. Your library is unchanged.</string>
+    <string name="settings_home_screen_section" tools:ignore="MissingTranslation">Home screen</string>
+    <string name="settings_previous_home_layout_title" tools:ignore="MissingTranslation">Use previous Home layout</string>
+    <string name="settings_previous_home_layout_detail" tools:ignore="MissingTranslation">Restores the pre-14.0 layout.</string>
+    <string name="settings_artist_pages_section" tools:ignore="MissingTranslation">Artist pages</string>
+    <string name="settings_artist_liked_songs_title" tools:ignore="MissingTranslation">Show Liked Songs on artist pages</string>
+    <string name="settings_artist_liked_songs_detail" tools:ignore="MissingTranslation">Shows your liked tracks by that artist. Your library is unchanged.</string>
 </resources>

@@ -217,13 +217,13 @@ internal fun ImmersiveHomeContent(
     val facetParent = com.music.spotui.data.entity.HomeSubChips.parentOf(facet) ?: facet
     // Names are display copy, not fetch identity. A refreshed shortcut may have the same name
     // and a different target, or the same target with a new title.
-    val renderedShortcuts = remember(gridSection, likedName, facetParent, previous, frontRow) {
-        gridSection?.let {
-            if (!previous) homeShortcuts(it.items, likedName, facetParent)
-            else {
-                val tiles = if (facetParent.isEmpty() || facetParent == "music-chip") it.items.withLikedFirst(likedName) else it.items
-                if (frontRow) tiles.take(6) else tiles
-            }
+    val renderedShortcuts = remember(gridSection, feed != null, likedName, facetParent, previous, frontRow) {
+        // A successful feed can start directly with a titled carousel. Keep Liked Songs
+        // reachable there too, without inventing a ready feed while Home is loading.
+        if (!previous && feed != null) homeShortcuts(gridSection?.items.orEmpty(), likedName, facetParent)
+        else gridSection?.let {
+            val tiles = if (facetParent.isEmpty() || facetParent == "music-chip") it.items.withLikedFirst(likedName) else it.items
+            if (frontRow) tiles.take(6) else tiles
         }
     }
     val highlights = remember(carousels, previous) {

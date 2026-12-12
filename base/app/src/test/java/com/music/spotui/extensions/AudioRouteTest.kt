@@ -45,17 +45,36 @@ class AudioRouteTest {
         assertNull(AudioRoute.songsFor("d", null) { song("e") })
     }
 
-    @Test fun theQueueKeepsPlayableSongsOnceInOrderWithThePickedOne() {
+    @Test fun theQueueKeepsPlayableOccurrencesInOrderWithThePickedOne() {
         val songs = listOf(song("a"), song("x", playable = false), song(""), song("b"), song("a"), song("c"))
         val (queue, at) = AudioRoute.queue(songs, song("b"))
-        assertEquals(listOf("a", "b", "c"), queue.map { it.spotifyTrackId })
+        assertEquals(listOf("a", "b", "a", "c"), queue.map { it.spotifyTrackId })
         assertEquals(1, at)
         // The picked song stays even when marked unplayable.
         val (q2, at2) = AudioRoute.queue(songs, song("x", playable = false))
-        assertEquals(listOf("a", "x", "b", "c"), q2.map { it.spotifyTrackId })
+        assertEquals(listOf("a", "x", "b", "a", "c"), q2.map { it.spotifyTrackId })
         assertEquals(1, at2)
         // The song alone (a search result, a link).
         assertEquals(listOf(song("z")) to 0, AudioRoute.queue(listOf(song("z")), song("z")))
+    }
+
+    @Test fun theSelectedRepeatIsNotRedirectedToTheFirstCopy() {
+        val first = song("a")
+        val second = song("a")
+        val input = listOf(first, song("x", playable = false), song("b"), second, song("c"))
+        val (queue, at) = AudioRoute.queue(input, second)
+        assertEquals(2, at)
+        assertTrue(queue[at] === second)
+        assertEquals(listOf("a", "b", "a", "c"), queue.map { it.spotifyTrackId })
+    }
+
+    @Test fun playlistRowIdSurvivesARefreshWithoutRevivingOtherUnavailableCopies() {
+        val first = song("a", playable = false).copy(rowUid = "row-1")
+        val second = first.copy(rowUid = "row-2")
+        val picked = second.copy(coverUri = "older cover")
+        val input = listOf(first, song("b"), second, song("c"))
+        assertEquals(listOf(song("b"), second, song("c")) to 1, AudioRoute.queue(input, picked))
+        assertEquals(listOf(picked) to 0, AudioRoute.queue(listOf(song("c")), picked))
     }
 
     private class Refused(val code: Int) : java.io.IOException("HTTP $code")

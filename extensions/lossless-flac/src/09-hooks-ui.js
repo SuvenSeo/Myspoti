@@ -46,17 +46,11 @@
 
   function effectiveAudioOrder() {
     var list = settingList('audio_priority', DEFAULT_AUDIO_ORDER);
-    var lower = list.map(function (x) { return String(x).toLowerCase(); });
-    // Ensure updates from v1.0/v1.1 with a previously saved `audio_priority` still get zero-config NetEase FLAC
-    if (settingBool('netease_enabled', true) && lower.indexOf('netease') < 0) {
-      var hasPersonalTidal = !!(getActiveUserTidalSession() || (getPoolAccounts(false).tidal || []).length);
-      if (hasPersonalTidal && lower.indexOf('tidal') >= 0) {
-        lower.splice(lower.indexOf('tidal') + 1, 0, 'netease');
-      } else {
-        lower.unshift('netease');
-      }
-    }
-    return lower;
+    // A custom priority list is authoritative, including providers the user omitted.
+    return list.map(function (x) { return String(x).toLowerCase(); }).filter(function (code) {
+      return Object.prototype.hasOwnProperty.call(AUDIO_DISPATCH, code) &&
+        settingBool(code + '_enabled', code !== 'qobuz_backup');
+    });
   }
 
   function recordResolvedTrackInfo(track, media) {
@@ -69,6 +63,7 @@
         for (var i = 0; i < keys.length - 30; i++) delete book[keys[i]];
       }
       book[track.uri] = {
+        evidenceVersion: EXT_VERSION,
         provider: media.provider || 'Lossless FLAC',
         matchedTrack: media.matchedTrack || '',
         format: String(media.format || '').toUpperCase(),
@@ -76,7 +71,7 @@
         sampleRate: media.sampleRate || 0,
         kbps: media.kbps || 0,
         isrcMatched: !!media.isrcMatched,
-        isrc: track.isrc || '',
+        isrc: track.requestedIsrc || '',
         at: Date.now()
       };
       myspoti.storage.set('cache.trackinfo', book);
@@ -104,7 +99,8 @@
 
     var order = effectiveAudioOrder();
     // Prioritize the repaired lookup in the shipped order, not over the user's custom order.
-    if (track.patientFlac && settingStr('audio_priority', DEFAULT_AUDIO_ORDER) === DEFAULT_AUDIO_ORDER) {
+    if (track.patientFlac && order.indexOf('tidal') >= 0 &&
+        settingStr('audio_priority', DEFAULT_AUDIO_ORDER) === DEFAULT_AUDIO_ORDER) {
       order = ['tidal'].concat(order.filter(function (code) { return code !== 'tidal'; }));
     }
     if (requireFlac) order = order.filter(function (code, i, all) {
@@ -140,12 +136,12 @@
       var media = inspected.media;
       if (inspected.errored && evidence) evidence.errors++;
       var dt = Date.now() - tStart;
+      if (evidence && (!hasTime(1) || inspected.signals.indexOf('budget-exhausted') >= 0)) evidence.budget = true;
       if (media && media.outcome === 'not-found') {
         if (evidence) evidence.misses++;
         if (traceOut) traceOut.push(code + ':no-match');
         continue;
       }
-      if (evidence && !hasTime(1)) evidence.budget = true;
 
       if (!media) {
         if (traceOut) traceOut.push(code + ':' + laneMiss(inspected) + '(' + dt + 'ms)');
@@ -215,13 +211,14 @@
     return withBudget(isAhead ? BUDGET.ahead : (patient ? BUDGET.patientAudio : BUDGET.audio), isAhead, function () {
       var t0 = Date.now();
       var track = normalizeTrackInput(input);
-      if (!track.title) return null;
+      if (!track.title) return hostHas('results') ? { outcome: 'network', detail: 'Unverified: missing track title.' } : null;
 
       track.patientFlac = patient;
       var wantTier = settingStr('preferred_quality', 'HI_RES_LOSSLESS');
       if (requireFlac && wantTier === 'HIGH') wantTier = 'LOSSLESS';
       var trackKey = track.id || track.uri || (track.artist + '::' + track.title);
-      var cacheKey = trackKey + '::' + wantTier;
+      // A previous AAC prefetch is not eligible for a subsequent FLAC-only request.
+      var cacheKey = trackKey + '::' + wantTier + '::' + requireFlac + '::' + track.requestedIsrc;
 
       if (isAhead) {
         var cached = memStreamCache[cacheKey];
@@ -308,7 +305,7 @@
         };
       }
 
-      recordResolvedTrackInfo(track, media);
+      if (!isAhead) recordResolvedTrackInfo(track, media);
       var matchNote = media.matchedTrack ? (' «' + media.matchedTrack + '»') : '';
       var hitSummary = label + ' -> ' + describeMediaSource(media) + matchNote + ' (' + elapsed + 'ms)';
       appendDiag(isAhead ? 'prefetch' : 'audio', hitSummary);
@@ -328,7 +325,8 @@
       var wantTier = reqQual === 'small' ? 'HIGH' : (reqQual === 'cd' ? 'LOSSLESS' : 'HI_RES_LOSSLESS');
 
       var trace = [];
-      var candidates = resolveAudioCandidates(track, wantTier, true, 1, '', trace);
+      var evidence = { budget: false, errors: 0, skipped: false, misses: 0, attempted: 0 };
+      var candidates = resolveAudioCandidates(track, wantTier, true, 1, '', trace, evidence);
       var files = [];
       for (var i = 0; i < candidates.length; i++) {
         var df = toDownloadFile(candidates[i]);
@@ -349,7 +347,7 @@
       var dlMiss = label + ' (' + reqQual + ') [' + (trace.length ? trace.join(', ') : 'nessuna fonte') + ']';
       appendDiag('dl-miss', dlMiss);
       log('download-miss (' + elapsed + 'ms): ' + dlMiss);
-      return hostHas('results') ? { outcome: 'not-found' } : [];
+      return audioMiss(evidence) || [];
     });
   });
 
@@ -361,6 +359,7 @@
       var track = normalizeTrackInput(input);
       var book = myspoti.storage.get('cache.trackinfo') || {};
       var info = track.uri ? book[track.uri] : null;
+      if (info && (info.evidenceVersion !== EXT_VERSION || (track.isrc && track.isrc !== info.isrc))) info = null;
 
       var blocks = [];
       if (info) {
@@ -371,10 +370,10 @@
         } else if (info.kbps) {
           qParts.push(info.kbps + ' kbps');
         }
-        if (info.isrcMatched) qParts.push('Durata/ISRC verificati');
+        if (info.isrcMatched) qParts.push('ISRC match');
         blocks.push({
           type: 'card',
-          title: 'Audio: ' + info.provider,
+          title: 'Last lookup: ' + info.provider,
           subtitle: qParts.join(' · ') + (info.matchedTrack ? ('\n' + info.matchedTrack) : '')
         });
       } else {
@@ -468,8 +467,9 @@
   myspoti.provide('status', function () {
     var st = computeSummaryState();
     return {
+      // This host-wide flag gates downloads too. The audio hook enforces its own setting.
       live: true,
-      detail: st.detail
+      detail: settingBool('enable_audio_stream', true) ? 'Configured: ' + st.detail : 'Downloads only; streaming disabled'
     };
   });
 

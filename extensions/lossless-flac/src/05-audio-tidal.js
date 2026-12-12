@@ -133,7 +133,7 @@
   }
 
   function resolveTidalCatalogTrack(track, forDownload) {
-    var cacheKey = 'tidal:' + (track.uri || track.id || (track.artist + '::' + track.title)) + (forDownload ? ':dl' : ':st');
+    var cacheKey = 'tidal:' + (track.uri || track.id || (track.artist + '::' + track.title)) + ':' + track.requestedIsrc + (forDownload ? ':dl' : ':st');
     if (memCatalogCache[cacheKey]) return memCatalogCache[cacheKey];
 
     var country = settingStr('tidal_country', 'IT').toUpperCase() || 'IT';
@@ -143,7 +143,7 @@
     // 1. Optional Songlink shortcut
     var sl = resolveSonglinkLinks(track);
     if (sl && sl.tidalId) {
-      var slHit = { id: String(sl.tidalId), isrcMatched: !!track.isrc };
+      var slHit = { id: String(sl.tidalId), isrcMatched: false };
       memCatalogCache[cacheKey] = slHit;
       return slHit;
     }
@@ -187,7 +187,7 @@
       var res = {
         id: picked.id,
         isrc: picked.isrc || track.isrc || '',
-        isrcMatched: !!(track.isrc && picked.isrc === track.isrc),
+        isrcMatched: matchesRequestedIsrc(track, picked.isrc),
         tags: picked.tags
       };
       memCatalogCache[cacheKey] = res;
@@ -247,6 +247,21 @@
       : base;
   }
 
+  // A bare empty array can be a malformed, blocked or partial response.
+  // Require an explicit zero count and an empty, recognized result collection.
+  function emptyMonochromeSearch(reply) {
+    if (!reply || !reply.ok || reply.status !== 200 || !reply.json) return false;
+    var data = reply.json;
+    if (data.error || data.errors || data.success === false || data.hasMore || data.more || data.next ||
+        (data.code != null && data.code !== 200) || (data.status != null && data.status !== 200)) return false;
+    var emptyTracks = Array.isArray(data.tracks) && data.tracks.length === 0;
+    var emptyItems = Array.isArray(data.items) && data.items.length === 0;
+    return (emptyTracks || emptyItems) && (data.tracks === undefined || emptyTracks) &&
+      (data.items === undefined || emptyItems) && (data.total === 0 || data.totalNumberOfItems === 0) &&
+      (data.total === undefined || data.total === 0) &&
+      (data.totalNumberOfItems === undefined || data.totalNumberOfItems === 0);
+  }
+
   function resolveMonochromeTracksSource(track, wantTier, forDownload) {
     if (!settingBool('monochrome_enabled', true) || !hasTime(2400)) return null;
     var base = stripSlash(settingStr('monochrome_url', 'https://tracks.monochrome.st'));
@@ -283,12 +298,19 @@
     if (!picked && queries[1] && hasTime(2600)) {
       var altResp = httpGet(catalog + '/search/tracks?q=' + enc(queries[1]) + '&limit=10', { 'Accept': 'application/json' }, Math.min(lookupMs, 3500));
       if (altResp.ok && altResp.json) {
-        var altList = Array.isArray(altResp.json.tracks) ? altResp.json.tracks : [];
+        var altList = Array.isArray(altResp.json.tracks) ? altResp.json.tracks :
+          (Array.isArray(altResp.json.items) ? altResp.json.items : []);
         picked = pickBestCandidate(track, altList, mapMonochromeItem, forDownload);
       }
     }
 
-    if (!picked) { noteLookupSignal('catalog-no-verified-match'); return null; }
+    if (!picked) {
+      if (emptyMonochromeSearch(monoResp) && (!queries[1] || emptyMonochromeSearch(altResp))) {
+        return { outcome: 'not-found' };
+      }
+      noteLookupSignal('catalog-no-verified-match');
+      return null;
+    }
     if (!track.isrc && picked.isrc) {
       track.isrc = picked.isrc;
       memCatalogCache[isrcCacheKey] = picked.isrc;
@@ -307,25 +329,17 @@
     clearCooldown(coolKey);
     var durSec = picked.durationSec || Math.round((track.durationMs || 0) / 1000) || 200;
     var kbps = (probed.totalBytes && durSec > 0) ? Math.round((probed.totalBytes * 8) / (durSec * 1000)) : 0;
-    var bitDepth = 16;
-    var sampleRate = 44100;
-    if (probed.format === 'flac') {
-      if (kbps >= 4000) { bitDepth = 24; sampleRate = 192000; }
-      else if (kbps >= 2400) { bitDepth = 24; sampleRate = 96000; }
-      else if (kbps >= 1420) { bitDepth = 24; sampleRate = 48000; }
-    }
-
     return {
       format: probed.format,
       url: streamUrl,
-      bitDepth: probed.format === 'flac' ? bitDepth : undefined,
-      sampleRate: sampleRate,
+      bitDepth: probed.bitDepth,
+      sampleRate: probed.sampleRate,
       kbps: kbps || undefined,
       sizeHint: probed.totalBytes || undefined,
       durationMs: picked.durationMs || track.durationMs || undefined,
       provider: 'Tidal / Monochrome',
       matchedTrack: picked.artist + ' - ' + picked.title,
-      isrcMatched: !!(track.isrc && picked.isrc && picked.isrc === track.isrc)
+      isrcMatched: matchesRequestedIsrc(track, picked.isrc)
     };
   }
 
@@ -337,7 +351,6 @@
     var b64 = data.manifest || '';
     var bd = Number(data.bitDepth || 0);
     var sr = Number(data.sampleRate || 0);
-    var aq = String(data.audioQuality || '').toUpperCase();
 
     if (b64 && mime.indexOf('tidal.bts') >= 0) {
       var decodedStr = '';
@@ -348,14 +361,14 @@
       if (!bts || (bts.encryptionType && bts.encryptionType !== 'NONE')) return null;
       var directUrl = Array.isArray(bts.urls) && bts.urls[0] ? String(bts.urls[0]) : '';
       if (!directUrl) return null;
-      var codecs = String(bts.codecs || bts.mimeType || '').toLowerCase();
-      var isFlac = codecs.indexOf('flac') >= 0 || aq === 'LOSSLESS' || aq === 'HI_RES_LOSSLESS';
+      var codecs = String(bts.codecs || bts.mimeType || '').toLowerCase().split(';')[0].trim();
+      var isFlac = codecs === 'flac' || codecs === 'audio/flac' || codecs === 'audio/x-flac';
+      if (!isFlac && !/^(aac|mp4a|audio\/(aac|mp4|m4a))([.;]|$)/.test(codecs)) return null;
       return {
         format: isFlac ? 'flac' : 'm4a',
         url: directUrl,
-        bitDepth: isFlac ? (bd || 16) : undefined,
-        sampleRate: sr || 44100,
-        kbps: isFlac ? undefined : (aq === 'HIGH' ? 320 : 96),
+        bitDepth: isFlac ? (bd || undefined) : undefined,
+        sampleRate: sr || undefined,
         provider: providerLabel,
         isrcMatched: !!isrcMatched
       };
@@ -371,8 +384,8 @@
             format: 'dash-flac',
             manifest: norm.manifestBase64,
             urlSample: norm.urlSample,
-            bitDepth: bd || norm.bitDepth || 24,
-            sampleRate: sr || norm.sampleRate || 44100,
+            bitDepth: bd || norm.bitDepth,
+            sampleRate: sr || norm.sampleRate,
             provider: providerLabel,
             isrcMatched: !!isrcMatched
           };
@@ -528,5 +541,8 @@
     }
 
     // 4. Built-in Zero-Config Monochrome / HiFi Track Streamer v2.10 (`tracks.monochrome.st`)
-    return resolveMonochromeTracksSource(track, wantTier, forDownload);
+    var mono = resolveMonochromeTracksSource(track, wantTier, forDownload);
+    // An inconclusive account or instance lookup is not disproved by an empty backup.
+    var unknownLegacy = hasLegacyTidal || settingBool('pool_enabled', false);
+    return unknownLegacy && mono && mono.outcome === 'not-found' ? null : mono;
   }

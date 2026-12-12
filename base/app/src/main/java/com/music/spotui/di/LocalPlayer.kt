@@ -10,6 +10,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.spotui.data.local.LocalTrack
+import com.music.spotui.radio.RadioBrowserApi
+import com.music.spotui.radio.RadioPlayer
 import com.music.spotui.data.preferences.CrossfadePref
 import com.music.spotui.data.preferences.GaplessPref
 import com.music.spotui.cast.CastPlayback
@@ -2470,14 +2472,15 @@ object LocalPlayer {
      */
     private fun relocateRadio(p: ExoPlayer, t: LocalTrack) {
         radioRetries = 0
-        if (!com.music.spotui.radio.RadioPlayer.claimRelocation(t.id)) return radioUnavailable(t)
+        val request = RadioPlayer.requestFor(t.id) ?: return radioUnavailable(t)
+        if (!RadioPlayer.claimRelocation(t.id)) return radioUnavailable(t)
         log("${t.title}: the stream is gone, asking the radio directory for its current address")
         prefetch.launch {
-            val moved = runCatching { com.music.spotui.radio.RadioPlayer.relocate(t.id) }.getOrNull()
+            val moved = runCatching { RadioBrowserApi.byUuid(request.station.stationUuid) }.getOrNull()
             handler.post {
-                // Another song (or nothing) since: never brought back over it.
-                if (exo !== p || current()?.id != t.id) return@post
-                if (moved == null) {
+                // Check the play, not just the id: the user may have picked A, then B, then A again.
+                if (exo !== p || current()?.id != t.id || RadioPlayer.requestFor(t.id) !== request) return@post
+                if (moved == null || !RadioPlayer.acceptMove(request, moved)) {
                     log("${t.title}: the directory has no other address for the station")
                     return@post radioUnavailable(t)
                 }
@@ -2504,13 +2507,18 @@ object LocalPlayer {
             com.music.spotui.ui.feedback.Feedback.show(Graph.app, Graph.app.getString(app.myspoti.engine.R.string.song_unavailable, t.title), long = true)
             return
         }
+        val request = RadioPlayer.requestFor(t.id)
         radioRetries++
         val delayMs = (1000L shl (radioRetries - 1)).coerceAtMost(16_000L)
         log("${t.title}: stream dropped, reconnecting in ${delayMs}ms (try $radioRetries/$RADIO_TRIES)")
         handler.postDelayed({
             // Paused meanwhile: it reconnects when the user plays it again, not by itself. Loaded
             // again where it is: songs queued after it stay in the player as in [tracks].
-            if (exo === p && current()?.id == t.id && p.playWhenReady) { p.seekTo(p.currentMediaItemIndex, 0L); p.prepare(); p.play() }
+            if (exo === p && current()?.id == t.id && RadioPlayer.requestFor(t.id) === request && p.playWhenReady) {
+                p.seekTo(p.currentMediaItemIndex, 0L)
+                p.prepare()
+                p.play()
+            }
         }, delayMs)
     }
 

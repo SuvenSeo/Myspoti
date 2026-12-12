@@ -54,6 +54,16 @@
       .replace(/[źżž]/g, 'z');
   }
 
+  // A catalog hint learned while searching must not verify itself as the requested ID.
+  function normalizedIsrc(value) {
+    var code = String(value || '').replace(/[\s-]+/g, '').toUpperCase();
+    return /^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$/.test(code) ? code : '';
+  }
+
+  function matchesRequestedIsrc(track, candidate) {
+    return !!track.requestedIsrc && track.requestedIsrc === normalizedIsrc(candidate);
+  }
+
   function normalizeTrackInput(track) {
     var t = track || {};
     var artists = Array.isArray(t.artists) && t.artists.length
@@ -70,7 +80,8 @@
       album: String(t.album || '').trim(),
       durationMs: Math.max(0, Number(t.durationMs || 0)),
       durationSec: t.durationMs ? Math.round(Number(t.durationMs) / 1000) : 0,
-      isrc: t.isrc ? String(t.isrc).trim().toUpperCase() : '',
+      isrc: normalizedIsrc(t.isrc),
+      requestedIsrc: normalizedIsrc(t.isrc),
       ahead: !!t.ahead,
       patientFlac: t.patientFlac === true
     };
@@ -85,11 +96,16 @@
 
   function normalizeMatchText(s) {
     var lower = foldAccents(stripFeaturing(s).toLowerCase());
+    // Rhino-compatible ranges: keep combining marks, vowel signs and viramas;
+    // do not transliterate or strip an entire title down to its Latin suffix.
+    if (typeof lower.normalize === 'function') lower = lower.normalize('NFC');
     return lower
       .replace(/[\(\[\{]\s*(?:remaster(?:ed)?|deluxe|bonus|explicit|clean|album\s+version|single\s+version|radio\s+edit|original\s+master|official[^)\]\}]*)[^\)\]\}]*[\)\]\}]?/gi, ' ')
       .replace(/\bpts\.?(?=\s*[0-9ivx])/g, 'parts ')
       .replace(/\bpt\.?(?=\s*[0-9ivx])/g, 'part ')
-      .replace(/[^\w\u0400-\u04ff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]+/g, ' ')
+      .replace(/[\u0964\u0965]/g, ' ')
+      .replace(/[\u200c\u200d]/g, '')
+      .replace(/[^\w\u0300-\u036f\u0400-\u04ff\u0900-\u0dff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
   }
@@ -461,7 +477,9 @@
     }
 
     // Exact ISRC match gets highest confidence (still verify edition compatibility against karaoke/live swaps)
-    if (track.isrc && cand.isrc && String(cand.isrc).trim().toUpperCase() === track.isrc) {
+    if (strict && track.requestedIsrc && normalizedIsrc(cand.isrc) && !matchesRequestedIsrc(track, cand.isrc)) return -1;
+    if (matchesRequestedIsrc(track, cand.isrc)) {
+      if (strict && !editionsCompatible(expEd, candEd)) return -1;
       if (candEd.karaoke && !expEd.karaoke) return -1;
       return 1.5;
     }

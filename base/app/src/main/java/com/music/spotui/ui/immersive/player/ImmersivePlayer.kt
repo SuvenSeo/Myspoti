@@ -945,10 +945,9 @@ private fun RowScope.PlayerCredits(
     // clipped at the bottom. The source line's room is kept from the start (it is only known
     // a moment after the song starts), so its arrival fades in below the title and artist
     // instead of moving them.
-    val sourceLabel = com.music.spotui.ui.components.playingSourceLabel()
-    val lossless = com.music.spotui.ui.components.playingSourceLossless()
     var showLossless by remember { mutableStateOf(false) }
     val sourceShown = com.music.spotui.data.preferences.PlayerSourceLinePref.shown
+    val sourceLabel = if (sourceShown && !state.adPlaying) playerQualityCaption(state) else ""
     val hasSource = sourceLabel.isNotBlank() && !state.adPlaying
     val sourceAlpha by animateFloatAsState(if (hasSource) 1f else 0f, tween(250), label = "sourceLine")
     val lineH = if (state.adPlaying) 24.sp else 22.sp
@@ -995,8 +994,7 @@ private fun RowScope.PlayerCredits(
                     )
                 }
             }
-            // Lossless, Hi-Res or Bit-perfect, only when every bit of the file reaches the output.
-            if (!state.adPlaying) LosslessBadge(onClick = { showLossless = true })
+            if (!state.adPlaying && state.blend == null) LosslessBadge(onClick = { showLossless = true })
         }
         if (showLossless) LosslessSheet(onDismiss = { showLossless = false })
         if (!state.adPlaying) {
@@ -1009,16 +1007,17 @@ private fun RowScope.PlayerCredits(
         if (!state.adPlaying && sourceShown) Text(
             text = sourceLabel.ifEmpty { " " },
             style = Immersive.Caption.copy(lineHeight = 14.sp),
-            // Lossless says so in the accent, lossy and Spotify stay quiet: one glance, no reading.
-            color = ColorProducer {
-                if (lossless) Immersive.AccentInk else tint.value.copy(alpha = 0.6f)
-            },
+            color = ColorProducer { tint.value.copy(alpha = 0.6f) },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .graphicsLayer { alpha = sourceAlpha }
                 .then(
-                    if (hasSource) Modifier.combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onLongClick = onSourceLong, onClick = onSource)
+                    if (hasSource) Modifier.combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() }, indication = null,
+                        role = Role.Button, onClickLabel = stringResource(R.string.quality_sheet_title),
+                        onLongClick = onSourceLong, onClick = onSource,
+                    )
                     else Modifier,
                 ),
         )
@@ -1720,7 +1719,7 @@ private fun RowScope.OriginalPlayerCredits(
     // a moment after the song starts), so its arrival fades in below the title and artist
     // instead of moving them.
     val sourceShown = sourceInCredits && com.music.spotui.data.preferences.PlayerSourceLinePref.shown
-    val sourceLabel = if (sourceShown) com.music.spotui.ui.components.playingSourceLabel() else ""
+    val sourceLabel = if (sourceShown && !state.adPlaying) playerQualityCaption(state) else ""
     val hasSource = sourceLabel.isNotBlank() && !state.adPlaying
     val sourceAlpha by animateFloatAsState(if (hasSource) 1f else 0f, tween(250), label = "sourceLine")
     val lineH = if (state.adPlaying) 24.sp else 22.sp
@@ -1794,7 +1793,11 @@ private fun RowScope.OriginalPlayerCredits(
             modifier = Modifier
                 .graphicsLayer { alpha = sourceAlpha }
                 .then(
-                    if (hasSource) Modifier.combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onLongClick = onSourceLong, onClick = onSource)
+                    if (hasSource) Modifier.combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() }, indication = null,
+                        role = Role.Button, onClickLabel = stringResource(R.string.quality_sheet_title),
+                        onLongClick = onSourceLong, onClick = onSource,
+                    )
                     else Modifier,
                 ),
         )
@@ -1835,7 +1838,7 @@ private fun OriginalControlsBlock(
 ) {
     val sourceUnderSeek: (@Composable () -> Unit)? =
         if (fullBleed && !state.adPlaying && com.music.spotui.data.preferences.PlayerSourceLinePref.shown) {
-            { FullBleedSourceCaption(onSource, onSourceLong) }
+            { FullBleedSourceCaption(state, onSource, onSourceLong) }
         } else null
     OriginalScrubber(state = state, onSeek = actions.seekTo, centerLabel = sourceUnderSeek)
     Spacer(Modifier.height(if (fullBleed) 3.dp else 8.dp))

@@ -530,9 +530,10 @@ class ContextViewModel(
         val app = Graph.app
         val store = com.music.spotui.data.offline.OfflineStore
         val limited = com.music.spotui.data.DataSaver.active || !store.isOnline(app)
+        val flacOnly = com.music.spotui.data.preferences.StrictLosslessPref.onlyOn
         val ids = com.music.spotui.data.offline.LocalPlayPlan.localIds(
             sort.apply(p.tracks).map { it.spotifyTrackId }, song.spotifyTrackId, p.complete,
-            offline = !store.isOnline(app), dataSaver = com.music.spotui.data.DataSaver.active, isDownloaded = store::isDownloaded,
+            offline = !store.isOnline(app), dataSaver = com.music.spotui.data.DataSaver.active, isDownloaded = { store.isPlayableDownload(it, flacOnly) },
         )
         if (ids != null) {
             val local = ids.mapNotNull { store.tracks[it] }
@@ -544,7 +545,6 @@ class ContextViewModel(
         }
         // An extension that gives songs' audio (audio-source): the list plays in the local
         // player from there, like downloads; it has nothing for the picked song, Spotify plays.
-        val flacOnly = com.music.spotui.data.preferences.StrictLosslessPref.onlyOn
         if (!limited && song.spotifyTrackId.isNotBlank() &&
             (flacOnly || com.music.spotui.extensions.Extensions.hasAudioSource())) {
             val shuffle = state.shuffle.value

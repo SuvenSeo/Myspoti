@@ -66,6 +66,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -178,6 +179,9 @@ fun ImmersiveLibraryScreen(navController: NavController) {
     // Rows or a grid of covers, persisted across runs.
     var gridView by remember { mutableStateOf(isLibraryGridView(context)) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
+    // A tap is a one-shot request. Restoring this screen or scrolling the header back
+    // into composition must not unexpectedly reopen the keyboard.
+    var focusSearch by remember { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(LibraryChip.ALL) }
     // The shows are only read once the Podcasts chip is chosen.
@@ -215,14 +219,20 @@ fun ImmersiveLibraryScreen(navController: NavController) {
     val podcasts = kind == LibraryChip.PODCASTS
     val showsLoading = podcasts && showsLoad is Response.Loading
     val showsFailed = podcasts && showsLoad is Response.Error
-    val chipEmpty = if (podcasts && showsLoad is Response.Success && followedShows.isEmpty() && searchQuery.isBlank())
-        stringResource(R.string.library_podcasts_empty) else null
+    val chipEmpty = when {
+        searchQuery.isNotBlank() && shownEntries.isEmpty() && shownArtists.isEmpty() ->
+            stringResource(R.string.assisted_curation_search_empty_view_no_result_title, searchQuery.trim())
+        podcasts && showsLoad is Response.Success && followedShows.isEmpty() && searchQuery.isBlank() ->
+            stringResource(R.string.library_podcasts_empty)
+        else -> null
+    }
     val chipError = if (showsFailed) stringResource(R.string.library_podcasts_error) else null
     val retry: () -> Unit = { if (showsFailed) vm.loadFollowedShows(); if (entries !is Response.Success) vm.load() }
 
     val title = stringResource(R.string.navigationbar_musicappitems_yourlibrary_title)
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
+    val showingGrid = gridView && !loading && !showsLoading
     val header: @Composable () -> Unit = {
         LibraryHeader(
             title = title,
@@ -233,6 +243,8 @@ fun ImmersiveLibraryScreen(navController: NavController) {
             },
             onSort = { sorting = true },
             searchActive = searchActive,
+            focusSearch = focusSearch,
+            onFocusHandled = { focusSearch = false },
             query = searchQuery,
             onQuery = { searchQuery = it },
             kind = kind,
@@ -249,7 +261,7 @@ fun ImmersiveLibraryScreen(navController: NavController) {
         onRefresh = { vm.refresh() },
         modifier = Modifier.fillMaxSize(),
       ) {
-        if (gridView && !loading && !showsLoading) {
+        if (showingGrid) {
             LibraryGrid(
                 gridState = gridState,
                 header = header,
@@ -284,7 +296,7 @@ fun ImmersiveLibraryScreen(navController: NavController) {
             }
         }
       }
-        val collapse = if (gridView && !loading) gridCollapse(gridState) else rememberTopBarCollapse(listState)
+        val collapse = if (showingGrid) gridCollapse(gridState) else rememberTopBarCollapse(listState)
         ImmersiveTopBar(title, collapse) {
             ImmersiveBarAction(
                 Icons.Rounded.Add,
@@ -295,8 +307,19 @@ fun ImmersiveLibraryScreen(navController: NavController) {
                 Icons.Rounded.Search,
                 stringResource(R.string.library_search_text_hint),
                 onClick = {
-                    searchActive = !searchActive
-                    if (!searchActive) searchQuery = ""
+                    // The field lives in item zero, not in the pinned toolbar. Bring an
+                    // offscreen search back without discarding the query already typed.
+                    val atTop = if (showingGrid) gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+                        else listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                    if (searchActive && atTop) {
+                        searchActive = false
+                        focusSearch = false
+                        searchQuery = ""
+                    } else {
+                        if (showingGrid) gridState.requestScrollToItem(0) else listState.requestScrollToItem(0)
+                        searchActive = true
+                        focusSearch = true
+                    }
                 },
                 tint = if (searchActive) Immersive.Accent else Immersive.Text,
             )
@@ -316,9 +339,9 @@ fun ImmersiveLibraryScreen(navController: NavController) {
     }
 
     // Re-tap on the Library tab: an animated scroll back to the top of the rows already loaded.
-    LaunchedEffect(gridView, loading) {
+    LaunchedEffect(showingGrid) {
         TabReselect.library.collect {
-            if (gridView && !loading) {
+            if (showingGrid) {
                 if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) gridState.animateScrollToItem(0)
             } else if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
                 listState.animateScrollToItem(0)
@@ -413,6 +436,8 @@ private fun LibraryHeader(
     onToggleGrid: () -> Unit,
     onSort: () -> Unit,
     searchActive: Boolean,
+    focusSearch: Boolean,
+    onFocusHandled: () -> Unit,
     query: String,
     onQuery: (String) -> Unit,
     kind: LibraryChip,
@@ -457,13 +482,22 @@ private fun LibraryHeader(
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
         ) {
+            val requester = remember { FocusRequester() }
             ImmersiveSearchField(
+                focusRequester = requester,
                 query = query,
                 onQueryChange = onQuery,
                 onSubmit = {},
                 placeholder = stringResource(R.string.library_search_text_hint),
                 modifier = Modifier.padding(horizontal = Immersive.Gutter).padding(top = 4.dp, bottom = 4.dp),
             )
+            // Only the mounted BasicTextField can accept focus. No delay or scroll race.
+            LaunchedEffect(focusSearch) {
+                if (focusSearch) {
+                    requester.requestFocus()
+                    onFocusHandled()
+                }
+            }
         }
         ImmersiveChipRow {
             LibraryChipLabels.forEach { (k, label) ->

@@ -1432,7 +1432,7 @@ object SongPlayer {
             }
         }) { isLatest ->
             if (strictLossless() && routedId != null && spotifyFallbackId == routedId)
-                requestBestFallbackQuality(isLatest)
+                applyFallbackStreamingQuality(isLatest)
             if (!isLatest()) return@transport
             playChecked(itemUri, isLatest) {
                 if (observation != null && !observation.dispatched && routedId != null && fallbackTitle != null) {
@@ -1478,15 +1478,21 @@ object SongPlayer {
         else if (_activeDevice.value == null && _nowPlaying.value.uri.startsWith(SPOTIFY_TRACK_PREFIX)) pauseSilently()
     }
 
-    private suspend fun requestBestFallbackQuality(isLatest: () -> Boolean) {
+    private suspend fun applyFallbackStreamingQuality(isLatest: () -> Boolean) {
         if (!isLatest() || com.music.spotui.data.DataSaver.active) return
-        val level = com.music.spotui.data.preferences.bestSpotifyFallbackQuality(app.myspoti.spotify.AccountPlan.premium.value)
+        val configured = com.music.spotui.data.preferences.getStreamingQuality(
+            Graph.app, cellular = com.music.spotui.data.DataSaver.metered,
+        )
+        val level = com.music.spotui.data.preferences.spotifyFallbackQuality(configured, app.myspoti.spotify.AccountPlan.premium.value)
         kotlinx.coroutines.withTimeoutOrNull(1_500L) {
             MyspotiRuntime.spotify.player.setAudioQuality(level.level)
         }
     }
 
     private fun cancelPendingSourceRoute() {
+        // A tap can wait behind a WebView command (or change devices without a new play).
+        // Retire Spotify's delayed refusal retry now, not when the next command gets through.
+        if (MyspotiRuntime.isStarted) MyspotiRuntime.spotify.player.cancelPendingPlayRecovery()
         routeJob?.cancel()
         routeJob = null
         if (routingState.value == null) return
@@ -1522,6 +1528,7 @@ object SongPlayer {
         if (strictLossless() && com.music.spotui.extensions.LosslessRoutePolicy.samePendingLookup(
                 routing, routingState.value, routingContext, trackId, contextName,
             )) return
+        if (MyspotiRuntime.isStarted) MyspotiRuntime.spotify.player.cancelPendingPlayRecovery()
         routeJob?.cancel()
         val ask = routeAsk.incrementAndGet()
         app.myspoti.host.android.Logbook.log("audio: request routed (FLAC only=${!allowsSpotifyMusic()}, FLAC preferred=${strictLossless()})")

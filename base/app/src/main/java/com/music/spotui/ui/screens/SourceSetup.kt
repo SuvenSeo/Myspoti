@@ -16,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +37,7 @@ import com.music.spotui.extensions.Grants
 import kotlinx.coroutines.launch
 
 /**
- * A source Sonnet knows how to add, with the address it is installed from. [id] is the manifest id
+ * A source Spotless knows how to add, with the address it is installed from. [id] is the manifest id
  * it installs as: what says whether it is there already.
  */
 internal class KnownSource(
@@ -51,6 +50,9 @@ internal class KnownSource(
     val packageSha256: String,
     val priorPinnedUrls: Set<String> = emptySet(),
 ) {
+    fun verifies(pkg: ExtensionPackage): Boolean =
+        pkg.manifest.id == id && pkg.manifest.versionCode == versionCode && pkg.sha256 == packageSha256
+
     fun offersUpdate(installedId: String, installedSource: String, installedVersionCode: Int): Boolean =
         id == installedId && installedVersionCode < versionCode && (installedSource == legacyUrl || installedSource == url || installedSource in priorPinnedUrls)
 }
@@ -67,14 +69,21 @@ internal val KnownSources = listOf(
         id = "audio.lossless.flac",
         name = R.string.sources_flac_name,
         detail = R.string.sources_flac_detail,
-        url = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.1.4/extensions/lossless-flac/lossless-flac.zip",
-        versionCode = 6,
-        priorPinnedUrls = setOf(
-            "https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.0.1/extensions/lossless-flac/lossless-flac.zip",
-            "https://raw.githubusercontent.com/SuvenSeo/Myspoti/v12.1.3/extensions/lossless-flac/lossless-flac.zip",
-        ),
+        url = "https://raw.githubusercontent.com/SuvenSeo/spotless/v14.1.1/extensions/lossless-flac/lossless-flac.zip",
+        versionCode = 8,
+        // Exact published paths only. A local file or a third-party build remains user-managed.
+        priorPinnedUrls = buildSet {
+            for (repo in listOf("Myspoti", "spotless")) {
+                for (tag in listOf("main", "v12.0.1", "v12.1.3", "v12.1.4", "v14.0.7", "v14.1.0")) {
+                    add("https://raw.githubusercontent.com/SuvenSeo/$repo/$tag/extensions/lossless-flac/lossless-flac.zip")
+                }
+                for (tag in listOf("v14.0.7", "v14.1.0")) {
+                    add("https://github.com/SuvenSeo/$repo/releases/download/$tag/Lossless-FLAC-1.2.4.zip")
+                }
+            }
+        },
         legacyUrl = "https://raw.githubusercontent.com/SuvenSeo/Myspoti/main/extensions/lossless-flac/lossless-flac.zip",
-        packageSha256 = "a0e1a969c26ffbc3479855d530be11fd6091bbf57b9de713bcca48b0c28f2e41",
+        packageSha256 = "587ce1fe2ca5023c1967b969747f339e11df707aa406a83b28ec80a5f09d9cd0",
     ),
 )
 
@@ -156,9 +165,7 @@ internal fun SourcesSetupBlock(look: SourceLook, onOpenOrder: () -> Unit, onOpen
                                     }
                                     if (pack != null) {
                                         val (zip, pkg) = pack
-                                        if (pkg.manifest.id == s.id && pkg.manifest.versionCode == s.versionCode &&
-                                            ExtensionPackage.sha256(zip) == s.packageSha256
-                                        ) offer(ctx, zip, s.url)
+                                        if (s.verifies(pkg)) offer(ctx, zip, s.url)
                                         else toastError(ctx, IllegalStateException(ctx.getString(R.string.sources_package_verification_failed)))
                                     }
                                 } finally {
@@ -174,15 +181,8 @@ internal fun SourcesSetupBlock(look: SourceLook, onOpenOrder: () -> Unit, onOpen
         }
         Text(stringResource(R.string.sources_setup_footer), style = look.line, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
     }
-    // A source installed or turned on from this row leads, so the next song plays from it. The
-    // welcome of the package asks for the same thing; this is the tap that makes it true. Keyed on
-    // the source, so moving it by hand afterwards is not undone.
-    val known = registry.find(KnownSources.first().id)
-    LaunchedEffect(known?.id, known?.enabled) {
-        if (known?.enabled != true) return@LaunchedEffect
-        val at = Extensions.savedSourceLine(Action.AUDIO_SOURCE).indexOf(known.id)
-        if (at > 0) Extensions.moveSource(Action.AUDIO_SOURCE, known.id, -at)
-    }
+    // Extensions.install handles firstOnInstall. Rendering Settings, re-enabling a source
+    // or updating its ZIP must not move it ahead of the user's preferred source.
 }
 
 /** A source row's one button: the Immersive look's own, or the classic outline. */

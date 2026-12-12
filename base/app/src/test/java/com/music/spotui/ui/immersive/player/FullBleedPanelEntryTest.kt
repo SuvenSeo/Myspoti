@@ -77,6 +77,7 @@ class FullBleedPanelEntryTest {
     private val shuffleMode = androidx.compose.runtime.mutableIntStateOf(0)
     private val repeatMode = androidx.compose.runtime.mutableIntStateOf(ImmersiveRepeat.OFF)
     private val seeks = mutableListOf<Long>()
+    private lateinit var lyricState: MutableStateFlow<LyricsViewModel.State>
     private var savedQueue: SongPlayer.EngineQueue? = null
     private val queueState get() = SongPlayer.engineQueue as MutableState<SongPlayer.EngineQueue>
 
@@ -104,7 +105,8 @@ class FullBleedPanelEntryTest {
             val lyricsVm: LyricsViewModel = viewModel()
             // Populate the real lyric panel's view model with made-up lines. No network or account.
             remember(lyricsVm) {
-                (lyricsVm.state as MutableStateFlow<LyricsViewModel.State>).value = LyricsViewModel.State.Loaded(
+                lyricState = lyricsVm.state as MutableStateFlow<LyricsViewModel.State>
+                lyricState.value = LyricsViewModel.State.Loaded(
                     Lyrics(
                         listOf(
                             LyricLine(0, "A little light across the water"),
@@ -209,6 +211,32 @@ class FullBleedPanelEntryTest {
         draw(100)
         assertTrue("Pulling down should scroll lyrics back toward the top", position() < after)
         assertEquals(0, sheetCloses)
+    }
+
+    @Test fun lateLyricsForTheSameTrackKeepTheManualReadingPosition() {
+        show(reduce = true, touchShield = true, longLyrics = true)
+        control(R.string.immersive_player_lyrics).performClick()
+        draw(500)
+        val panel = hasTestTag("fullBleedInlineLyrics")
+        val scroll = rule.onNode(
+            (panel or hasAnyAncestor(panel)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+            useUnmergedTree = true,
+        )
+        fun position() = scroll.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        scroll.performTouchInput {
+            down(Offset(width * .45f, height * .78f))
+            repeat(36) { moveBy(Offset(0f, -9f)) }
+            up()
+        }
+        draw(1_500)
+        val before = position()
+        assertTrue("The user scrolled first", before > 0.2f)
+        rule.runOnIdle {
+            val loaded = lyricState.value as LyricsViewModel.State.Loaded
+            lyricState.value = loaded.copy(lyrics = loaded.lyrics.copy(provider = "Final answer"))
+        }
+        draw(500)
+        assertEquals("A replacement for the same song must not rewind the lyrics", before, position(), .01f)
     }
 
     private fun testSleeve(dark: Boolean = false): String {

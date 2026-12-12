@@ -29,6 +29,15 @@ class LosslessPathTest {
     @Test fun lossyStreamsGetNoBadge() =
         assertNull(LosslessPath.of("audio/mpeg", Format.NO_VALUE, 44_100, path(float = true)))
 
+    @Test fun aClaimInTheMimeParametersCannotTurnAnAacStreamIntoFlac() =
+        assertNull(LosslessPath.of("audio/mp4; name=track.flac", Format.NO_VALUE, 44_100, path(float = true)))
+
+    @Test fun invalidRatesAreNotShownAsMeasuredQuality() =
+        assertNull(LosslessPath.of("audio/flac", Format.NO_VALUE, 0, path(float = true)))
+
+    @Test fun rawPcmDoesNotImplyAWavContainer() =
+        assertEquals("PCM", LosslessPath.of("audio/raw", C.ENCODING_PCM_16BIT, 44_100, path(float = true))!!.codec)
+
     @Test fun nothingPlayingGetsNoBadge() =
         assertNull(LosslessPath.of("audio/flac", C.ENCODING_PCM_16BIT, 44_100, null))
 

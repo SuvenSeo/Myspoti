@@ -58,7 +58,7 @@
       var mime = xmlAttr(attrs, 'mimeType').toLowerCase();
       var bw = parseInt(xmlAttr(attrs, 'bandwidth') || '0', 10) || 0;
       var sr = parseInt(xmlAttr(attrs, 'audioSamplingRate') || '0', 10) || 0;
-      var isFlac = codecs.indexOf('flac') >= 0 || mime.indexOf('flac') >= 0;
+      var isFlac = codecs ? codecs === 'flac' : mime === 'audio/flac' || mime === 'audio/x-flac';
       reps.push({
         full: m[0],
         attrs: attrs,
@@ -81,7 +81,8 @@
         return (b.bandwidth - a.bandwidth) || (b.sampleRate - a.sampleRate);
       });
       chosen = flacReps[0];
-    } else if (reps.length === 1 && /flac/i.test(xml)) {
+    } else if (reps.length === 1 && !xmlAttr(reps[0].attrs, 'codecs') &&
+        /<AdaptationSet\b[^>]*\bcodecs=["']flac["']/i.test(xml)) {
       chosen = reps[0];
     } else {
       return null;
@@ -120,13 +121,10 @@
     // Strip <BaseURL> elements now that SegmentTemplate holds full URLs
     xml = xml.replace(/<BaseURL[^>]*>[\s\S]*?<\/BaseURL>\s*/gi, '');
 
-    var sampleRate = chosen.sampleRate || parseInt((/audioSamplingRate="(\d+)"/i.exec(xml) || [])[1] || '0', 10) || 44100;
-    var bitDepth = (sampleRate > 48000 || chosen.bandwidth > 1600000) ? 24 : 16;
-
+    // Bandwidth is not bit depth. Do not borrow values from other representations.
     return {
       manifestBase64: myspoti.util.base64Encode(xml),
-      sampleRate: sampleRate,
-      bitDepth: bitDepth,
+      sampleRate: chosen.sampleRate || undefined,
       urlSample: (/initialization="([^"]+)"/i.exec(xml) || [])[1] || ''
     };
   }
@@ -151,6 +149,24 @@
       }
     }
     return 0;
+  }
+
+  // The Android host currently decodes HTTP bodies as UTF-8. The marker and
+  // 34-byte STREAMINFO block length survive, but replacement characters or
+  // collapsed byte sequences make fixed-offset numbers unsafe to report.
+  function flacStreamInfo(body) {
+    if (body.length < 22 || body.substring(0, 4) !== 'fLaC' ||
+        (body.charCodeAt(4) !== 0 && body.charCodeAt(4) !== 128 && body.charCodeAt(4) !== 0xfffd) ||
+        body.charCodeAt(5) !== 0 || body.charCodeAt(6) !== 0 || body.charCodeAt(7) !== 34) return null;
+    var info = { format: 'flac' };
+    if (body.length !== 42 || /[^\x00-\xff]/.test(body)) return info;
+    var hz = (body.charCodeAt(18) << 12) | (body.charCodeAt(19) << 4) | (body.charCodeAt(20) >> 4);
+    var bits = (((body.charCodeAt(20) & 1) << 4) | (body.charCodeAt(21) >> 4)) + 1;
+    if (hz >= 8000 && hz <= 768000 && bits >= 8 && bits <= 32) {
+      info.sampleRate = hz;
+      info.bitDepth = bits;
+    }
+    return info;
   }
 
   /**
@@ -178,6 +194,7 @@
 
     var totalBytes = 0;
     var cr = headerValue(r.headers, 'content-range');
+    if (r.status === 206 && cr && !/^bytes 0-\d+\/(?:\d+|\*)$/i.test(cr)) return null;
     var crMatch = /\/(\d+)\s*$/.exec(cr);
     if (crMatch) {
       totalBytes = parseInt(crMatch[1], 10) || 0;
@@ -187,8 +204,12 @@
     if (totalBytes > 0 && totalBytes < 24576) return null;
 
     var body = r.text || '';
-    if (body.indexOf('fLaC') === 0 || ct.indexOf('flac') >= 0) {
-      return { format: 'flac', totalBytes: totalBytes, canonicalUrl: canonicalUrl };
+    if (body.indexOf('fLaC') === 0) {
+      var info = flacStreamInfo(body);
+      if (!info) return null;
+      info.totalBytes = totalBytes;
+      info.canonicalUrl = canonicalUrl;
+      return info;
     }
     if (body.indexOf('ID3') === 0 || ct.indexOf('mpeg') >= 0 || ct.indexOf('mp3') >= 0) {
       return { format: 'mp3', totalBytes: totalBytes };
@@ -198,11 +219,6 @@
     }
     if (ct.indexOf('webm') >= 0 || ct.indexOf('opus') >= 0 || ct.indexOf('ogg') >= 0 || body.indexOf('OggS') === 0) {
       return { format: 'webm', totalBytes: totalBytes };
-    }
-    if (ct.indexOf('audio/') === 0 || ct.indexOf('application/octet-stream') >= 0) {
-      if (/\.flac(?:\?|$)/i.test(url)) return { format: 'flac', totalBytes: totalBytes };
-      if (/\.mp3(?:\?|$)/i.test(url)) return { format: 'mp3', totalBytes: totalBytes };
-      return { format: 'm4a', totalBytes: totalBytes };
     }
     return null;
   }
@@ -236,7 +252,7 @@
   }
 
   function describeMediaSource(media) {
-    var parts = ['Lossless FLAC · ' + (media.provider || 'Source')];
+    var parts = [media.provider || 'Source'];
     if (media.format === 'flac' || media.format === 'dash-flac') {
       parts.push('FLAC');
       if (media.bitDepth) parts.push(media.bitDepth + '-bit');
@@ -307,7 +323,7 @@
     }
     var f = {
       format: media.format,
-      provider: ('Lossless FLAC · ' + (media.provider || 'Source')).substring(0, 40),
+      provider: (media.provider || 'Source').substring(0, 40),
       isrcMatched: !!media.isrcMatched
     };
     if (media.format === 'dash-flac') {

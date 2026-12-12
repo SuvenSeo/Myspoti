@@ -294,19 +294,20 @@ object QueueUndo {
 @Composable
 fun QueueUndoBar() {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val host = remember { SnackbarHostState() }
     val done = QueueUndo.last
     LaunchedEffect(done) {
         val d = done ?: return@LaunchedEffect
         // The Immersive look says it on its own card, with the same Undo.
         if (com.music.spotui.ui.feedback.Feedback.cardsOn) {
-            com.music.spotui.ui.feedback.Feedback.show(context, d.message, action = com.music.spotui.ui.feedback.Feedback.Action(context.getString(R.string.undo)) { d.undo() })
+            com.music.spotui.ui.feedback.Feedback.show(context, d.message, action = com.music.spotui.ui.feedback.Feedback.Action(resources.getString(R.string.undo)) { d.undo() })
             if (QueueUndo.last === d) QueueUndo.last = null
             return@LaunchedEffect
         }
         val chosen = host.showSnackbar(
             message = d.message,
-            actionLabel = context.getString(R.string.undo),
+            actionLabel = resources.getString(R.string.undo),
             duration = SnackbarDuration.Long,
         )
         if (chosen == SnackbarResult.ActionPerformed) d.undo()

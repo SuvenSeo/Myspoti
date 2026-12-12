@@ -42,40 +42,40 @@
     <string name="extension_change_write">Now also allowed to send to Spotify: %1$s</string>
     <string name="parallel_flac_title">Parallel FLAC lookup (experimental)</string>
     <string name="parallel_flac_detail">Try several enabled FLAC providers together. Works with Prefer playable FLAC and when you pick Lossless FLAC manually. Requires Lossless FLAC 1.2.3.</string>
-    <string name="source_pick_unverified">%1$s did not verify a playable stream. Try again or choose a different source.</string>
-    <string name="flac_only_title">FLAC only</string>
-    <string name="flac_only_detail">Play music only when FLAC is available. Never fall back to Spotify.</string>
-    <string name="flac_only_offline">You’re offline. Try a FLAC file saved on this phone.</string>
-    <string name="flac_only_failed">FLAC could not start: %1$s. Spotify was not used.</string>
-    <string name="flac_only_spotify_blocked">Spotify is disabled for music in FLAC-only mode.</string>
+    <string name="source_pick_unverified" tools:ignore="MissingTranslation">%1$s did not verify a playable stream. Try again or choose a different source.</string>
+    <string name="flac_only_title" tools:ignore="MissingTranslation">FLAC only</string>
+    <string name="flac_only_detail" tools:ignore="MissingTranslation">Play music only when FLAC is available. Never fall back to Spotify.</string>
+    <string name="flac_only_offline" tools:ignore="MissingTranslation">You’re offline. Try a FLAC file saved on this phone.</string>
+    <string name="flac_only_failed" tools:ignore="MissingTranslation">FLAC could not start: %1$s. Spotify was not used.</string>
+    <string name="flac_only_spotify_blocked" tools:ignore="MissingTranslation">Spotify is disabled for music in FLAC-only mode.</string>
     <string name="strict_lossless_title">Prefer playable FLAC</string>
     <string name="strict_lossless_detail">Wait for enabled FLAC sources. Use Spotify only when the sources confirm FLAC is unavailable. A temporary error leaves the song ready to retry. Local files and podcasts are unchanged.</string>
     <string name="strict_lossless_unavailable">FLAC could not start. Retry or pick another source.</string>
     <string name="strict_lossless_check_failed">Could not confirm FLAC: %1$s. Retry or pick another source.</string>
-    <string name="spotless_home_shortcuts">Your shortcuts</string>
-    <string name="spotless_home_front_row">Front Row</string>
-    <string name="spotless_home_albums">Albums for you</string>
+    <string name="spotless_home_shortcuts" tools:ignore="MissingTranslation">Your shortcuts</string>
+    <string name="spotless_home_front_row" tools:ignore="MissingTranslation">Front Row</string>
+    <string name="spotless_home_albums" tools:ignore="MissingTranslation">Albums for you</string>
     <string name="bit_perfect_title" tools:ignore="MissingTranslation">Bit-perfect USB</string>
-    <string name="bit_perfect_detail" tools:ignore="MissingTranslation">Sends songs from your files, downloads and extensions to a USB DAC exactly as the file holds them, past Android\'s mixer. Your DAC then sets the volume, or plays at full volume if it has no control of its own, so turn it down first.</string>
+    <string name="bit_perfect_detail" tools:ignore="MissingTranslation">Requests bit-perfect playback for local audio on compatible USB DACs. Turn the volume down first. Some DACs start at full volume.</string>
     <string name="bit_perfect_no_dac" tools:ignore="MissingTranslation">On. Plug in a USB DAC and it starts with the next song.</string>
     <string name="bit_perfect_effects" tools:ignore="MissingTranslation">On, and waiting: an effect is changing the sound. Turn off the equalizer, loudness, crossfeed, spatial, the vocal fader, crossfade or AutoMix, and set the speed to 1x.</string>
-    <string name="bit_perfect_ready" tools:ignore="MissingTranslation">On. The next song starts bit-perfect if your DAC takes its format.</string>
-    <string name="bit_perfect_playing" tools:ignore="MissingTranslation">Bit-perfect now: %1$d-bit, %2$s kHz, straight to your DAC.</string>
-    <string name="bit_perfect_not_this" tools:ignore="MissingTranslation">This song (%1$d-bit, %2$s kHz) plays through Android\'s mixer with every bit kept, since your DAC lists no bit-perfect format for it.</string>
+    <string name="bit_perfect_ready" tools:ignore="MissingTranslation">On. Spotless will request bit-perfect USB for the next compatible song.</string>
+    <string name="bit_perfect_playing" tools:ignore="MissingTranslation">Bit-perfect USB requested: %1$d-bit, %2$s kHz. Actual output is not verified.</string>
+    <string name="bit_perfect_not_this" tools:ignore="MissingTranslation">Android could not select bit-perfect USB for this song (%1$d-bit, %2$s kHz).</string>
     <string name="lossless_badge" tools:ignore="MissingTranslation">Lossless</string>
     <string name="lossless_badge_hires" tools:ignore="MissingTranslation">Hi-Res</string>
-    <string name="lossless_badge_bitperfect" tools:ignore="MissingTranslation">Bit-perfect</string>
-    <string name="lossless_badge_explain" tools:ignore="MissingTranslation">Every bit of the file reaches the output. Opens what that means for this song.</string>
-    <string name="lossless_sheet_none" tools:ignore="MissingTranslation">This song isn\'t playing losslessly right now.</string>
+    <string name="lossless_badge_bitperfect" tools:ignore="MissingTranslation">USB requested</string>
+    <string name="lossless_badge_explain" tools:ignore="MissingTranslation">Opens the audio format and playback path. Actual device output is not verified.</string>
+    <string name="lossless_sheet_none" tools:ignore="MissingTranslation">No current lossless reading.</string>
     <string name="lossless_sheet_file_title" tools:ignore="MissingTranslation">File</string>
     <string name="lossless_sheet_file_bits" tools:ignore="MissingTranslation">%1$s, %2$d-bit, %3$s kHz</string>
     <string name="lossless_sheet_file" tools:ignore="MissingTranslation">%1$s, %2$s kHz</string>
     <string name="lossless_sheet_player_title" tools:ignore="MissingTranslation">Player</string>
-    <string name="lossless_sheet_player_float" tools:ignore="MissingTranslation">Decoded to 32-bit float, which holds every bit of the file.</string>
-    <string name="lossless_sheet_player_16" tools:ignore="MissingTranslation">Decoded to 16-bit, exactly as the file holds it.</string>
+    <string name="lossless_sheet_player_float" tools:ignore="MissingTranslation">32-bit float playback path.</string>
+    <string name="lossless_sheet_player_16" tools:ignore="MissingTranslation">16-bit playback path.</string>
     <string name="lossless_sheet_output_title" tools:ignore="MissingTranslation">Output</string>
-    <string name="lossless_sheet_output_bitperfect" tools:ignore="MissingTranslation">Straight to your USB DAC, past Android\'s mixer, untouched.</string>
-    <string name="lossless_sheet_output_mixer" tools:ignore="MissingTranslation">Through Android\'s mixer, which can change the rate to suit your speaker or headphones. Bit-perfect USB in Settings > Playback skips it on a USB DAC.</string>
+    <string name="lossless_sheet_output_bitperfect" tools:ignore="MissingTranslation">Spotless requested bit-perfect USB. The active hardware route is not verified.</string>
+    <string name="lossless_sheet_output_mixer" tools:ignore="MissingTranslation">Android’s mixer can change the sample rate for your speaker or headphones.</string>
     <string name="lossless_sheet_effects" tools:ignore="MissingTranslation">An effect you turned on, like the equalizer, changes the sound on purpose.</string>
     <string name="feedback_dismiss" tools:ignore="MissingTranslation">Dismiss</string>
 </resources>

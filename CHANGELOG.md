@@ -2,6 +2,14 @@
 
 Each release on GitHub shows its section below. The app shows it too when it offers the update. Every detail: [docs/CHANGELOG-full.md](docs/CHANGELOG-full.md).
 
+## 14.1.1
+
+- **Lossless FLAC 1.2.5:** Playback → Sources offers the verified newer extension and leaves your source order alone. Track matching keeps Tamil and Hindi text intact, and the extension reports the FLAC format it can verify rather than guessing from bitrate. Update the extension separately in Sources (or install the 1.2.5 ZIP from file if it was sideloaded). This improves lookup; it does not add a catalog or guarantee a stream for every song.
+- **Playback:** A delayed Spotify retry no longer replays the old track after you pause, skip, or choose another song. Spotify fallback respects your current streaming quality. When online, FLAC only can look beyond a saved lossy copy rather than stopping on it; it never starts Spotify. Repeated tracks are kept in extension queues and saved queue previews. A late radio reconnect no longer replaces the station you just chose.
+- **Library and Home:** Library search comes into view when you tap Search, says when nothing matches, and keeps your library intact. Liked Songs stays in the music shortcuts. The logo, navbar, mini-player, and Liked Songs artwork layout are unchanged.
+- **Player:** Sound quality stays reachable while a source is loading in Full Bleed and Original. USB settings distinguish a requested mode from verified output. Lyrics keep their scroll position when the same song’s text is refreshed.
+- **In-app update:** Same app ID and signing key as 14.1.0. No reinstall needed.
+
 ## 14.1.0
 
 - **Hi-Res stays Hi-Res:** 24-bit FLAC and WAV songs play with every bit kept, instead of being cut to 16 bits, and the equalizer, loudness, AutoMix, the vocal fader, crossfeed and spatial still work on them. While Skip silences is on, songs play as before.
