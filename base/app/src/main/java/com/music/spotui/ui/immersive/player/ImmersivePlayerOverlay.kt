@@ -16,7 +16,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
@@ -50,6 +49,9 @@ import com.music.spotui.ui.navigation.PlayerSheet
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+/** How far a full back swipe carries the player toward the mini player before it is let go. */
+private const val BACK_TRAVEL = 0.18f
 
 /** A release faster than this (px/s) decides the sheet on its own, either way. */
 private const val FLING_VELOCITY = 1_000f
@@ -117,7 +119,28 @@ fun ImmersivePlayerOverlay(navController: NavController) {
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { PlayerSheet.covering.value = false } }
     if (!shown) return
-    BackHandler(enabled = open) { PlayerSheet.close() }
+    // Predictive back: as the back swipe grows, the player sinks toward the mini player with its
+    // card corners showing; let go and it closes from there, change your mind and it springs home.
+    androidx.activity.compose.PredictiveBackHandler(enabled = open) { progress ->
+        try {
+            progress.collect { event ->
+                if (held.isNaN()) offset.stop()
+                held = restPx() * BACK_TRAVEL * androidx.compose.animation.core.FastOutSlowInEasing.transform(event.progress)
+            }
+            val from = if (held.isNaN()) offset.value else held
+            offset.snapTo(from)
+            held = Float.NaN
+            PlayerSheet.close()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            val from = if (held.isNaN()) offset.value else held
+            held = Float.NaN
+            scope.launch {
+                offset.snapTo(from)
+                offset.animateTo(0f, slideSpec(reduce))
+            }
+            throw cancelled
+        }
+    }
     // Compose's clickable asks the view for the system "click" sound on every tap; the Classic player
     // is silent, so the window's sound effects are off while this player is up (haptics are separate).
     val view = androidx.compose.ui.platform.LocalView.current
