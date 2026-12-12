@@ -8,6 +8,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -130,8 +131,12 @@ class ImmersiveEntryPointsTest {
             )
         }
         rule.onNodeWithText(app.getString(R.string.lossless_badge)).assertDoesNotExist()
+        // The Material sheet mounts in a second Android window. Give its first layout
+        // and show animation a running clock, not the player's paused capture clock.
+        rule.mainClock.autoAdvance = true
         rule.onNodeWithText(app.getString(R.string.quality_sheet_title)).assertIsDisplayed().performClick()
-        settle()
-        rule.onNodeWithText(app.getString(R.string.immersive_quality_unverified)).assertIsDisplayed()
+        val message = app.getString(R.string.immersive_quality_unverified)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(message).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(message).assertIsDisplayed()
     }
 }
