@@ -24,7 +24,7 @@ env:
 
 jobs:
   release:
-    if: github.repository == 'SuvenSeo/Myspoti' && github.ref == 'refs/heads/release/spotless-14.1.0'
+    if: github.repository == 'SuvenSeo/spotless' && github.ref == 'refs/heads/release/spotless-14.1.0'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # Signing secrets belong to this environment: give it a required reviewer in Settings → Environments.
