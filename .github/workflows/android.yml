@@ -108,6 +108,9 @@ jobs:
         run: |
           if [ -f app/lint-baseline.xml ]; then ./gradlew :app:lintDebug
           else echo "No lint baseline yet: the baselines job records it."; fi
+      - name: Print lint errors
+        if: ${{ failure() }}
+        run: grep -h -A3 ': Error:' app/build/reports/lint-results-debug.txt || ls app/build/reports
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
