@@ -124,6 +124,47 @@ class HiResSinkTest {
         assertEquals(AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY, sink.getFormatSupport(format(C.ENCODING_PCM_FLOAT)))
     }
 
+    /** A bit-perfect policy that is armed and records what it was asked to prepare. */
+    private class Armed(private val takes: Set<Int>) : HiResSink.OutputPolicy {
+        val asked = ArrayList<Int>()
+        override val armed = true
+        override fun prepare(encoding: Int, sampleRate: Int, channels: Int): Boolean { asked += encoding; return encoding in takes }
+    }
+
+    @Test fun armedSixteenBitSongsGoOutAsSixteenBitExactly() {
+        val r = Recorder(); val policy = Armed(setOf(C.ENCODING_PCM_16BIT))
+        val sink = HiResSink(r.sink, emptyArray<AudioProcessor>(), policy) { true }
+        sink.configure(format(C.ENCODING_PCM_FLOAT), 0, null)
+        assertTrue(sink.handleBuffer(floats(0.5f, -1f, 1f / 32768f, 0f), 0, 1))
+        assertEquals(C.ENCODING_PCM_16BIT, r.configured?.pcmEncoding)
+        assertEquals(listOf<Short>(16384, -32768, 1, 0), r.shorts)
+        assertTrue(sink.path!!.bitPerfect)
+        assertEquals(listOf(C.ENCODING_PCM_16BIT), policy.asked)
+    }
+
+    @Test fun armedHiResSongsMoveToFloatAtTheirFirstFineStep() {
+        val r = Recorder(); val policy = Armed(setOf(C.ENCODING_PCM_16BIT))
+        val sink = HiResSink(r.sink, emptyArray<AudioProcessor>(), policy) { true }
+        sink.configure(format(C.ENCODING_PCM_FLOAT), 0, null)
+        // Exact silence first: 16-bit loses nothing of it.
+        assertTrue(sink.handleBuffer(floats(0f, 0f), 0, 1))
+        assertEquals(listOf<Short>(0, 0), r.shorts)
+        // A 24-bit step: float from here, every bit kept, the DAC let go.
+        val fine = 1f / 8_388_608f
+        assertTrue(sink.handleBuffer(floats(fine, 0.5f), 0, 1))
+        assertEquals(C.ENCODING_PCM_FLOAT, r.configured?.pcmEncoding)
+        assertEquals(listOf(fine, 0.5f), r.written)
+        assertFalse(sink.path!!.bitPerfect)
+        assertTrue(sink.path!!.floatOut)
+        assertEquals(listOf(C.ENCODING_PCM_16BIT, C.ENCODING_PCM_FLOAT), policy.asked)
+    }
+
+    @Test fun wholeSixteenBitStepsAreTold() {
+        assertTrue(PcmConvert.whole16(floats(0.5f, -1f, 32767f / 32768f)))
+        assertFalse(PcmConvert.whole16(floats(1f / 65536f)))
+        assertFalse(PcmConvert.whole16(floats(1f)))
+    }
+
     @Test fun conversionsClipAtFullScale() {
         assertEquals(32767.toShort(), PcmConvert.to16(1.5f))
         assertEquals((-32768).toShort(), PcmConvert.to16(-1.5f))

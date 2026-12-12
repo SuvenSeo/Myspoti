@@ -61,6 +61,8 @@ class MyspotiApplication : Application() {
         // Spotify session (hidden Web Player + API), caches, downloads, data saver.
         Graph.init(this)
         SongPlayer.attachEngine(Graph.currentSongState)
+        // Bit-perfect USB follows the DAC and the effects from launch (Android 14 and later).
+        com.music.spotui.audio.BitPerfect.install(this)
         // The launcher's long-press shortcuts, published for what the last session left.
         com.music.spotui.shortcuts.HomeShortcuts.refresh(this)
         // Headphones or Bluetooth gone: pause rather than play on the speaker.

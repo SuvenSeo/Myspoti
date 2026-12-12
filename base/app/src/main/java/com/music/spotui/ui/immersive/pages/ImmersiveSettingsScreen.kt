@@ -488,6 +488,23 @@ private fun PlaybackPage(navController: NavController, open: (SettingsPage) -> U
                     chevron = true, onClick = { navController.navigate(Routes.Equalizer.route) },
                 )
             }
+            // Bit-perfect USB (Android 14 and later): what it does, then where it stands now.
+            if (!essentials && com.music.spotui.audio.BitPerfect.supported()) row {
+                val bp = com.music.spotui.audio.BitPerfect
+                ImmersiveSwitchRow(
+                    stringResource(R.string.bit_perfect_title),
+                    checked = bp.on,
+                    onChecked = { bp.set(ctx, it) },
+                    detail = when (val st = bp.state) {
+                        com.music.spotui.audio.BitPerfect.State.Off -> stringResource(R.string.bit_perfect_detail)
+                        com.music.spotui.audio.BitPerfect.State.NoDac -> stringResource(R.string.bit_perfect_no_dac)
+                        com.music.spotui.audio.BitPerfect.State.EffectsOn -> stringResource(R.string.bit_perfect_effects)
+                        com.music.spotui.audio.BitPerfect.State.Ready -> stringResource(R.string.bit_perfect_ready)
+                        is com.music.spotui.audio.BitPerfect.State.Playing -> stringResource(R.string.bit_perfect_playing, st.bits, bp.khz(st.sampleRate))
+                        is com.music.spotui.audio.BitPerfect.State.NotThisSong -> stringResource(R.string.bit_perfect_not_this, st.bits, bp.khz(st.sampleRate))
+                    },
+                )
+            }
         }
         // What keeps the music going and what the headset buttons do.
         immersiveGroup("controls", headerRes = R.string.settings_section_controls) {

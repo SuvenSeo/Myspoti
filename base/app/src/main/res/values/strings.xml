@@ -46,5 +46,12 @@
     <string name="strict_lossless_detail">Wait for enabled FLAC sources. Use Spotify only when the sources confirm FLAC is unavailable. A temporary error leaves the song ready to retry. Local files and podcasts are unchanged.</string>
     <string name="strict_lossless_unavailable">FLAC could not start. Retry or pick another source.</string>
     <string name="strict_lossless_check_failed">Could not confirm FLAC: %1$s. Retry or pick another source.</string>
+    <string name="bit_perfect_title" tools:ignore="MissingTranslation">Bit-perfect USB</string>
+    <string name="bit_perfect_detail" tools:ignore="MissingTranslation">Sends songs from your files, downloads and extensions to a USB DAC exactly as the file holds them, past Android\'s mixer. Your DAC then sets the volume, or plays at full volume if it has no control of its own, so turn it down first.</string>
+    <string name="bit_perfect_no_dac" tools:ignore="MissingTranslation">On. Plug in a USB DAC and it starts with the next song.</string>
+    <string name="bit_perfect_effects" tools:ignore="MissingTranslation">On, and waiting: an effect is changing the sound. Turn off the equalizer, loudness, crossfeed, spatial, the vocal fader, crossfade or AutoMix, and set the speed to 1x.</string>
+    <string name="bit_perfect_ready" tools:ignore="MissingTranslation">On. The next song starts bit-perfect if your DAC takes its format.</string>
+    <string name="bit_perfect_playing" tools:ignore="MissingTranslation">Bit-perfect now: %1$d-bit, %2$s kHz, straight to your DAC.</string>
+    <string name="bit_perfect_not_this" tools:ignore="MissingTranslation">This song (%1$d-bit, %2$s kHz) plays through Android\'s mixer with every bit kept, since your DAC lists no bit-perfect format for it.</string>
     <string name="feedback_dismiss" tools:ignore="MissingTranslation">Dismiss</string>
 </resources>
