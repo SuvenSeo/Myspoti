@@ -4,6 +4,11 @@ Each release on GitHub shows its section below. The app shows it too when it off
 
 ## Unreleased
 
+## 14.1.3
+
+- **Sharper player covers:** Apple, Deezer and MusicBrainz artwork lookups run together. Spotless chooses the largest matching cover it can check, with the original artwork as an immediate fallback.
+- **In-app update:** Same app ID and signing key as 14.1.2. No reinstall needed.
+
 ## 14.1.2
 
 - **Glass update popup:** Future update prompts show release notes in a glass sheet with Cal Sans, the download size when known, and real download progress.

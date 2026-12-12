@@ -151,21 +151,27 @@ import kotlin.math.abs
 
 /** Hoisted: Glide's Compose image remembers its request builder by this function's
  * identity, so a fresh lambda per composition re-ran the request on every recomposition. */
-private val SleeveRequest:
-    com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> =
-    { it.override(SLEEVE_DECODE_PX) }
+@Composable
+private fun rememberPlayerCoverRequest(state: ImmersivePlayerState, px: Int):
+    com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> {
+    val fallback = state.fallbackCoverUrl.takeIf { it.isNotBlank() && it != state.coverUrl }
+    return remember(fallback, px) {
+        { request ->
+            request.override(px).apply {
+                if (fallback != null) {
+                    val original = clone().load(fallback).override(COVER_DECODE_PX)
+                    thumbnail(original)
+                    error(original.clone())
+                }
+            }
+        }
+    }
+}
 
-/** Hoisted: Glide's Compose image remembers its request builder by this function's
- * identity, so a fresh lambda per composition re-ran the request on every recomposition. */
+/** Hoisted so a volume or position recomposition cannot restart the Glide request. */
 private val CoverRequest:
     com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> =
     { it.override(COVER_DECODE_PX) }
-
-/** Hoisted: Glide's Compose image remembers its request builder by this function's
- * identity, so a fresh lambda per composition re-ran the request on every recomposition. */
-private val OriginalCoverRequest:
-    com.bumptech.glide.integration.compose.RequestBuilderTransform<android.graphics.drawable.Drawable> =
-    { it.override(ORIGINAL_COVER_DECODE_PX) }
 
 // Sizes and gaps of the portrait layout, as the player this follows has them.
 private val THUMB_SIZE = 54.dp
@@ -338,9 +344,7 @@ private fun AppleMusicPlayer(
 ) {
     val context = LocalContext.current
     com.music.spotui.ui.components.ClearSystemBars()
-    val sleeveUrl = com.music.spotui.ui.components.rememberSleeveUrl(
-        trackId = state.trackId, title = state.title, artist = state.artist, album = state.album, coverUrl = state.coverUrl,
-    )
+    val sleeveUrl = state.coverUrl
     val palette = rememberPlayerColors(state.coverUrl.takeIf { it.isNotBlank() })
     val blend = state.blend
     val outgoingPalette = remember(blend) { palette }
@@ -465,7 +469,7 @@ private fun AppleMusicPlayer(
                                 loading = placeholder(R.drawable.placeholder),
                                 failure = placeholder(R.drawable.placeholder),
                                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - canvasOpen.value },
-                                requestBuilderTransform = SleeveRequest,
+                                requestBuilderTransform = rememberPlayerCoverRequest(state, SLEEVE_DECODE_PX),
                             )
                             if (canvasUrl != null) com.music.spotui.ui.screens.CanvasVideo(
                                 url = canvasUrl,
@@ -585,11 +589,7 @@ private fun FullBleedImmersivePlayer(
     // into itself, which is why the page behind is recorded on its own here.
     val sleevePage = rememberLayerBackdrop()
     val glassSampled = LocalImmersiveBackdrop.current != null || LocalImmersiveFrostPage.current != null
-    // The sleeve drawn across the page: the largest cover anyone publishes for this recording, the
-    // app's own one until it is found (data/art/Artwork, through rememberSleeveUrl).
-    val sleeveUrl = com.music.spotui.ui.components.rememberSleeveUrl(
-        trackId = state.trackId, title = state.title, artist = state.artist, album = state.album, coverUrl = state.coverUrl,
-    )
+    val sleeveUrl = state.coverUrl
     val palette = rememberPlayerColors(state.coverUrl.takeIf { it.isNotBlank() })
     // A crossfade: the colours of the song going out, as they were when it began (the new cover's
     // own come once it is loaded, and rememberArtworkColors keeps the old ones until then).
@@ -878,7 +878,7 @@ private fun PlayerArtwork(
             modifier = Modifier.fillMaxSize(),
             // The sleeve is the page: decoded at the size the sleeve is (the palette keeps its own
             // small copy), so a cover found larger than Spotify's 640 is drawn sharp.
-            requestBuilderTransform = SleeveRequest,
+            requestBuilderTransform = rememberPlayerCoverRequest(state, SLEEVE_DECODE_PX),
         )
         SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(COVER_DECODE_PX) }
     }
@@ -1203,6 +1203,9 @@ private val ORIGINAL_THUMB_SIZE = 54.dp
 private val ORIGINAL_HEADER_HEIGHT = 60.dp
 // Covers.large is 640px: the cover is always decoded at that, whatever size the box has right now.
 private const val ORIGINAL_COVER_DECODE_PX = 640
+private fun originalCoverSize(state: ImmersivePlayerState): Int =
+    if (state.fallbackCoverUrl.isNotBlank() && state.fallbackCoverUrl != state.coverUrl) 1080
+    else ORIGINAL_COVER_DECODE_PX
 private val ORIGINAL_ART_TITLE_GAP = 20.dp
 private val ORIGINAL_ART_BOX_TOP_PAD = 8.dp
 private val ORIGINAL_DISMISS_STRIP = 32.dp
@@ -1514,7 +1517,7 @@ fun OriginalImmersivePlayer(
                             // The box shrinks to the 60dp header thumbnail and grows back: Glide sizes the
                             // request from the constraints it first sees, so without a fixed size a cover
                             // first measured (or reloaded) while collapsed stays a small bitmap.
-                            requestBuilderTransform = OriginalCoverRequest,
+                            requestBuilderTransform = rememberPlayerCoverRequest(state, originalCoverSize(state)),
                         )
                         SongBlendCover(blend, Modifier.fillMaxSize()) { it.override(ORIGINAL_COVER_DECODE_PX) }
                         if (coverPage) Box(
@@ -1965,7 +1968,7 @@ private fun OriginalLandscapePlayer(
                                         loading = placeholder(R.drawable.placeholder),
                                         failure = placeholder(R.drawable.placeholder),
                                         modifier = Modifier.fillMaxSize(),
-                                        requestBuilderTransform = OriginalCoverRequest,
+                                        requestBuilderTransform = rememberPlayerCoverRequest(state, originalCoverSize(state)),
                                     )
                                     SongBlendCover(state.blend, Modifier.fillMaxSize()) { it.override(ORIGINAL_COVER_DECODE_PX) }
                                 }

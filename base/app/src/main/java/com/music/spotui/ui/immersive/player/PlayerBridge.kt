@@ -91,6 +91,8 @@ data class ImmersivePlayerState(
     val mixPulse: com.music.spotui.ui.components.MixPulse? = null,
     /** Unlike [playing], this stays true while an accepted play request is loading. */
     val playbackRequested: Boolean = playing,
+    /** The original sleeve remains available if a catalogue image fails to load. */
+    val fallbackCoverUrl: String = "",
 )
 
 /** What the player does; nothing here touches the UI, the screen owns its sheets and panels. */
@@ -178,6 +180,7 @@ fun rememberImmersivePlayer(navController: NavController): ImmersivePlayerBridge
         trackId = confirmedTrackId,
         album = album,
         coverUrl = sleeve,
+        fallbackCoverUrl = Artwork.cover(null, cover),
         playing = playing,
         buffering = buffering,
         positionMs = remember(outgoing) { outgoing?.let { o -> { o.positionMs() } } ?: { SongPlayer.getCurrentPosition() } },
